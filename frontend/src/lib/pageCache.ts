@@ -44,6 +44,7 @@ import type {
 	Account,
 } from '#lib/api/index.js';
 import type { RoundSnapshot } from '#lib/prologue/roundStore.svelte.js';
+import type { HeldRoll } from '#lib/rollSheet.svelte.js';
 import type { RollsSeenMemory } from '#lib/rollsSeen.svelte.js';
 
 // Beyond this age a snapshot is dropped and the page loads normally. The point
@@ -93,6 +94,8 @@ export interface TableSnapshot {
 	activeRollDice: DiceRollDie[];
 	activeRollVotes: VoteView[];
 	activeRollParticipants: RollParticipant[];
+	/** A roll whose dice this player hasn't seen fall, so the table is painted covered. */
+	heldRoll: HeldRoll | null;
 	// The chat window rides along deliberately. Seeding it avoids an empty-feed
 	// flash, and it makes the reconnect cheaper rather than riskier:
 	// reconnectResync sees an answered window (`chatSyncedTo`) and issues an
@@ -135,6 +138,10 @@ export interface ProfileSnapshot {
 }
 
 let profileCache: Entry<ProfileSnapshot> | null = null;
+
+/** Rolls whose sheet was closed on this visit (lib/rollSheet): none opens by itself again, though a
+ *  cached table was painted before the server heard. Cleared with the snapshots. */
+export const closedRolls = new Set<number>();
 
 function fresh<T>(entry: Entry<T> | null | undefined): T | null {
 	if (!entry) return null;
@@ -197,4 +204,5 @@ export function patchProfileSnapshot(accountID: number, change: (stored: Profile
 export function clearPageCache(): void {
 	tableCache.clear();
 	profileCache = null;
+	closedRolls.clear();
 }

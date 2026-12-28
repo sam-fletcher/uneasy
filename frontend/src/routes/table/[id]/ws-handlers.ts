@@ -122,6 +122,8 @@ export interface WSContext {
 	activeRollDice: DiceRollDie[];
 	activeRollVotes: VoteView[];
 	activeRollParticipants: RollParticipant[];
+	/** What the table's read of the roll says is waiting for this player (lib/rollSheet `waiting`). */
+	rollWaiting: (waiting: ActiveRollPayload['waiting']) => void;
 	bankedDice: BankedDie[];
 	plans: Plan[];
 	planTokens: PlanToken[];
@@ -1365,6 +1367,9 @@ export async function syncActiveRoll(
 		if (votes) ctx.activeRollVotes = [];
 		ctx.activeRollParticipants = [];
 	}
+	// After the roll, and only for an answer that applies: a stale "nothing waits" must not drop a
+	// roll an event has just brought.
+	ctx.rollWaiting(data.waiting);
 }
 
 /** How many times a roll's fetch is asked in all, and how long it waits between asks. */

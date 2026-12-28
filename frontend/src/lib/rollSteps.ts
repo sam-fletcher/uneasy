@@ -34,8 +34,10 @@ export const CERTAIN_BEAT_MS = 620;
 /** Between the dice that stop once the outcome is certain. */
 export const QUICK_GAP_MS = 150;
 
-/** How long after a struck die stops it starts down to the die that took it, and how long it takes
- *  (gathering speed). */
+/** How long after a die stops it starts to move, and how long it takes: up to a space or a stack
+ *  (fast, then settling), or down to the die that took it (gathering speed). */
+export const UP_DELAY_MS = 170;
+export const UP_MS = 240;
 export const DOWN_DELAY_MS = 130;
 export const DOWN_MS = 200;
 /** A struck pair shrinking into one place. */

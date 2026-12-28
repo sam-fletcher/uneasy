@@ -1,0 +1,349 @@
+<!--
+  RollSheetCard.svelte — one roll's sheet (DECISIONS "The roll's sheet"): its title, the words the
+  plan is about, the dice, and at its foot "See the roll", then the answer and what happens next.
+  RollSheet makes one of these per roll, so everything here begins again with the next.
+
+  It runs the fall's clock: lib/rollSteps says when each die stops, rollLayout what that looks like.
+  Every way the fall can end early ends the same way (`finish`): a tap, Escape, the watchdog, a step
+  that throws, the sheet leaving the page.
+
+  A tap soon after the sheet rose by itself, or after "See the roll" or a skip, is the second half of
+  a double tap: it does nothing. Back, Escape and a swipe are never held off.
+-->
+<script lang="ts">
+	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/statusText.css';
+	import { onDestroy, tick, untrack } from 'svelte';
+	import type { Asset, Plan, Player, Ranking } from '#lib/api/index.js';
+	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
+	import Buffet from '#lib/components/plans/shared/Buffet.svelte';
+	import DieMark from '#lib/components/shared/DieMark.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import SlotText from '#lib/components/shared/SlotText.svelte';
+	import { rollDifficulty, verdictWords } from '#lib/rollDice.js';
+	import { nextButton, nextSentence, type CurrentStep } from '#lib/rollNext.js';
+	import type { createRollSheet, RollSheetState } from '#lib/rollSheet.svelte.js';
+	import { rollFall } from '#lib/rollSteps.js';
+	import { rollTitle, rollWords } from '#lib/rollWords.js';
+	import { scrollBehavior } from '#lib/reducedMotion.js';
+	import { isTextEntryTarget } from '#lib/sheetEscape.js';
+	import RollDice from './RollDice.svelte';
+	import { fallTimes } from './rollLayout.js';
+	import { rollOutcomes } from './rollOutcomes.js';
+
+	interface Props {
+		sheet: ReturnType<typeof createRollSheet>;
+		held: RollSheetState;
+		plans: Plan[];
+		players: Player[];
+		assets: Asset[];
+		rankings: Ranking[];
+		viewerID: number | null;
+		/** The heading the page is showing now, which the button may be named for. */
+		step: CurrentStep | null;
+		/** The button at the foot was pressed: `toStep` when it names the next step. */
+		onLeave: (toStep: boolean) => void;
+	}
+
+	const { sheet, held, plans, players, assets, rankings, viewerID, step, onLeave }: Props = $props();
+
+	/** How long taps are held off after the sheet, or what's under a finger, changes by itself. */
+	const GUARD_MS = 300;
+	/** How long past its own length a fall may run before the end is shown regardless. */
+	const WATCHDOG_MS = 2000;
+
+	const roll = $derived(held.roll);
+	const plan = $derived(plans.find((p) => p.id === roll?.plan_id));
+	const difficulty = $derived(roll ? rollDifficulty(roll) : 0);
+	const fall = $derived(held.dice && roll ? rollFall(held.dice, difficulty) : null);
+	const words = $derived(plan ? rollWords(plan, plans) : null);
+	const outcomes = $derived(plan ? rollOutcomes(plan, plans, players, assets) : null);
+	// Read once: this card is one roll's, and as it goes `held` is already the next one, or none.
+	const id = untrack(() => held.id);
+	/** A roll already seen when it was opened: it says when it was rolled. */
+	const again = untrack(() => held.asked && held.down);
+
+	// ── The clock ─────────────────────────────────────────────────────────
+	/** Milliseconds since the dice began to shake; -1 before, Infinity once a tap or the end jumps there. */
+	let t = $state(-1);
+	const now = $derived(t < 0 && held.down ? Infinity : t);
+	const falling = $derived(fall != null && now >= 0 && now < fall.buttonAt);
+
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let watchdog: ReturnType<typeof setTimeout> | undefined;
+	function stopClock() {
+		clearTimeout(timer);
+		clearTimeout(watchdog);
+	}
+	function finish() {
+		stopClock();
+		t = Infinity;
+		sheet.down(id);
+	}
+
+	function play() {
+		const playing = fall;
+		if (!playing || now >= 0) return;
+		const times = fallTimes(playing);
+		const start = performance.now();
+		let i = 0;
+		const step = () => {
+			try {
+				const elapsed = performance.now() - start;
+				while (i < times.length && times[i] <= elapsed + 1) i++;
+				if (i >= times.length) return finish();
+				t = i > 0 ? times[i - 1] : 0;
+				if (t >= playing.verdictAt) sheet.down(id);
+				timer = setTimeout(step, times[i] - elapsed);
+			} catch (e) {
+				finish();
+				throw e;
+			}
+		};
+		watchdog = setTimeout(finish, playing.buttonAt + WATCHDOG_MS);
+		step();
+		void tick().then(showEveryDie);
+	}
+
+	// ── Taps ──────────────────────────────────────────────────────────────
+	let guardUntil = 0;
+	const guard = () => (guardUntil = performance.now() + GUARD_MS);
+	const guarded = () => performance.now() < guardUntil;
+
+	/** Every tap on the sheet passes here before it reaches what is under it. */
+	function tapInside(e: Event) {
+		if (guarded()) {
+			e.stopPropagation();
+			e.preventDefault();
+			return;
+		}
+		if (falling && !(e.target as Element).closest('.modal-close')) {
+			e.stopPropagation();
+			finish();
+			guard();
+		}
+	}
+	function tapOutside() {
+		if (guarded()) return;
+		if (falling) {
+			finish();
+			guard();
+		} else sheet.close();
+	}
+	function escape() {
+		if (falling) finish();
+		else sheet.close();
+	}
+	function see() {
+		guard();
+		play();
+	}
+
+	// ── On screen ─────────────────────────────────────────────────────────
+	let body = $state<HTMLElement>();
+
+	/** The tap that starts the roll also brings every die into view. */
+	function showEveryDie() {
+		const scroller = body?.closest('.sheet-body');
+		const stage = body?.querySelector('.stage');
+		if (!scroller || !stage) return;
+		const hidden = stage.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+		if (hidden > 0) scroller.scrollBy({ top: hidden + 4, behavior: scrollBehavior() });
+	}
+
+	function onScreen(node: HTMLElement) {
+		const dialog = node.closest<HTMLElement>('.sheet');
+		dialog?.addEventListener('click', tapInside, true);
+		sheet.onScreen(id, true);
+		if (!held.asked) guard();
+		// Play is about to be out of reach, so the sheet takes the focus, unless it is in use elsewhere.
+		if (!isTextEntryTarget(document.activeElement)) node.focus({ preventScroll: true });
+		if (held.live && !held.down) play();
+		return {
+			destroy() {
+				dialog?.removeEventListener('click', tapInside, true);
+				if (falling) finish();
+				sheet.onScreen(id, false);
+			},
+		};
+	}
+
+	onDestroy(stopClock);
+
+	// ── After ─────────────────────────────────────────────────────────────
+	const answered = $derived(fall != null && now >= fall.verdictAt);
+	const outcome = $derived(roll?.outcome ?? (fall?.make ? 'make' : 'mar'));
+	const next = $derived(
+		plan && roll && held.dice ? nextSentence({ plan, plans, roll, dice: held.dice, assets, rankings, viewerID }) : null,
+	);
+	const button = $derived(plan && roll ? nextButton({ plan, roll, viewerID, step }) : 'Back to the table');
+	const when = $derived(
+		again && roll?.resolved_at
+			? new Date(roll.resolved_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+			: null,
+	);
+
+	function leave() {
+		onLeave(step != null && button === step.label);
+	}
+</script>
+
+<RetinueSheet
+	open={sheet.show}
+	tall
+	listed={false}
+	onClose={() => sheet.close()}
+	onBackdrop={tapOutside}
+	onEscape={escape}
+>
+	<div class="roll-sheet" tabindex="-1" bind:this={body} use:onScreen>
+		<h3 class="sheet-title title">
+			<DieMark size={20} />
+			<span>
+				{#if plan && roll}<SlotText text={rollTitle(plan, roll)} {players} />{:else}The roll{/if}
+			</span>
+		</h3>
+
+		{#if words}
+			<div class="words">
+				{#if 'line' in words}
+					<p class="line"><SlotText text={words.line} {players} {assets} /></p>
+				{:else}
+					<p class="label"><SlotText text={words.label} {players} /></p>
+					<p class="quoted">“{words.text}”</p>
+				{/if}
+			</div>
+		{/if}
+
+		{#if fall}
+			<RollDice {fall} {difficulty} t={now} {players} {assets} />
+		{:else if held.failed}
+			<ErrorText message="Couldn't load that roll." />
+		{:else}
+			<p class="loading">Loading…</p>
+		{/if}
+	</div>
+
+	{#snippet foot()}
+		{#if fall}
+			<div class="foot">
+				{#if now < 0}
+					{#if !held.live}
+						<button type="button" class="action-btn primary not-a-move" onclick={see}>See the roll</button>
+					{/if}
+					{#if outcomes}
+						<div class="outcomes"><Buffet tabs={outcomes.tabs} slots={outcomes.slots} /></div>
+					{/if}
+				{:else}
+					<div class="verdict" role="status">
+						{#if answered}
+							<p class="word {outcome}">{outcome === 'make' ? 'MAKE' : 'MAR'}</p>
+							<p class="found">{verdictWords(fall.faces, difficulty, outcome)}</p>
+							{#if when}<p class="when">{when}</p>{/if}
+						{/if}
+					</div>
+					{#if now >= fall.buttonAt}
+						{#if next}<p class="next"><SlotText text={next} {players} {assets} /></p>{/if}
+						<button type="button" class="action-btn primary not-a-move" onclick={leave}>{button}</button>
+					{/if}
+				{/if}
+			</div>
+		{/if}
+	{/snippet}
+</RetinueSheet>
+
+<style>
+	.roll-sheet:focus {
+		outline: none;
+	}
+	.title {
+		gap: var(--space-2);
+		color: var(--color-text-gold);
+	}
+	.words {
+		text-align: center;
+		overflow-wrap: anywhere;
+	}
+	.words p {
+		margin: 0 auto;
+		max-width: 20rem;
+	}
+	.label {
+		color: var(--color-text-gold);
+		font-size: var(--text-small);
+	}
+	.quoted {
+		white-space: pre-wrap;
+	}
+	.loading {
+		text-align: center;
+		color: var(--color-text-secondary);
+	}
+
+	/* As tall before as after, so the dice don't move under a finger as the answer arrives. */
+	.foot {
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+		align-items: center;
+		gap: var(--space-2);
+		min-height: 8rem;
+		max-height: 50dvh;
+		overflow-y: auto;
+		text-align: center;
+	}
+	.foot .action-btn {
+		align-self: center;
+		flex: none;
+	}
+	.outcomes {
+		align-self: stretch;
+		text-align: left;
+	}
+	.verdict p {
+		margin: 0;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.verdict p {
+			animation: rise 240ms ease-out;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.verdict p {
+			animation: fade 120ms ease-out;
+		}
+	}
+	.word {
+		font-size: var(--text-title);
+		line-height: 1.15;
+	}
+	.word.make {
+		color: var(--color-success);
+	}
+	.word.mar {
+		color: var(--color-danger);
+	}
+	.found,
+	.next {
+		font-size: var(--text-small);
+		color: var(--color-text-secondary);
+	}
+	.next {
+		margin: 0;
+	}
+	.when {
+		font-size: var(--text-label);
+		color: var(--color-text-faint);
+	}
+	@keyframes rise {
+		from {
+			opacity: 0;
+			transform: translateY(8px);
+		}
+	}
+	@keyframes fade {
+		from {
+			opacity: 0;
+		}
+	}
+</style>

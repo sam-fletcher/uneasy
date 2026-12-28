@@ -45,6 +45,7 @@ function snap(overrides: Partial<TableSnapshot> = {}): TableSnapshot {
 		activeRollDice: [],
 		activeRollVotes: [],
 		activeRollParticipants: [],
+		heldRoll: null,
 		chatPosts: [],
 		chatHasMoreBefore: false,
 		chatLastReadPostID: 0,

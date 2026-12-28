@@ -114,6 +114,7 @@ function makeCtx(over: Partial<WSContext> = {}): WSContext {
 		// No gate: a read goes straight onto the page.
 		landRead: (read: StepRead) => read.apply(),
 		loadGameState: () => {},
+		rollWaiting: () => {},
 		...over,
 	} as unknown as WSContext;
 }
@@ -1547,6 +1548,27 @@ describe('active roll fetch ordering', () => {
 			expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1]);
 			expect(ctx.activeRollVotes.map((v) => v.roll_id)).toEqual([9]);
 			expect(ctx.activeRollParticipants.map((p) => p.player_id)).toEqual([7]);
+		});
+
+		// The waiting roll rides on the same answer (the roll's sheet), so it is judged with it: a
+		// stale "nothing waits" must not drop a roll an event has just brought.
+		it('passes on what is waiting with an answer that applies, and not with a stale one', async () => {
+			const rollWaiting = vi.fn();
+			const ctx = makeCtx({ rollWaiting } as unknown as Partial<WSContext>);
+			const applied = resync(ctx);
+			applied.land({ ...noRoll, waiting: null });
+			await applied.done;
+			expect(rollWaiting).toHaveBeenCalledExactlyOnceWith(null);
+
+			rollWaiting.mockClear();
+			const stale = resync(ctx);
+			const newer = resync(ctx);
+			stale.land({ ...noRoll, waiting: null });
+			await stale.done;
+			expect(rollWaiting).not.toHaveBeenCalled();
+			newer.land(noRoll);
+			await newer.done;
+			expect(rollWaiting).toHaveBeenCalledExactlyOnceWith(undefined);
 		});
 
 		it('clears the roll when the snapshot has none', async () => {

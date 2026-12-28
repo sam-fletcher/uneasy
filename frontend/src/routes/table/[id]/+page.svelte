@@ -40,6 +40,7 @@
 		type PreparePlanDraft,
 		type RowState,
 		type Account,
+		getRoll,
 	} from '#lib/api/index.js';
 	import { announceResync, createConnection, type LoadOutcome, type WSMessage } from '#lib/ws.js';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
@@ -106,6 +107,11 @@
 		ProjectedRankings,
 	} from '#lib/api/index.js';
 	import MainEventView from '#lib/components/phases/MainEventView.svelte';
+	import RollSheet from '#lib/components/roll/RollSheet.svelte';
+	import { createRollSheet } from '#lib/rollSheet.svelte.js';
+	import { closeListedSheets, sheetOver } from '#lib/sheetList.svelte.js';
+	import { createTypingInPlay } from '#lib/typingInPlay.svelte.js';
+	import { closePeek } from '#lib/assetPeek.svelte.js';
 	import PublicRecord from '#lib/components/PublicRecord.svelte';
 	import TableTitleBar from '#lib/components/table/TableTitleBar.svelte';
 	import PlayerRow from '#lib/components/table/PlayerRow.svelte';
@@ -166,6 +172,7 @@
 	import { latestRankingUpdate, rankingsDot } from '#lib/rankingsSheet.js';
 	import { tonesDot, tonesSeenThrough, ownWriteMovesMarker, withToneRev, dotBeforeOwnWrite } from '#lib/tonesSeen.js';
 	import { chipDots } from '#lib/assetNews.js';
+	import { closedRolls } from '#lib/pageCache.js';
 	import { AssetNewsState, ASSET_NEWS_EVENTS } from '#lib/assetNewsState.svelte.js';
 	import { provideSecretCounts } from '#lib/secretCountsContext.js';
 	import { provideAssetPeek, provideAssetPeekLayer } from '#lib/assetPeek.svelte.js';
@@ -619,16 +626,50 @@
 	const rumorsTabEntries = $derived<Revisioned[]>([...rumors, ...truths]);
 	const lawsNew = $derived(lawsSeenRev != null && hasNewEntries(lawsTabEntries, lawsSeenRev));
 	const rumorsNew = $derived(rumorsSeenRev != null && hasNewEntries(rumorsTabEntries, rumorsSeenRev));
+	// What Play's badge said when a roll's dice began to fall, kept until they land: it would tell
+	// the answer first (#lib/rollSheet). null the rest of the time.
+	let heldMyMove = $state<boolean | null>(null);
 	const paneMarks = $derived<PaneMarkState>(
 		paneMarksFor({
 			lawsNew,
 			rumorsNew,
-			yourMove: isMyMove,
+			yourMove: heldMyMove ?? isMyMove,
 			unreadChat: hasUnreadChat,
 			unreadMention: hasUnreadChatMention,
 			unsent: hasUnsentChat,
 		}),
 	);
+
+	// ── The roll's sheet ──────────────────────────────────────────────────────
+	// Which roll's dice the player is owed, shown over Play, which is covered until they have fallen
+	// (#lib/rollSheet; DECISIONS "The roll's sheet").
+	const typing = createTypingInPlay(() => playColumn);
+	const rollSheet = createRollSheet({
+		seen: rollsSeen,
+		closed: closedRolls,
+		planType: (planID) => plans.find((p) => p.id === planID)?.plan_type,
+		watching: () => motion.gate.watching(),
+		playShown: () => paneShown.play,
+		sheetOverPlay: () => sheetOver(playColumn),
+		typingOnPlay: () => typing.typing || typing.now(),
+		fetchRoll: getRoll,
+		closeOtherSheets: () => {
+			closeListedSheets();
+			closePeek();
+		},
+		holdClocks: () => {
+			const release = motion.gate.hold();
+			heldMyMove = untrack(() => isMyMove);
+			return () => {
+				heldMyMove = null;
+				release();
+			};
+		},
+	});
+	// Rolls are the Main Event's: once the table has left it, none waits.
+	$effect(() => {
+		if (game && game.phase !== 'main_event' && rollSheet.state) untrack(() => rollSheet.drop());
+	});
 
 	// The podium's dot (migration 064): the last rank update this player has
 	// seen, named by the row it falls after. null = none seen; undefined = not
@@ -1144,14 +1185,18 @@
 			return activeRoll;
 		},
 		set activeRoll(v) {
+			// Every way a roll reaches the page comes through here, so a result is held before it is drawn.
+			if (v) rollSheet.resolved(v);
 			activeRoll = v;
 		},
 		get activeRollDice() {
 			return activeRollDice;
 		},
 		set activeRollDice(v) {
+			if (activeRoll) rollSheet.dice(activeRoll.id, v);
 			activeRollDice = v;
 		},
+		rollWaiting: (w) => rollSheet.waiting(w && { roll: w.roll, dice: w.dice }),
 		get activeRollVotes() {
 			return activeRollVotes;
 		},
@@ -1194,6 +1239,8 @@
 
 	function applyWSMessage(msg: WSMessage) {
 		runWSMessage(wsCtx, msg);
+		// The change may have taken away the field someone was typing in.
+		typing.check();
 		if (ASSET_NEWS_EVENTS.has(msg.type)) assetNews.scheduleRefresh();
 	}
 
@@ -1305,6 +1352,7 @@
 			activeRollDice,
 			activeRollVotes,
 			activeRollParticipants,
+			heldRoll: rollSheet.held(),
 			// A history window is not restorable (see the note on TableSnapshot),
 			// so snapshot an empty feed instead and let the next mount load a
 			// fresh one.
@@ -1348,6 +1396,7 @@
 		activeRollDice = s.activeRollDice;
 		activeRollVotes = s.activeRollVotes;
 		activeRollParticipants = s.activeRollParticipants;
+		rollSheet.restore(s.heldRoll);
 		chatFeedPosts = s.chatPosts;
 		chatHasMoreBefore = s.chatHasMoreBefore;
 		chatLastReadPostID = s.chatLastReadPostID;
@@ -1643,6 +1692,9 @@
 		return () => document.removeEventListener('visibilitychange', onVisible);
 	});
 
+	// What someone typing on Play is read from (#lib/typingInPlay).
+	onMount(() => typing.listen());
+
 	// Remember that the window was hidden, for chat's divider (see
 	// rereadSeenMarkers). Set on hide only; the return that follows is what reads
 	// it, and rereadSeenMarkers clears it.
@@ -1753,6 +1805,7 @@
 		typingTimeouts.forEach(clearTimeout);
 		assetNews.destroy();
 		rollsSeen.destroy();
+		rollSheet.destroy();
 		motion.destroy();
 	});
 
@@ -1985,6 +2038,8 @@
 			<!-- play-steps: a button that makes or declines a move is centred (shared/actionButton.css). -->
 			<div
 				class="phase-column play-steps"
+				class:covered={rollSheet.covered}
+				inert={rollSheet.covered}
 				use:copyPresence={(now) => {
 					copy = now;
 				}}
@@ -2206,6 +2261,20 @@
 
 	<PeekLayer layer={peekLayer} />
 
+	<RollSheet
+		sheet={rollSheet}
+		gameID={game?.id}
+		{plans}
+		{players}
+		{assets}
+		{rankings}
+		viewerID={currentPlayerID}
+		step={phaseHeading
+			? { label: phaseHeading.label, yours: phaseHeading.yours, planID: rowState?.plan_id ?? null }
+			: null}
+		onGo={() => (activePane = 'play')}
+	/>
+
 	<RetinueSheet open={retinueOpenForPlayer !== null} onClose={() => (retinueOpenForPlayer = null)}>
 		{#if retinueOpenForPlayer !== null}
 			<RetinueView
@@ -2369,6 +2438,10 @@
 		min-width: 0;
 		min-height: 0;
 		container: column / inline-size;
+	}
+	/* A roll's dice haven't fallen: the step behind the sheet would tell the answer. */
+	.phase-column.covered {
+		visibility: hidden;
 	}
 
 	/* The open step's heading above the lobby, the Prologue, the Shake-Up and the
