@@ -289,23 +289,25 @@
 	.foot {
 		display: flex;
 		flex-direction: column;
-		justify-content: flex-end;
 		align-items: center;
 		gap: var(--space-2);
-		max-height: 50dvh;
-		overflow-y: auto;
 		text-align: center;
 	}
 	/* The answer's height from the moment the dice start, so they don't move as it arrives. */
 	.foot.rolling {
+		justify-content: flex-end;
 		min-height: 11rem;
 	}
 	.foot .action-btn {
 		align-self: center;
 		flex: none;
 	}
+	/* Only the lists scroll, once opened: the button over them can't be carried off the sheet. */
 	.outcomes {
 		align-self: stretch;
+		max-height: 40dvh;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 		text-align: left;
 	}
 	.verdict p {
