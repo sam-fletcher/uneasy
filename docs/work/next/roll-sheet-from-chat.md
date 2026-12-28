@@ -16,10 +16,11 @@ that has them.
 
 **Today** the line reads "alice rolled 4 vs difficulty 4 → Make" (`EmitRollResolved`) and a tap on it shows the time
 it was posted, as on every log line. Its data carries `roll_id`, and `dice_for` and `dice_against` (older posts have
-neither: the sheet's migration marks their rolls seen). `GET /api/tables/{id}/seen/rolls` gives the rolls this player
-hasn't seen, `{"unseen_roll_ids": [12, 14]}`, and `PUT /api/tables/{id}/seen/rolls/{rollId}` marks one
-(`handler/roll_seen.go`). No event carries the list: a newly resolved roll is in it until marked (a duel's never is),
-and a mark made on another device is heard of only by asking again.
+neither: the sheet's migration marks their rolls seen). `GET /api/tables/{id}/seen/rolls` answers
+both kinds, `{"unseen_roll_ids": [14], "seen_roll_ids": [12]}`, and `PUT /api/tables/{id}/seen/rolls/{rollId}` marks
+one (`handler/roll_seen.go`). `lib/rollsSeen.svelte.ts` is the page's store of them, already in the table page as
+`rollsSeen`: `state(id)`, `ask(ids)`, `reveal(id)` when the dice are down and `mark(id)` when the sheet closes. A roll
+in neither list resolved after the answer, and a mark made on another device is heard of only by asking again.
 
 **A duel's line looks like any other:** `roll.resolved`, with `roll_id` and both counts, and nothing that says it ends
 a duel. A live one arrives before the page can have asked for the list again, so before hiding a line check its plan:
