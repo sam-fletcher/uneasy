@@ -2,10 +2,15 @@
 // sheet ask it (DECISIONS "The roll's sheet", "Who sees it, and when"). The line keeps a result back until
 // the player has seen the dice, and showing one and then taking it away is the worst it could do. So:
 //
-//   - nothing here ever goes back. A roll that is seen stays seen, so a list answering late, or one that
-//     still names a roll marked since, changes nothing, and no read needs a number;
+//   - a seen roll never goes back to unseen. A list answering late, or one that still names a roll marked
+//     since, changes nothing on screen, and no read needs a number. (Dice down on this page, `reveal`, is
+//     the one thing forgotten with the page.);
 //   - nothing is inferred from a list not naming a roll. The server names both kinds, so a roll resolved
-//     after a read went out is in neither, and stays kept back until a later read names it.
+//     after a read went out is in neither, and is never taken for a seen one.
+//
+// And no roll is kept back with nothing to press for longer than a few seconds, whatever becomes of the
+// reads: a roll no list has named by then is unseen, which offers the sheet and which a later list can
+// still turn into seen.
 //
 // Showing a result and marking it seen are two moments. The dice fall by themselves for a player looking at
 // Play, so dice down (`reveal`) shows the result on this page only, and closing the sheet (`mark`) is what
@@ -21,10 +26,10 @@ export type RollState =
 	| 'seen'
 	/** The dice have fallen on this page and the sheet isn't closed yet: as `seen`, but not yet marked. */
 	| 'revealed'
-	/** Not seen: the line keeps the result back and offers the sheet. A failed read says this too, so that
-	 *  no result is kept back with no way to it. */
+	/** Not seen: the line keeps the result back and offers the sheet. A failed read says this too, and so
+	 *  does a roll no list has named in ASKING_MS, so that no result is kept back with no way to it. */
 	| 'unseen'
-	/** No list has named it yet: kept back, with nothing to press. */
+	/** No list has named it yet: kept back, with nothing to press, for ASKING_MS at most. */
 	| 'asking';
 
 /** What `memory` holds, for the page cache: a table come back to draws its lines as it left them. */
@@ -61,6 +66,8 @@ export interface RollsSeen {
 export const FIRST_PAINT_WAIT_MS = 1000;
 /** How long after a failed read or mark it is tried once more. */
 export const TRY_AGAIN_MS = 3000;
+/** How long a roll the chat asked about may stay 'asking'. */
+export const ASKING_MS = 5000;
 
 export function createRollsSeen(
 	gameID: () => string | number,
@@ -78,6 +85,7 @@ export function createRollsSeen(
 	// Marks the server hasn't taken, and those on their way.
 	const unsent = new SvelteSet<number>();
 	const sending = new SvelteSet<number>();
+	const waits = new SvelteSet<ReturnType<typeof setTimeout>>();
 
 	const retryRead = retryOnce(() => void read(), TRY_AGAIN_MS);
 	const retryMarks = retryOnce(() => sendMarks(), TRY_AGAIN_MS);
@@ -90,6 +98,12 @@ export function createRollsSeen(
 			for (const id of answer.unseen_roll_ids) unseen.add(id);
 			failed = false;
 			retryRead.succeeded();
+			// Seen here and not there: a mark that never landed, and that a page before this one may have
+			// forgotten. It goes again; the server takes a repeat as nothing.
+			const lost = answer.unseen_roll_ids.filter((id) => seen.has(id));
+			if (lost.length === 0) return;
+			for (const id of lost) unsent.add(id);
+			sendMarksNow();
 		} catch {
 			if (gone) return;
 			failed = true;
@@ -148,6 +162,12 @@ export function createRollsSeen(
 			if (news.length === 0) return;
 			for (const id of news) asked.add(id);
 			void readNow();
+			const wait = setTimeout(() => {
+				waits.delete(wait);
+				// `seen` wins over this wherever a list has named it since.
+				for (const id of news) unseen.add(id);
+			}, ASKING_MS);
+			waits.add(wait);
 		},
 		reread() {
 			sendMarksNow();
@@ -173,6 +193,7 @@ export function createRollsSeen(
 		},
 		destroy() {
 			gone = true;
+			for (const wait of waits) clearTimeout(wait);
 			retryRead.destroy();
 			retryMarks.destroy();
 		},

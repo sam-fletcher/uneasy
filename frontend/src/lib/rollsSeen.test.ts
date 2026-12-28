@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createRollsSeen, FIRST_PAINT_WAIT_MS, TRY_AGAIN_MS } from './rollsSeen.svelte';
+import { ASKING_MS, createRollsSeen, FIRST_PAINT_WAIT_MS, TRY_AGAIN_MS } from './rollsSeen.svelte';
 
 interface Answer {
 	seen_roll_ids: number[];
@@ -189,6 +189,97 @@ describe('rollsSeen: a read that fails or is slow', () => {
 		const load = store.load();
 		lists[0].reject(new Error('500'));
 		await expect(load).resolves.toBeUndefined();
+	});
+});
+
+describe('rollsSeen: no roll is kept back for good', () => {
+	it('offers the dice for a roll whose read never answers, and still takes a late list’s word', async () => {
+		const { store, lists } = setup();
+		store.ask([5]);
+		await vi.advanceTimersByTimeAsync(ASKING_MS - 1);
+		expect(store.state(5)).toBe('asking');
+		await vi.advanceTimersByTimeAsync(1);
+		expect(store.state(5)).toBe('unseen');
+		lists[0].resolve(answer([5]));
+		await settle();
+		expect(store.state(5)).toBe('seen');
+	});
+
+	it('offers them when its own read fails and an older one then answers without it', async () => {
+		const { store, lists } = setup();
+		void store.load();
+		store.ask([9]);
+		lists[1].reject(new Error('offline'));
+		lists[0].resolve(answer([1]));
+		await settle();
+		await vi.advanceTimersByTimeAsync(ASKING_MS);
+		expect(store.state(9)).toBe('unseen');
+		// And asks about it again when the player comes back.
+		const asked = lists.length;
+		store.reread();
+		expect(lists).toHaveLength(asked + 1);
+	});
+
+	it('leaves a roll a list has named as it was when the wait ends', async () => {
+		const { store, lists } = setup();
+		store.ask([5]);
+		lists[0].resolve(answer([5]));
+		await vi.advanceTimersByTimeAsync(ASKING_MS);
+		expect(store.state(5)).toBe('seen');
+	});
+});
+
+describe('rollsSeen: what a failure leaves to do', () => {
+	it('sends a failed mark again with the table’s next load', async () => {
+		const { store, marks } = setup();
+		store.mark(5);
+		marks[0].reject(new Error('offline'));
+		await vi.advanceTimersByTimeAsync(TRY_AGAIN_MS);
+		marks[1].reject(new Error('offline'));
+		await settle();
+		void store.load();
+		expect(marks).toHaveLength(3);
+	});
+
+	it('sends again a mark that a page before this one lost, when the list names the roll unseen', async () => {
+		const before = setup();
+		before.store.mark(5);
+		before.marks[0].reject(new Error('offline'));
+		await settle();
+		const cached = before.store.memory;
+		before.store.destroy();
+
+		const after = setup();
+		after.store.restore(cached);
+		expect(after.store.state(5)).toBe('seen');
+		void after.store.load();
+		after.lists[0].resolve(answer([], [5]));
+		await settle();
+		expect(after.marks.map((m) => m.rollID)).toEqual([5]);
+		expect(after.store.state(5)).toBe('seen');
+	});
+
+	it('reads again on coming back when the last read failed, though no roll is known to be unseen', async () => {
+		const { store, lists } = setup();
+		void store.load();
+		lists[0].reject(new Error('offline'));
+		await vi.advanceTimersByTimeAsync(TRY_AGAIN_MS);
+		lists[1].reject(new Error('offline'));
+		await settle();
+		store.reread();
+		expect(lists).toHaveLength(3);
+	});
+
+	it('stops offering the dice for unnamed rolls once a read succeeds', async () => {
+		const { store, lists } = setup();
+		void store.load();
+		lists[0].reject(new Error('offline'));
+		await settle();
+		expect(store.state(9)).toBe('unseen');
+		store.reread();
+		lists[1].resolve(answer([1]));
+		await settle();
+		expect(store.state(9)).toBe('asking');
 	});
 });
 
