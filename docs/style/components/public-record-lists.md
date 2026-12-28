@@ -58,6 +58,8 @@ owner's signed-off drawing, not the sub-heading recipe the first build used. The
   already loaded jumps at once, with no "…". The wait outlasts a look at Laws, Rumors or another
   pane, and a late landing still takes a phone to Chat (`lib/recordJump.svelte.ts`). A jump that
   finds nothing to land on says nothing: the "…" goes.
+  An answer can be lost without ever failing, so the wait has an end: after 10 s the request is
+  cancelled, the record's error line says the server couldn't be reached, and a tap asks again.
 - **Before play** (the lobby, tone setting, the Prologue) the same thirteen blank rows show. Nothing
   says when play starts: the Prologue's row above them is the cue.
 

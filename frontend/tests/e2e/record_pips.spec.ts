@@ -85,14 +85,13 @@ test('phone: a pip says "…" while its round is fetched, and the last one tappe
 	await expect(one).toBeFocused();
 	await expect(panes).toContainText('Public Record');
 
+	// The second tap takes over, and the first tap's request is cancelled.
+	const cancelled = page.waitForEvent('requestfailed', (r) => r.url().includes('prologue_round=1'));
 	await two.click();
+	await cancelled;
 	await expect(two).toHaveText('…');
 	await expect(one).toHaveText('1');
 	await expect(one).not.toHaveAttribute('aria-busy');
-
-	// The first tap's answer arrives late, and changes nothing.
-	await held.release(0);
-	await expect(two).toHaveText('…');
 	await expect(panes).toContainText('Public Record');
 
 	await held.release(1);
@@ -102,6 +101,36 @@ test('phone: a pip says "…" while its round is fetched, and the last one tappe
 	expect(asked).toEqual(['?prologue_round=1&window=1', '?prologue_round=2&window=1']);
 	await openPane(page, 'Public Record');
 	await expect(two).toHaveText('2');
+
+	for (const seat of [alice, bob, carol]) await seat.ctx.close();
+});
+
+test('phone: a pip whose answer is lost stops waiting, and a tap asks again', async ({ browser }) => {
+	const { gameID, seats } = await openSeededChoosing(browser, track, PHONE, { round: 3, claims: 1 });
+	const { alice, bob, carol } = seats;
+	await talkPastTheWindow(gameID, bob.ctx.request, alice.ctx.request);
+	const page = alice.page;
+	// Installed before the page loads, so the wait's timer is one the spec can run out.
+	await page.clock.install();
+	await visitTable(page, gameID);
+	await openPane(page, 'Public Record');
+	const two = record(page).locator('.prologue-row').getByRole('button', { name: 'Round 2, done. Open in Chat' });
+	const held = await holdAnchors(page);
+	const cancelled = page.waitForEvent('requestfailed', (r) => r.url().includes('/posts/anchor'));
+
+	await two.click();
+	await expect(two).toHaveText('…');
+	await page.clock.runFor(10_000);
+	await cancelled;
+	await expect(two).toHaveText('2');
+	await expect(record(page).getByRole('alert')).toContainText('Could not reach the server');
+
+	await two.click();
+	await held.release(1);
+	const panes = page.getByRole('navigation', { name: 'Panes' }).locator('[aria-current="page"]');
+	await expect(panes).toContainText('Chat');
+	const feed = feedOf(page);
+	await expectLanded(feed, feed.locator('[data-code="prologue.round_started"]', { hasText: 'Round 2' }));
 
 	for (const seat of [alice, bob, carol]) await seat.ctx.close();
 });

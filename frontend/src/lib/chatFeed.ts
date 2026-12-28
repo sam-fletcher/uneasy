@@ -1252,14 +1252,14 @@ async function rereadSlice(ctx: ChatFeedContext, sameWindow: () => boolean): Pro
 /** Enters history mode with a window centred on `anchorPostID`, unless the
  *  player has since tapped for another: `choice` is this tap's `chooseWindow`.
  *  `around` is that window where the jump's own request brought it, and it is
- *  read here where it didn't. */
+ *  read here where it didn't; aborting `choice` cancels that read. */
 export async function enterHistoryMode(
 	ctx: ChatFeedContext,
 	anchorPostID: number,
 	choice: AbortSignal = chooseWindow(ctx),
 	around?: PostWindow,
 ): Promise<void> {
-	const result = around ?? (await listGamePosts(ctx.gameID, { aroundID: anchorPostID }));
+	const result = around ?? (await listGamePosts(ctx.gameID, { aroundID: anchorPostID, signal: choice }));
 	if (choice.aborted) return;
 	noteNewWindow(ctx);
 	noteDeleted(ctx, result.posts);
@@ -1310,16 +1310,17 @@ export function loadedAnchor(ctx: ChatFeedContext, req: AnchorRequest | StageAnc
  * answers with the window around the post too (`around`, for a chat that doesn't
  * hold the post). Returns null if nothing anchors the request at all, which that
  * endpoint says with a 404; a lookup that failed for any other reason throws, so
- * the tap that made it can say so.
+ * the tap that made it can say so. `signal` cancels the request.
  */
 export async function resolveAnchor(
 	ctx: ChatFeedContext,
 	req: AnchorRequest | StageAnchorRequest,
+	signal?: AbortSignal,
 ): Promise<{ postID: number; inWindow: boolean; around?: PostWindow } | null> {
 	const loaded = loadedAnchor(ctx, req);
 	if (loaded != null) return { postID: loaded, inWindow: true };
 	try {
-		const answer = await getPostAnchor(ctx.gameID, req);
+		const answer = await getPostAnchor(ctx.gameID, req, signal);
 		// Asked only now: a round or act names no post to look for, and the post may
 		// have arrived while the request was out.
 		const inWindow = ctx.posts.some((p) => p.id === answer.post_id);

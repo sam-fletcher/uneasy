@@ -1,8 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ChatPost, PostWindow } from '#lib/api/index.js';
 import { ApiError, OFFLINE_MESSAGE } from '#lib/api/client.js';
-import { returnToNow, type ChatFeedContext } from './chatFeed';
-import { RecordJump } from './recordJump.svelte.js';
+import { replacePost, returnToNow, type ChatFeedContext } from './chatFeed';
+import { GIVE_UP_AFTER_MS, RecordJump } from './recordJump.svelte.js';
 
 vi.mock('#lib/api/index.js', () => ({
 	listGamePosts: vi.fn(),
@@ -104,7 +104,7 @@ describe('a jump from the Public Record', () => {
 		vi.mocked(getPostAnchor).mockResolvedValue({ post_id: 9 });
 		vi.mocked(listGamePosts).mockResolvedValue(around(9));
 		await tapPlan(1);
-		expect(listGamePosts).toHaveBeenCalledExactlyOnceWith(1, { aroundID: 9 });
+		expect(listGamePosts).toHaveBeenCalledExactlyOnceWith(1, { aroundID: 9, signal: expect.any(AbortSignal) });
 		expect(ctx.posts.map((p) => p.id)).toEqual([9]);
 		expect(arrive).toHaveBeenCalledExactlyOnceWith(9);
 	});
@@ -144,7 +144,7 @@ describe('a jump from the Public Record', () => {
 		held[0].answer({ post_id: 9 } as ReturnType<typeof found>);
 		await older;
 
-		expect(listGamePosts).toHaveBeenCalledExactlyOnceWith(1, { aroundID: 20 });
+		expect(listGamePosts).toHaveBeenCalledExactlyOnceWith(1, { aroundID: 20, signal: expect.any(AbortSignal) });
 	});
 
 	it('does not report an older tap failing after a newer one has landed', async () => {
@@ -169,7 +169,7 @@ describe('a jump from a pip', () => {
 		ctx.posts = [post(400), post(500)];
 		vi.mocked(getPostAnchor).mockResolvedValue({ ...found(400), posts: [post(400)] });
 		await tapRound(2);
-		expect(getPostAnchor).toHaveBeenCalledExactlyOnceWith(1, { prologueRound: 2 });
+		expect(getPostAnchor).toHaveBeenCalledExactlyOnceWith(1, { prologueRound: 2 }, expect.any(AbortSignal));
 		expect(listGamePosts).not.toHaveBeenCalled();
 		expect(ctx.mode).toBe('live');
 		expect(ctx.posts.map((p) => p.id)).toEqual([400, 500]);
@@ -272,6 +272,105 @@ describe('what is waiting', () => {
 		void tapRound(2);
 		void returnToNow(ctx);
 		expect(jump.waiting).toBeNull();
+	});
+});
+
+// A request that is lost rather than failed: nothing comes back to end the "…".
+describe('a jump that is never answered', () => {
+	beforeEach(() => void vi.useFakeTimers());
+	afterEach(() => void vi.useRealTimers());
+
+	const giveUp = () => vi.advanceTimersByTimeAsync(GIVE_UP_AFTER_MS);
+
+	it('is given up after the wait: the "…" goes, the request is cancelled and the record says so', async () => {
+		const { jump, tapRound } = setup();
+		holdAnchors();
+		void tapRound(2);
+		await vi.advanceTimersByTimeAsync(GIVE_UP_AFTER_MS - 1);
+		expect(jump.waiting).toBe('round:2');
+		expect(jump.error).toBe('');
+		await vi.advanceTimersByTimeAsync(1);
+		expect(jump.waiting).toBeNull();
+		expect(jump.error).toBe(OFFLINE_MESSAGE);
+		expect(vi.mocked(getPostAnchor).mock.calls[0][2]?.aborted).toBe(true);
+	});
+
+	it.each(['answers', 'fails'])('moves nothing when it %s after all', async (end) => {
+		const { ctx, arrive, jump, tapRound } = setup();
+		const held = holdAnchors();
+		const tap = tapRound(2);
+		await giveUp();
+		if (end === 'answers') held[0].answer(found(9));
+		else held[0].fail(new ApiError('could not load posts', 500));
+		await tap;
+		expect(arrive).not.toHaveBeenCalled();
+		expect(ctx.mode).toBe('live');
+		expect(ctx.posts.map((p) => p.id)).toEqual([500]);
+		expect(jump.error).toBe(OFFLINE_MESSAGE);
+	});
+
+	it('asks again at the next tap on the same thing', async () => {
+		const { arrive, jump, tapRound } = setup();
+		const held = holdAnchors();
+		void tapRound(2);
+		await giveUp();
+		const again = tapRound(2);
+		expect(jump.waiting).toBe('round:2');
+		expect(jump.error).toBe('');
+		held[1].answer(found(20));
+		await again;
+		expect(arrive).toHaveBeenCalledExactlyOnceWith(20);
+	});
+
+	// An older server is asked twice, and the two requests share one wait.
+	it('is given up on the window an older server is asked for, too', async () => {
+		const { ctx, arrive, jump, tapPlan } = setup();
+		const held = holdAnchors();
+		let answerWindow = () => {};
+		vi.mocked(listGamePosts).mockImplementation(() => new Promise((ok) => (answerWindow = () => ok(around(9)))));
+		const tap = tapPlan(1);
+		await vi.advanceTimersByTimeAsync(GIVE_UP_AFTER_MS / 2);
+		held[0].answer({ post_id: 9 } as ReturnType<typeof found>);
+		await vi.advanceTimersByTimeAsync(GIVE_UP_AFTER_MS / 2);
+		expect(jump.waiting).toBeNull();
+		expect(jump.error).toBe(OFFLINE_MESSAGE);
+		expect(vi.mocked(listGamePosts).mock.calls[0][1]?.signal?.aborted).toBe(true);
+		answerWindow();
+		await tap;
+		expect(arrive).not.toHaveBeenCalled();
+		expect(ctx.mode).toBe('live');
+	});
+
+	it('is not cut short by the wait of an earlier tap, and leaves none behind once landed', async () => {
+		const { jump, tapPlan, tapRound } = setup();
+		const held = holdAnchors();
+		void tapPlan(1);
+		await vi.advanceTimersByTimeAsync(GIVE_UP_AFTER_MS / 2);
+		const newer = tapRound(2);
+		await vi.advanceTimersByTimeAsync(GIVE_UP_AFTER_MS / 2);
+		expect(jump.waiting).toBe('round:2');
+		held[1].answer(found(20));
+		await newer;
+		await giveUp();
+		expect(jump.error).toBe('');
+	});
+});
+
+// The window a jump brought with it was read before whatever arrived while it was out.
+describe("the window in a jump's own answer", () => {
+	it('is drawn with an edit and a delete that arrived while it was out', async () => {
+		const { ctx, tapPlan } = setup();
+		const loaded = { ...post(7), body: 'first words' };
+		ctx.posts = [loaded, post(500)];
+		const held = holdAnchors();
+		const tap = tapPlan(1);
+		replacePost(ctx, { ...loaded, body: 'edited', edited_at: '2026-12-05T10:00:00Z' });
+		// Not in the window on screen, so only the chat's memory of deletes holds it.
+		replacePost(ctx, { ...post(8), body: '', deleted_at: '2026-12-05T10:00:00Z' });
+		held[0].answer({ ...found(9), posts: [loaded, { ...post(8), body: 'said, then deleted' }, post(9)] });
+		await tap;
+		expect(ctx.mode).toBe('history');
+		expect(ctx.posts.map((p) => p.body)).toEqual(['edited', '', undefined]);
 	});
 });
 
