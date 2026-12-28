@@ -490,7 +490,7 @@ test('a sheet over Play holds the roll back, and closes when the roll is opened 
 	await carol.page.waitForTimeout(1500);
 	await expect(sheet(carol.page)).toHaveCount(0, { timeout: 0 });
 
-	await line.getByRole('button', { name: 'See the roll' }).click();
+	await line.getByRole('button', { name: 'See the dice' }).click();
 	await expect(see(carol.page)).toBeVisible();
 	await expect(retinue).toHaveCount(1); // the roll's sheet, alone
 });
@@ -522,7 +522,7 @@ test('"Choose one option" takes a guest from the chat to Play', async ({ browser
 	await hf.forceRoll(g, await hf.startRoll(g, 'bob', planID), 'make');
 
 	const line = bob.locator('[data-pane="chat"] .feed [data-code="roll.resolved"]');
-	await line.getByRole('button', { name: 'See the roll' }).click();
+	await line.getByRole('button', { name: 'See the dice' }).click();
 	await seeTheRoll(bob);
 	await sheet(bob).getByRole('button', { name: 'Choose one option' }).click({ timeout: FALL_MS });
 	await expect(sheet(bob)).toHaveCount(0);
