@@ -161,7 +161,11 @@
 		sheet.onScreen(id, true);
 		if (!held.asked) guard();
 		// Play is about to be out of reach, so the sheet takes the focus, unless it is in use elsewhere.
-		if (!isTextEntryTarget(document.activeElement)) node.focus({ preventScroll: true });
+		// After a tick: RetinueSheet moves itself to the body as it mounts, which drops any focus in it.
+		void tick().then(() => {
+			const at = document.activeElement;
+			if (!isTextEntryTarget(at) && !dialog?.contains(at)) node.focus({ preventScroll: true });
+		});
 		if (held.live && !held.down) play();
 		return {
 			destroy() {
