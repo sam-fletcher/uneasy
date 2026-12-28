@@ -282,8 +282,8 @@ func TestGroupByAccount(t *testing.T) {
 }
 
 // Which waits a push reminds: those due, and any falling due within three hours
-// if something is going anyway. A first reminder is never pulled forward, and a
-// wait that has had its last is never due.
+// if something is going anyway. A first reminder is pulled forward only by a ping
+// of its own seat, and a wait that has had its last is never due.
 func TestRemindable(t *testing.T) {
 	slot := time.Date(2027, 12, 14, 20, 15, 0, 0, time.UTC)
 	wait := func(player int64, step int16, dueIn time.Duration) dbgen.ListNotificationWaitsRow {
@@ -307,11 +307,15 @@ func TestRemindable(t *testing.T) {
 	}
 	withDue := append([]dbgen.ListNotificationWaitsRow{wait(1, 0, 0)}, others...)
 
-	assert.Equal(t, []int64{1, 2}, players(account(1, withDue...).remindable(slot, false, nil)))
-	assert.Equal(t, []int64{2}, players(account(1, others...).remindable(slot, true, nil)), "a ping is a push to ride")
-	assert.Empty(t, account(1, others...).remindable(slot, false, nil), "nothing is going, so nothing rides")
-	assert.Equal(t, []int64{1}, players(account(0, withDue...).remindable(slot, false, nil)), "no device, no push")
-	assert.Empty(t, account(1, withDue...).remindable(slot, false, map[int64]bool{1: true}),
+	elsewhere := map[int64]bool{9: true} // a ping at a table with no wait here
+	assert.Equal(t, []int64{1, 2}, players(account(1, withDue...).remindable(slot, nil, nil)))
+	assert.Equal(t, []int64{2}, players(account(1, others...).remindable(slot, elsewhere, nil)),
+		"a ping is a push to ride, but brings no other table's first reminder")
+	assert.Equal(t, []int64{2, 4}, players(account(1, others...).remindable(slot, map[int64]bool{4: true}, nil)),
+		"a ping brings its own seat's first reminder")
+	assert.Empty(t, account(1, others...).remindable(slot, nil, nil), "nothing is going, so nothing rides")
+	assert.Equal(t, []int64{1}, players(account(0, withDue...).remindable(slot, nil, nil)), "no device, no push")
+	assert.Empty(t, account(1, withDue...).remindable(slot, nil, map[int64]bool{1: true}),
 		"a skipped wait is no push to ride")
 }
 

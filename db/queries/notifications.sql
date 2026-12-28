@@ -634,6 +634,9 @@ ORDER BY pn.game_id;
 -- pings get through both, and this table never reads pending_notifications. An
 -- ended game sends nothing, as the wait path never reaches one either.
 --
+-- A ping written since due_before can go sooner, with a push already going about
+-- its table (ClaimRidingMentions).
+--
 -- It only lists: the caller drops the targets who are in their quiet hours, then
 -- ClaimDueMentions stamps the rest, so a held ping is left exactly as it was.
 -- last_active_at is one of the two things that say a target used that table in
@@ -685,6 +688,42 @@ SELECT
   c.player_id,
   p.game_id,
   p.account_id,
+  sp.author_id,
+  au.display_name AS author_name
+FROM claimed c
+JOIN scene_posts sp ON sp.id = c.post_id
+JOIN players p ON p.id = c.player_id
+-- LEFT: a system post has no author; the caller leaves its ping unsent.
+LEFT JOIN players au ON au.id = sp.author_id
+ORDER BY c.player_id, c.post_id;
+
+-- name: ClaimRidingMentions :many
+-- Stamps announced_at on every unread, unannounced ping of player_ids written at
+-- or after created_since, however young, and returns those it stamped, for the
+-- push that is going about their tables (owner, 2026-12-27: DECISIONS,
+-- Notifications). The caller passes only seats that push is about, after it has
+-- claimed what makes the push go, and only for an account with a device: a ping
+-- stamped here is never pushed again. Quiet hours, tables in use and archived
+-- tables have already left their seats out.
+--
+-- announced_at IS NULL is re-checked under the row lock, as ClaimDueMentions
+-- does, so no two ticks claim one ping.
+WITH claimed AS (
+  UPDATE post_mentions pm
+  SET announced_at = sqlc.arg(slot)::timestamptz
+  FROM scene_posts sp, players p
+  WHERE pm.player_id = ANY(sqlc.arg(player_ids)::BIGINT[])
+    AND sp.id = pm.post_id
+    AND p.id = pm.player_id
+    AND pm.announced_at IS NULL
+    AND sp.id > p.last_read_post_id
+    AND pm.created_at >= sqlc.arg(created_since)::timestamptz
+  RETURNING pm.post_id, pm.player_id
+)
+SELECT
+  c.post_id,
+  c.player_id,
+  p.game_id,
   sp.author_id,
   au.display_name AS author_name
 FROM claimed c

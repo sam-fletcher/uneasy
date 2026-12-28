@@ -39,9 +39,15 @@ type ladderGame struct {
 
 func newLadderGame(t *testing.T) *ladderGame {
 	t.Helper()
+	return newLadderGameOf(t, 2)
+}
+
+// newLadderGameOf is newLadderGame at a table of n players.
+func newLadderGameOf(t *testing.T, n int) *ladderGame {
+	t.Helper()
 	pool := openTestDB(t)
 	q := dbgen.New(pool)
-	tg := newTestGame(t, q, 2)
+	tg := newTestGame(t, q, n)
 	g := &ladderGame{
 		t: t, pool: pool, q: q, store: db.NewStore(pool), tg: tg,
 		sent: capturePushes(t), london: zoneNamed(t, "Europe/London"), used: fakeUse{},
