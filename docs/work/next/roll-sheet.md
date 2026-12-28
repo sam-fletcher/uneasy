@@ -61,7 +61,7 @@ line stays.
 
 ## The "Next, …" sentences
 
-**Drafted by the design session, not read by the owner yet:** show them the list before building it. The words "you"
+**Drafted by the design session; the owner said to build them as drafted (2026-12-27).** The words "you"
 and "your" stand for whoever is looking; everyone else reads the name ("Next, alice chooses four options."). Where the
 step is the preparer's, the chooser is `planActors`' `deciderID`, so a Make Demands stand-in is named, never the
 preparer they stand in for. **At a festivity it is the guest who rolled** (the roll's `actor_id`): `deciderID` would
@@ -102,7 +102,7 @@ heading is "The festivity", which names nowhere to go, so its button reads "Choo
     data is there.
   - The spaces are centred for the difficulty alone, never placed from the result or the number of dice. When more
     faces count than the difficulty asks, each one past it slides the row 28px left as it lands, so it stays centred
-    (`D8-02`; the design session's drawing, not yet confirmed by the owner). The make is certain by then.
+    (`D8-02`; the design session's drawing, which the owner said to build, 2026-12-27). The make is certain by then.
   - The label and the words are the ones from before the roll. Two change on a mar: Spread Rumors' label
     (`SpreadRumorsPanel.svelte`) and a decree's `law_text`, which the amendments rewrite, so a later look reads
     `debate_text` in the plan's `resolution_data.propose_decree`. A debate opened before that was kept has none: use
