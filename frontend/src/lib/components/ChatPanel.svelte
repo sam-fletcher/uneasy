@@ -1802,7 +1802,7 @@
 			class:trace={post.severity < SEVERITY.DEFAULT}
 			class:roll={roll != null}
 			class:continues-run={continuesRun}
-			class:show-time={revealedTimeID === post.id}
+			class:show-time={!opens && revealedTimeID === post.id}
 			data-post-id={post.id}
 			data-code={post.system_code}
 			title={fmtFullTime(post.created_at)}

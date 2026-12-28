@@ -65,6 +65,12 @@ test('a roll’s line keeps its result back until its player has seen the dice',
 	expect(await sawResult(bob.page)).toBe(false);
 	expect((await seeButton(bob.page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
+	// Alice has a tap's time showing on her line, which until she has seen the dice is a line like any other.
+	await rollLine(alice.page)
+		.locator('.log-time')
+		.evaluate((chip) => chip.closest<HTMLElement>('.log')!.click());
+	await expect(rollLine(alice.page)).toHaveClass(/show-time/);
+
 	// Alice sees it on her other device; her line here changes when she comes back. Bob's does not.
 	const mark = await alice.ctx.request.put(`/api/tables/${t.gameID}/seen/rolls/${roll.id}`);
 	expect(mark.ok(), await mark.text()).toBeTruthy();
@@ -72,6 +78,8 @@ test('a roll’s line keeps its result back until its player has seen the dice',
 	await expect(rollLine(alice.page)).toContainText(RESULT);
 	await expect(openButton(alice.page)).toBeVisible();
 	await expect(seeButton(alice.page)).toHaveCount(0);
+	// The line is a target now, where no tap could put the time away.
+	await expect(rollLine(alice.page)).not.toHaveClass(/show-time/);
 	const box = (await openButton(alice.page).boundingBox())!;
 	expect(box.height).toBeGreaterThanOrEqual(44);
 	await expect(seeButton(bob.page)).toBeVisible();
