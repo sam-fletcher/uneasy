@@ -6,14 +6,19 @@
   same option list greyed out. On a mar the preparer must additionally describe a flaw
   in (difficulty − result) of their OWN resources; that penalty sub-flow blocks completion
   until satisfied, and the note here says what it will be.
+
+  At a result of 0 there is nothing to pick, and the server records that as the dice land
+  (ForcedChoicer), so this screen is skipped. A plan whose dice landed before it did so
+  still gets here: the steppers give way to words and a button that submits no picks.
 -->
 <script lang="ts">
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { makeChoice, type Plan } from '#lib/api/index.js';
 	import { afterFailedMove } from '#lib/plans/stepError.js';
+	import EndsNote from '../shared/EndsNote.svelte';
 	import Stepper from '../shared/Stepper.svelte';
 	import type { PlanContext } from '../types';
-	import { OPTIONS, type SeekScene } from './shared';
+	import { LAST_STEP_TEXT, OPTIONS, type SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';
 
 	let {
@@ -41,6 +46,8 @@
 	// "Choose a number of these options equal to your result" — exactly result,
 	// on both a make and a mar (MaxChoices = result).
 	const requiredPicks = $derived(activeRoll?.result ?? null);
+	// Every die cancelled: no options are owed (p.53), so none are offered.
+	const nothingToPick = $derived(requiredPicks === 0);
 
 	const atCap = (key: string): boolean => {
 		const cap = scene.optionCap[key];
@@ -57,8 +64,8 @@
 	}
 
 	async function onApplyChoices(p: Plan, outcome: 'make' | 'mar') {
-		if (choicesBusy || drafts.total === 0) return;
-		if (requiredPicks != null && drafts.total !== requiredPicks) return;
+		if (choicesBusy) return;
+		if (requiredPicks != null ? drafts.total !== requiredPicks : drafts.total === 0) return;
 		choicesBusy = true;
 		error = '';
 		try {
@@ -90,7 +97,11 @@
 			</span> options
 		</p>
 		<p class="choices-note">
-			Pick options equal to the dice result (repeatable){#if requiredPicks != null}: choose exactly {requiredPicks}{/if}.
+			{#if nothingToPick}
+				The result is 0, so there are no options to pick.
+			{:else}
+				Pick options equal to the dice result (repeatable){#if requiredPicks != null}: choose exactly {requiredPicks}{/if}.
+			{/if}
 			{#if marPenalty && marPenalty.owed > 0}
 				After this step, also describe a flaw in (break) {marPenalty.owed} of <PlayerName
 					{players}
@@ -115,33 +126,38 @@
 				/> resources can still be flawed, so there is no flaw to describe.
 			{/if}
 		</p>
-		{#each OPTIONS as opt (opt.key)}
-			{@const available = scene.optionAvailable[opt.key]}
-			<Stepper
-				label={opt.label}
-				count={drafts.counts[opt.key] ?? 0}
-				onstep={(d) => bump(opt.key, d)}
-				dimmed={!available}
-				incDisabled={!available || atCap(opt.key) || (requiredPicks != null && drafts.total >= requiredPicks)}
-			>
-				{opt.label}{#if !available}{' '}<span class="choices-note muted">
-						— no valid targets
-					</span>{:else if atCap(opt.key)}{' '}<span class="choices-note muted">— all targets picked</span>{/if}
-			</Stepper>
-		{/each}
-		<p class="choices-note">
-			Total picks: <strong>{drafts.total}</strong>{#if requiredPicks != null}{' '}/ {requiredPicks}{/if}
-		</p>
+		{#if !nothingToPick}
+			{#each OPTIONS as opt (opt.key)}
+				{@const available = scene.optionAvailable[opt.key]}
+				<Stepper
+					label={opt.label}
+					count={drafts.counts[opt.key] ?? 0}
+					onstep={(d) => bump(opt.key, d)}
+					dimmed={!available}
+					incDisabled={!available || atCap(opt.key) || (requiredPicks != null && drafts.total >= requiredPicks)}
+				>
+					{opt.label}{#if !available}{' '}<span class="choices-note muted">
+							— no valid targets
+						</span>{:else if atCap(opt.key)}{' '}<span class="choices-note muted">— all targets picked</span>{/if}
+				</Stepper>
+			{/each}
+			<p class="choices-note">
+				Total picks: <strong>{drafts.total}</strong>{#if requiredPicks != null}{' '}/ {requiredPicks}{/if}
+			</p>
+		{/if}
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16). -->
 		<button
 			class="action-btn primary"
 			onclick={() => onApplyChoices(plan, rollOutcome!)}
 			disabled={!canPick ||
 				choicesBusy ||
-				drafts.total === 0 ||
-				(requiredPicks != null && drafts.total !== requiredPicks)}
+				(requiredPicks != null ? drafts.total !== requiredPicks : drafts.total === 0)}
 		>
-			{choicesBusy ? '…' : 'Apply choices'}
+			{choicesBusy ? '…' : nothingToPick ? 'Skip — nothing to pick' : 'Apply choices'}
 		</button>
+		{#if canPick}
+			<!-- With no picks and no flaw owed, this press is the plan's last. -->
+			<EndsNote show={nothingToPick && marPenalty?.owed === 0} text={LAST_STEP_TEXT} />
+		{/if}
 	</div>
 </fieldset>

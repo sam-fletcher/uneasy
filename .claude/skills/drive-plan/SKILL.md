@@ -92,5 +92,6 @@ go run ./cmd/plandriver cleanup <game_id> [-base URL]
   plans hit the main-character-replacement gate unless you add a peer.
 - `force-roll` overwrites **every** die face, and can't reach a Propose Duel's
   final roll (`DevForceRoll` says why): choose a duel's bouts instead.
-- `force-roll` refuses what can't happen: a mar at difficulty 1, or a result
-  above the actor's dice count.
+- `force-roll` refuses what can't happen: a result above the actor's dice count,
+  or a result of 0 without at least as many interference dice as actor dice
+  (which is also the only mar at difficulty 1: pass `"result":0`).

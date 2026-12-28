@@ -145,6 +145,8 @@ var heldSiteCovered = map[string][]string{
 // heldSiteExempt are sites that need no case, each with the reason. Never a route that
 // simply has not been given a case.
 var heldSiteExempt = map[string]string{
+	"dev.go:DevForgetChoice": "a dev-only shortcut (mounted with UNEASY_DEV=1) that sets up a browser test's state; " +
+		"it takes lockAndUpdatePlan's transaction so it saves as a move does",
 	"plan_resolution.go:onResolveLocked": "the kickoff's hook, inside whichever request starts the plan, after " +
 		"the flip has committed and been announced, so a rollback there is not a silent request. " +
 		"TestKickoffRetarget_FailedHookLeavesNothing forces it and checks the hook's event is dropped",

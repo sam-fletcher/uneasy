@@ -16,8 +16,7 @@ the dice fall. Two sessions can take turns on the branch.
 games under way would open sheets and hide results they have long shown. A tab left open on the old code marks
 nothing, so its next reload may offer a sheet for a result already known. That is harmless, and one tap ends it.
 
-**Order:** after [seek-answers-roll-of-zero](seek-answers-roll-of-zero.md): until that is fixed, the sentence for a
-result of 0 promises a step that never opens. The chat's half of the branch also waits for
+**Order:** the chat's half of the branch waits for
 [prologue-claims-one-row-in-chat](prologue-claims-one-row-in-chat.md).
 
 **This item:** every plan's roll and a festivity guest's roll, live and for a player who comes back. The Shake-Up's

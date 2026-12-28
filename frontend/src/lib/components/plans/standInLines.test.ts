@@ -635,37 +635,87 @@ describe("Seek Answers, what is the preparer's", () => {
 		owner_id: SEAT.preparer,
 		marginalia: [{ id: 1, asset_id: 20, position: 1, text: 'rich', is_torn: false }],
 	};
-	// `committed`: the picks are in, so the mar's own penalty step is the open one.
-	const seek = (seat: Seat, outcome: 'make' | 'mar', demand: boolean, committed = false) =>
+	// `committed`: the picks are in, so the mar's own penalty step is the open one. The roll fell 2
+	// short and the preparer has one resource, so the penalty is capped at 1.
+	const seek = (
+		seat: Seat,
+		outcome: 'make' | 'mar',
+		demand: boolean,
+		committed = false,
+		{
+			result = 1,
+			required = 1,
+			assets = [resource],
+			flawed = [] as number[],
+			copyOf = undefined as Seat | undefined,
+		} = {},
+	) =>
 		panel(
 			SeekAnswersPanel,
 			'seek_answers',
 			{
-				seek_answers: { pre_roll_done: true, ...(committed ? { mar_self_flaws_required: 1 } : {}) },
+				seek_answers: {
+					pre_roll_done: true,
+					...(committed
+						? {
+								mar_self_flaws_required: required,
+								mar_self_flaws_applied: flawed.length,
+								flawed_resource_ids: flawed,
+							}
+						: {}),
+				},
 				...(committed ? { choice_submitted: true } : {}),
 			},
 			seat,
 			{
 				demand,
-				assets: [resource],
+				copyOf,
+				assets,
 				rollOutcome: outcome,
-				activeRoll: { id: 4, plan_id: PLAN_ID, status: 'resolved', result: 1, difficulty: 3, adjusted_difficulty: 3 },
+				activeRoll: { id: 4, plan_id: PLAN_ID, status: 'resolved', result, difficulty: 3, adjusted_difficulty: 3 },
 			},
 		);
 
 	it('says "your" about the preparer\'s dice and resources only to the preparer', () => {
 		const t = seek(SEAT.preparer, 'mar', false, true);
 		expect(t).toContain('Describe a flaw in your own resource assets');
-		expect(t).toContain('so break 1 of your own resources');
+		expect(t).toContain('The plan marred by 2, but only 1 of your resources can still be flawed.');
 		expect(t).toContain('Break your resource');
 	});
 
 	it('names the preparer, not "you", to the stand-in who breaks their resources', () => {
 		const t = seek(SEAT.standIn, 'mar', true, true);
 		expect(t).toContain(`Describe a flaw in ${NAME[SEAT.preparer]}'s own resource assets`);
-		expect(t).toContain(`so break 1 of ${NAME[SEAT.preparer]}'s own resources`);
+		expect(t).toContain(`only 1 of ${NAME[SEAT.preparer]}'s resources can still be flawed`);
 		expect(t).toContain(`Break ${NAME[SEAT.preparer]}'s resource`);
 		expect(t).not.toMatch(/\byour\b/);
+	});
+
+	it("says the same of the preparer's resources in a watcher's copy", () => {
+		const t = seek(SEAT.other, 'mar', false, true, { copyOf: SEAT.preparer });
+		expect(t).toContain(`only 1 of ${NAME[SEAT.preparer]}'s resources can still be flawed`);
+	});
+
+	const second = {
+		...resource,
+		id: 21,
+		name: 'Tin Mine',
+		marginalia: [{ ...resource.marginalia[0], id: 2, asset_id: 21 }],
+	};
+
+	it('asks for the whole shortfall when enough resources can be flawed', () => {
+		const t = seek(SEAT.preparer, 'mar', false, true, { required: 2, assets: [resource, second] });
+		expect(t).toContain('The plan marred by 2, so break 2 of your own resources.');
+	});
+
+	it('counts what can still be flawed after the first of two capped breaks', () => {
+		const t = seek(SEAT.preparer, 'mar', false, true, {
+			result: 0,
+			required: 2,
+			assets: [resource, second],
+			flawed: [20],
+		});
+		expect(t).toContain('The plan marred by 3, but only 1 of your resources can still be flawed.');
 	});
 
 	it("calls the make's dice result the preparer's, not the stand-in's", () => {

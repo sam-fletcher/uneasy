@@ -162,10 +162,23 @@ func (saHandler) ApplyChoice(
 
 	sa := resData.EnsureSeekAnswers()
 	sa.MarSelfFlawsRequired = required
-	saLog(ctx, deps, plan, model.SeverityImportant,
-		fmt.Sprintf("Seek Answers marred — %s must break %d of their own resources.",
-			playerDisplayName(ctx, deps.Q, plan.PreparerID), required))
+	preparer := playerDisplayName(ctx, deps.Q, plan.PreparerID)
+	line := fmt.Sprintf("Seek Answers marred — %s must break %d of their own resources.", preparer, required)
+	// Nothing left to flaw owes nothing (p.53, "overlooked until now"; RULINGS, Seek Answers), and
+	// at a result of 0 this can be the plan's last line.
+	if required == 0 {
+		line = fmt.Sprintf("Seek Answers marred — %s has no resources left to break.", preparer)
+	}
+	saLog(ctx, deps, plan, model.SeverityImportant, line)
 	return nil
+}
+
+// ForcedChoice: a result of 0, every die cancelled, owes no options (p.53: "a number of
+// these options equal to your result"), so there is nothing to choose and the server records
+// that as the dice land. Such a roll is always a mar (no difficulty is below 1), and its
+// self-flaws are still owed. Without this the plan waits on a picker with nothing to pick.
+func (saHandler) ForcedChoice(_ string, rollResult, _ int16) ([]string, bool) {
+	return nil, rollResult == 0
 }
 
 // CanComplete blocks completion of a marred Seek Answers until the preparer has

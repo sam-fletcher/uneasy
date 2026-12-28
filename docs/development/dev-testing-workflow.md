@@ -11,6 +11,7 @@ few shortcuts that make this painless:
 | `POST /api/dev/advance-row` | Jump a game's `current_row` — `{"plan_id":N}` (to that plan's row) or `{"game_id":N,"row":R}`. Lands you on a prepared plan's resolution row without clicking through the rows between; a pending plan there starts resolving at once. With `{"game_id":N,"advance_to":R}` it runs the real row advance instead, but skips the play-state gates, so it never opens the row 7 → 8 ending vote: for that, seed at row 7, play and end a scene, then pass focus (`ending_vote.spec.ts`). |
 | `POST /api/dev/force-roll` | `{"roll_id":N,"outcome":"mar"}` (or `"make"`, or an exact `"result":K`) — force an open dice roll to a chosen outcome and resolve it through the real path. The dice are genuinely random, so without this the **mar** branch of every rolled plan — half of its resolution UI — can't be reached on demand. |
 | `POST /api/dev/stick-roll` | `{"roll_id":N}` — leave an open leverage-stage roll as a failed settling leaves it: every participant ready, the roll still open, nobody waited on. The page then offers "Try the roll again" (a repeated ready, which settles it). Nothing resolves the roll; a spec cannot make a real server fail mid-settle, so this is the only way to see that screen. |
+| `POST /api/dev/forget-choice` | `{"plan_id":N}` — take a resolving plan's recorded make/mar choice back out, leaving the dice settled and the choice to make: a plan whose roll settled on a server from before the choice was recorded by itself (Seek Answers at a result of 0). A spec cannot reach that state against one server. |
 | `POST /api/dev/crown` | `{"game_id":N,"player_id":N}` — seat a monarch at a seeded table the way the Prologue's title claim does: a new peer ("The Crown") owned by that player, bearing the monarch title, with the throne-established gate tripped. Broadcast live and posted to the log. For testing a table with a reigning monarch (Propose Decree's signatory and council). |
 | `POST /api/dev/take-asset` | `{"asset_id":N,"player_id":N}` — move an asset to a player the way a plan's take does (secret visibility, `asset.taken` log line, main-character gate). Players have no raw take route. |
 | `POST /api/dev/tear-marginalia` | `{"asset_id":N,"position":1-4,"player_id":N}` — tear one marginalia the way a plan's break does (destroys the asset on the last one, logs it). Players have no raw tear route. |
@@ -23,8 +24,9 @@ it: it pre-sets the die faces (`rollAndCancelDice` keeps a face that is
 already set — the same hook Propose Duel's bout dice use), then runs the real
 stage machine, so `roll.resolved`, the chat post, `applyAutoChoiceOnRoll` and
 the row-state recompute all fire and a watching browser updates live. It
-refuses what it can't deliver: a mar at difficulty 1, a result above the
-actor's dice count, a roll already resolved, or a Shake-Up roll (ready that as
+refuses what it can't deliver: a mar at difficulty 1 without an explicit
+`"result":0`, a result above the actor's dice count, a result of 0 without at
+least as many interference dice as actor dice, a roll already resolved, or a Shake-Up roll (ready that as
 its roller instead, `POST /api/rolls/{id}/ready` with `{"is_ready":true}`). Note
 that it overwrites *every* face on the roll, and that it can't reach a Propose
 Duel's final roll (`DevForceRoll` in `handler/dev.go` says why): pick a duel's

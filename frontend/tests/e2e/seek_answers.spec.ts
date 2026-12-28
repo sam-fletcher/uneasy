@@ -516,7 +516,7 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 	expect(await sa.planStatus(alice.ctx.request, t.planID)).toBe('resolving');
 	await expect(stepHeading(carol.page)).toHaveText('Waiting on alice. Pay the mar penalty');
 	await expect(a.getByText('Describe a flaw in your own resource assets')).toBeVisible();
-	await expect(a.getByText('The plan marred by 1')).toBeVisible();
+	await expect(a.getByText(`The plan marred by ${roll.difficulty - 2}`)).toBeVisible();
 	const pen = await alice.ctx.request.post(`/api/plans/${t.planID}/break-resource`, {
 		data: { asset_id: aliceResource.id, marginalia_id: aliceResource.marginalia[0].id },
 	});
@@ -841,6 +841,66 @@ test('seek answers mar: after a zero-pick commit the panels move on to the self-
 	for (const p of [bob, carol]) {
 		await expect(stepHeading(p.page)).toHaveText('Waiting on alice. Pay the mar penalty', { timeout: 10_000 });
 	}
+});
+
+/** Pays alice's one-resource mar penalty from her own screen: tear the note, press Break. */
+async function breakOwnResource(t: sa.Table) {
+	const { page } = t.alice;
+	const mine = (await sa.listAssets(t.alice.ctx.request, t.gameID)).find(
+		(a) => a.asset_type === 'resource' && a.owner_id === t.ids.alice,
+	)!;
+	await page
+		.locator('.card', { hasText: mine.name })
+		.locator('li', { hasText: mine.marginalia[0].text })
+		.getByRole('checkbox')
+		.click();
+	await page.getByRole('button', { name: 'Break your resource' }).click();
+	await expect.poll(() => sa.planStatus(t.alice.ctx.request, t.planID), { timeout: 10_000 }).toBe('resolved');
+	await expect(page.locator('.plan-panel.resolving')).toHaveCount(0); // her page has heard
+}
+
+// Every die cancelled: a result of 0 owes no options (p.53), so there is nothing to choose and the
+// mar penalty is the next step.
+test('seek answers mar: a roll of 0 goes straight to the self-flaw, and the plan ends from the screen', async ({
+	browser,
+}) => {
+	const t = await sa.setUp(browser, track, openContexts);
+	const { alice, bob, carol } = t;
+	await sa.openTables(t);
+	const roll = await sa.castFromUI(t, MESSAGE);
+	await sa.forceRollToZero(t, roll.id);
+
+	await expect(alice.page.getByText('Describe a flaw in your own resource assets')).toBeVisible({ timeout: 10_000 });
+	await expect(alice.page.getByRole('button', { name: 'Apply choices' })).toHaveCount(0);
+	for (const p of [bob, carol]) {
+		await expect(stepHeading(p.page)).toHaveText('Waiting on alice. Pay the mar penalty', { timeout: 10_000 });
+	}
+	expect((await sa.actingIDs(bob.ctx.request, t.gameID)).ids).toEqual([t.ids.alice]);
+	await breakOwnResource(t);
+});
+
+// The same roll settled by a server that left the picker to the player, so the choice was never
+// recorded: its button works, and says there is nothing to pick.
+test('seek answers mar: a game parked at the picker with a result of 0 gets out from the screen', async ({
+	browser,
+}) => {
+	const t = await sa.setUp(browser, track, openContexts);
+	const { alice, bob } = t;
+	await sa.openTables(t);
+	const roll = await sa.castFromUI(t, MESSAGE);
+	await sa.forceRollToZero(t, roll.id);
+	const forgot = await alice.ctx.request.post('/api/dev/forget-choice', { data: { plan_id: t.planID } });
+	expect(forgot.ok(), `forget-choice: ${await forgot.text()}`).toBeTruthy();
+
+	const none = 'The result is 0, so there are no options to pick.';
+	await expect(alice.page.getByText(none)).toBeVisible({ timeout: 10_000 });
+	await expect(alice.page.locator('.stepper-row')).toHaveCount(0);
+	await expect(bob.page.getByText(none)).toBeVisible({ timeout: 10_000 });
+	await expect(bob.page.getByRole('button', { name: 'Skip — nothing to pick' })).toBeDisabled();
+
+	await alice.page.getByRole('button', { name: 'Skip — nothing to pick' }).click();
+	await expect(alice.page.getByText('Describe a flaw in your own resource assets')).toBeVisible({ timeout: 10_000 });
+	await breakOwnResource(t);
 });
 
 // make-choice before the pre-roll step is done is refused with a 409, like Spread Propaganda
