@@ -1,0 +1,135 @@
+import { test, expect, type BrowserContext, type Page } from './fixtures';
+import { cleanupGameAfterEach, openPane, reloadTable, visitTable } from './helpers';
+import { expectLanded } from './helpers/feed';
+import * as duel from './helpers/propose_duel';
+import * as sa from './helpers/seek_answers';
+
+// A roll's line in the chat keeps its result back until this player has seen the dice (DECISIONS "The
+// roll's sheet"). What has seen a roll is the sheet's to say; here a player marks one over the API, as their
+// other device would, and comes back to the page.
+
+const track = cleanupGameAfterEach();
+duel.cleanupDuelsAfterEach();
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+	await Promise.all(opened.splice(0).map((c) => c.close().catch(() => {})));
+});
+
+const rollLine = (page: Page) => page.locator('[data-pane="chat"] .feed [data-code="roll.resolved"]');
+const seeButton = (page: Page) => rollLine(page).getByRole('button', { name: 'See the roll' });
+const openButton = (page: Page) => rollLine(page).getByRole('button', { name: 'Open the roll' });
+const KEPT = /^\s*alice rolled \w+ (die|dice) against difficulty \d+\./;
+const RESULT = /alice rolled \d+ vs difficulty \d+ → Make/;
+
+/** The player comes back to the tab, which is when the page asks what another device has seen. */
+const comeBack = (page: Page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+/** Notes, from now on, whether the chat ever draws a result, however briefly. */
+const watchForResult = (page: Page) =>
+	page.evaluate(() => {
+		const w = window as Window & { __sawResult?: boolean };
+		w.__sawResult = false;
+		new MutationObserver(() => {
+			const lines = document.querySelectorAll('[data-pane="chat"] [data-code="roll.resolved"]');
+			if ([...lines].some((line) => line.textContent?.includes('→'))) w.__sawResult = true;
+		}).observe(document.body, { subtree: true, childList: true, characterData: true });
+	});
+const sawResult = (page: Page) => page.evaluate(() => (window as Window & { __sawResult?: boolean }).__sawResult);
+
+test('a roll’s line keeps its result back until its player has seen the dice', async ({ browser }) => {
+	const t = await sa.setUp(browser, track, opened, [0, 1, 2]);
+	await sa.openTables(t);
+	const roll = await sa.castFromUI(t, 'The ledgers are two sets.');
+	const { alice, bob } = t;
+	await openPane(alice.page, 'Chat');
+	await openPane(bob.page, 'Chat');
+	// Enough talk that the feed scrolls, so a button arriving under the newest line has somewhere to go.
+	for (let i = 1; i <= 30; i++) {
+		await alice.ctx.request.post(`/api/tables/${t.gameID}/posts`, { data: { body: `Ledger ${i}` } });
+	}
+	// Bob opened the chat at its "new messages" line: the chip takes them to the foot, where they stay.
+	const feed = bob.page.locator('[data-pane="chat"] .feed');
+	await expect(feed).toContainText('Ledger 30');
+	await bob.page.locator('[data-pane="chat"] .new-pill').click();
+	await expectLanded(feed, feed.getByText('Ledger 30'));
+
+	// The roll lands with both of them there: neither is ever shown the result.
+	await watchForResult(bob.page);
+	await sa.forceRoll(alice.ctx.request, roll.id, { outcome: 'make' });
+	await expect(seeButton(bob.page)).toBeVisible();
+	await expect(rollLine(bob.page)).toContainText(KEPT);
+	// Bob was reading at the foot, and still is: the button came in after the line, and is in view.
+	await expectLanded(feed, seeButton(bob.page));
+	await expect(seeButton(alice.page)).toBeVisible();
+	expect(await sawResult(bob.page)).toBe(false);
+	expect((await seeButton(bob.page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+	// Alice sees it on her other device; her line here changes when she comes back. Bob's does not.
+	const mark = await alice.ctx.request.put(`/api/tables/${t.gameID}/seen/rolls/${roll.id}`);
+	expect(mark.ok(), await mark.text()).toBeTruthy();
+	await comeBack(alice.page);
+	await expect(rollLine(alice.page)).toContainText(RESULT);
+	await expect(openButton(alice.page)).toBeVisible();
+	await expect(seeButton(alice.page)).toHaveCount(0);
+	const box = (await openButton(alice.page).boundingBox())!;
+	expect(box.height).toBeGreaterThanOrEqual(44);
+	await expect(seeButton(bob.page)).toBeVisible();
+
+	// Both as they were after a reload, drawn right from the first paint.
+	await Promise.all([reloadTable(alice.page), reloadTable(bob.page)]);
+	await openPane(alice.page, 'Chat');
+	await openPane(bob.page, 'Chat');
+	await expect(rollLine(alice.page)).toContainText(RESULT);
+	await expect(rollLine(bob.page)).toContainText(KEPT);
+	await expect(seeButton(bob.page)).toBeVisible();
+});
+
+test('the line that ends a duel says its result to everyone', async ({ browser }) => {
+	const d = await duel.duelWithDice(
+		browser,
+		'aliceWins',
+		{ alice: 1, bob: 1 },
+		{ viewport: { width: 375, height: 812 } },
+	);
+	const bob = await duel.openTable(d, 'bob');
+	await openPane(bob, 'Chat');
+	expect((await duel.declare(d, 'alice', d.aliceStake, duel.aliceCall(d, true))).ok()).toBeTruthy();
+	expect((await duel.respond(d, 'bob', d.bobStake)).ok()).toBeTruthy();
+
+	// The duel is over, so its lines are folded under the plan's header.
+	const unfold = async () => {
+		const header = bob.locator(`[data-pane="chat"] .feed .plan-header[data-plan-id="${d.planID}"]`);
+		await expect(header).toContainText('Make');
+		if ((await header.getAttribute('aria-expanded')) === 'false') await header.click();
+	};
+	await unfold();
+	await expect(rollLine(bob)).toContainText('→ Make');
+	await expect(rollLine(bob).getByRole('button')).toHaveCount(0);
+	await reloadTable(bob);
+	await openPane(bob, 'Chat');
+	await unfold();
+	await expect(rollLine(bob)).toContainText('→ Make');
+	await expect(rollLine(bob).getByRole('button')).toHaveCount(0);
+});
+
+test('a line from before posts counted their dice says its result, and opens', async ({ browser }) => {
+	const t = await sa.setUp(browser, track, opened, [0, 1, 2]);
+	await visitTable(t.alice.page, t.gameID);
+	const roll = await sa.castFromUI({ ...t, bob: t.alice, carol: t.alice }, 'The ledgers are two sets.');
+	await sa.forceRoll(t.alice.ctx.request, roll.id, { outcome: 'make' });
+
+	// The same post as an older server wrote it: no counts in its data.
+	await t.bob.page.route('**/api/tables/*/posts**', async (route) => {
+		const response = await route.fetch();
+		const body = (await response.json()) as { posts: { system_data: Record<string, unknown> | null }[] };
+		for (const post of body.posts) {
+			delete post.system_data?.dice_for;
+			delete post.system_data?.dice_against;
+		}
+		await route.fulfill({ response, json: body });
+	});
+	await visitTable(t.bob.page, t.gameID);
+	await openPane(t.bob.page, 'Chat');
+	await expect(rollLine(t.bob.page)).toContainText(RESULT);
+	await expect(openButton(t.bob.page)).toBeVisible();
+});
