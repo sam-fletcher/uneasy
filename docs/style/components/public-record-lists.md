@@ -36,12 +36,18 @@ owner's signed-off drawing, not the sub-heading recipe the first build used. The
 - **Rankings** are marked by a row of small scallops either side of the podium (`LogMark`
   `ranking`, deep gold), after rows 4, 8 and 12. **The Shake-Up row** draws the house burst
   (`LogMark` `shake_up`), faint until the Shake-Up is under way; its three E / K / P pips appear only
-  then. A pip is a 20px square with a piece's corner (`--radius-piece`), not a circle: done is filled,
-  the act in play is outlined in gold, the rest are quiet.
+  then.
 - **The Prologue's row** stands above row 1, as the Shake-Up's stands below row 13, in every phase:
   the sunrise mark (`LogMark` `prologue`) and "The Prologue". Both edge rows paint their mark in the
   row's own colour, so it is current (deep gold mark and label, with the 2px bar) while the Prologue is being played and faint before (the lobby, which gets no special
-  treatment) and after. A hairline closes it, as it closes a row. It does nothing when tapped.
+  treatment) and after. A hairline closes it, as it closes a row. Its three pips, 1 2 3 (one a
+  round), show from the Prologue's start and stay for the rest of the game.
+- **A pip** is a 20px square with a piece's corner (`--radius-piece`), not a circle: done is filled,
+  the round or act in play is outlined in gold, the rest are quiet. Each sits in a 44px square
+  (`--size-tap`), the three side by side at the row's right, so the row is no taller for them (the
+  Prologue's squares reach 1px over its hairline). One that has begun is a button that opens Chat
+  where its round or act began ("Round 2, being played. Open in Chat"); one that hasn't is only a
+  picture. The row itself does nothing when tapped.
 - **Before play** (the lobby, tone setting, the Prologue) the same thirteen blank rows show. Nothing
   says when play starts: the Prologue's row above them is the cue.
 

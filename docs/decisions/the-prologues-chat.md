@@ -1,9 +1,8 @@
 # The Prologue's chat
 
-Ruled by the owner on 2026-12-27, over four passes of [the board's canvas](https://claude.ai/artifact/61wTCUWEYj4TfR62hBLEWB) (pages `p1` to `p4`). The rules below say how it will be; two items build it, each on its own:
+Ruled by the owner on 2026-12-27, over four passes of [the board's canvas](https://claude.ai/artifact/61wTCUWEYj4TfR62hBLEWB) (pages `p1` to `p4`). The rules below say how it will be; two items build it, each on its own. The record's pips are built.
 
 - **The claim rows: not built yet.**
-- **The record's pips: not built yet.**
 
 It answers a playtest complaint that the Prologue's chat is overloaded with log lines. The owner's warning set the aim: what players make is arguably the most important thing in the Prologue, so the stream should be easier to read, not have less in it.
 
