@@ -238,7 +238,9 @@ test('turning the only device off and on leaves the Notifications section where 
 	await expect(section(page)).toContainText('Reminders: On');
 	const heading = page.locator('#notifications');
 	const top = async () => (await heading.boundingBox())!.y;
-	await heading.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+	// High enough that the failed tap's line and button still fit below, so the page has no reason
+	// to scroll to show them.
+	await heading.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 220));
 	const from = await top();
 
 	// The first DELETE fails, so the line comes with a later answer than the tap's own.

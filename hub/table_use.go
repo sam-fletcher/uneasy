@@ -1,6 +1,7 @@
 // table_use.go — when each player last used their table, as their page reports
 // it (model.CmdTableUsed). The notification tick skips a reminder or a ping for
-// a table used in the last hour (owner, 2026-12-12).
+// a table used in the last hour (owner, 2026-12-12), and each check ends the
+// day's wait after a pushed ping for a table used since (2026-12-27).
 //
 // It is memory only. Nothing here may touch the database: the report rides the
 // open socket so that it costs no wake-up. A deploy wipes it, and the tick then
@@ -9,15 +10,20 @@ package hub
 
 import (
 	"encoding/json"
+	"maps"
 	"time"
 
 	"uneasy/model"
 )
 
-// UsedMemory is how long a use is remembered; an older one says nothing. The
-// notification tick skips a table used within it (handler's tableUseWindow is
-// this), and the page reports nothing older (USE_MEMORY_MS in lib/tableUse.ts).
+// UsedMemory is how long a use counts against a reminder: the notification tick
+// skips a table used within it (handler's tableUseWindow is this), and the page
+// reports nothing older (USE_MEMORY_MS in lib/tableUse.ts).
 const UsedMemory = time.Hour
+
+// usedKept is how long a use is held in memory, longer than it counts so that
+// one reported when nearly an hour old is still there for the next check (Uses).
+const usedKept = 2 * UsedMemory
 
 const (
 	// usedMinGap is the least time between two reports taken from one client.
@@ -28,7 +34,7 @@ const (
 
 // LastUsed is when playerID last used their table, or the zero time when nothing
 // is remembered. A player is one seat at one table. It outlives the socket that
-// reported it.
+// reported it, and may be older than UsedMemory.
 func (m *Manager) LastUsed(playerID int64) time.Time {
 	if m.hold != nil {
 		return m.hold.real.LastUsed(playerID)
@@ -36,6 +42,17 @@ func (m *Manager) LastUsed(playerID int64) time.Time {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.lastUsed[playerID]
+}
+
+// Uses is when each seat last used its table, as far as is remembered. The map
+// is the caller's own.
+func (m *Manager) Uses() map[int64]time.Time {
+	if m.hold != nil {
+		return m.hold.real.Uses()
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return maps.Clone(m.lastUsed)
 }
 
 // noteUsed remembers that playerID used their table at `used`, keeping the newest
@@ -47,7 +64,7 @@ func (m *Manager) noteUsed(playerID int64, used time.Time) {
 	if used.After(m.lastUsed[playerID]) {
 		m.lastUsed[playerID] = used
 	}
-	cutoff := time.Now().Add(-UsedMemory)
+	cutoff := time.Now().Add(-usedKept)
 	for id, at := range m.lastUsed {
 		if at.Before(cutoff) {
 			delete(m.lastUsed, id)

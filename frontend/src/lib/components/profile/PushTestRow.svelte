@@ -123,11 +123,12 @@
 				</div>
 			{:else if view.shows === 'yes'}
 				<Notice tone="success">This device works.</Notice>
-				<!-- The reminder times: handler/reminder_ladder.go; the hour after using a table and the
-				     muted table: handler/push_notifications.go (DECISIONS "Notification help"). -->
+				<!-- The reminder times: handler/reminder_ladder.go. "Usually", since a mention can bring
+				     the first one sooner; that, the hour after using a table and the muted table:
+				     handler/push_notifications.go (DECISIONS, Notifications and "Notification help"). -->
 				<p class="quiet">
-					Nothing comes in the first hour of your move, within an hour of using that table, or from 11pm to 8am.
-					Reminders don't come from a table you've muted.
+					Reminders usually start an hour into your move. Nothing comes within an hour of using that table, or from 11pm
+					to 8am. Reminders don't come from a table you've muted.
 				</p>
 			{:else if view.shows === 'no'}
 				{#if list.steps.length}

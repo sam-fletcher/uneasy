@@ -687,7 +687,11 @@ func TestPingTick_SendsOnceAnHourOn(t *testing.T) {
 	ps.tick(t)
 	assert.Len(t, sent.all(), 1, "never resent")
 
-	// A later ping arms it again.
+	// A later ping arms it again, once the day since that push is over
+	// (push_ping_repeat_integration_test.go).
+	_, err := ps.pool.Exec(context.Background(),
+		`UPDATE players SET ping_pushed_at = now() - interval '25 hours' WHERE id = $1`, ps.pid(1))
+	require.NoError(t, err)
 	_, out2 := ps.say(0, map[string]any{"body": "psst again " + tokP(ps.pid(1))})
 	ps.age(t, idOf(out2))
 	ps.tick(t)

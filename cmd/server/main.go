@@ -78,7 +78,7 @@ const (
 	timeOutWrite    = 0 // 0 = no write timeout (needed for WebSocket and SSE)
 	timeOutIdle     = 60 * time.Second
 	timeOutShutdown = 10 * time.Second
-	// timeOutMovedWaits bounds the one write made after the drain. The two
+	// timeOutMovedWaits bounds the writes made after the drain. The two
 	// together stay under the platform's draining seconds (DECISIONS, hosting).
 	timeOutMovedWaits = 3 * time.Second
 )
@@ -284,11 +284,14 @@ func shutDown(logger *slog.Logger, srv *http.Server, store *db.Store, manager *h
 		// be lost with the process: wait for them, on the same deadline.
 		handler.WaitForPushes(shutdownCtx)
 	}
-	// The memory of who has moved dies with the process, so the waits those moves
-	// ended are cleared now. Only if somebody moved; a failure is logged.
+	// The memory of who has moved, and who has used their table, dies with the
+	// process, so the waits those moves ended are cleared now, and the ping holds
+	// those uses ended. Each writes only if there is something; a failure is
+	// logged.
 	movedCtx, movedCancel := context.WithTimeout(context.Background(), timeOutMovedWaits)
 	defer movedCancel()
 	handler.ClearMovedWaits(movedCtx, store.Q, logger, manager.Moves(), time.Now())
+	handler.EndUsedPingHolds(movedCtx, store.Q, logger, manager.Uses())
 	if drainErr != nil {
 		return fmt.Errorf("graceful shutdown: %w", drainErr)
 	}
