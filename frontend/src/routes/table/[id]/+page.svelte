@@ -527,11 +527,15 @@
 		if (ws.some((w) => w.kind === 'everyone')) return new Set(players.map((p) => p.id));
 		return new Set(ws.flatMap((w) => (w.kind === 'player' ? [w.playerID] : [])));
 	});
+	// Who the chips and Play's dot named as a roll's dice began to fall, kept until they land: the
+	// list as it is now would tell the answer first (#lib/rollSheet). null the rest of the time.
+	let heldWaiting = $state.raw<Set<number> | null>(null);
+	const shownWaiting = $derived(heldWaiting ?? waitingPlayerIDs);
 	// Who has muted the table, or every table. It comes with a full load only, so a player who
 	// stops being waited on has their mark dropped here (lib/muteMarks.ts).
 	const muteMarks = createMuteMarks();
 	$effect(() => {
-		const ids = waitingPlayerIDs;
+		const ids = shownWaiting;
 		untrack(() => (playerActivity = muteMarks.waiting(ids, playerActivity)));
 	});
 	const mutedPlayerIDs = $derived(new Set(playerActivity.filter((a) => a.reminder_muted).map((a) => a.player_id)));
@@ -626,14 +630,11 @@
 	const rumorsTabEntries = $derived<Revisioned[]>([...rumors, ...truths]);
 	const lawsNew = $derived(lawsSeenRev != null && hasNewEntries(lawsTabEntries, lawsSeenRev));
 	const rumorsNew = $derived(rumorsSeenRev != null && hasNewEntries(rumorsTabEntries, rumorsSeenRev));
-	// What Play's badge said when a roll's dice began to fall, kept until they land: it would tell
-	// the answer first (#lib/rollSheet). null the rest of the time.
-	let heldMyMove = $state<boolean | null>(null);
 	const paneMarks = $derived<PaneMarkState>(
 		paneMarksFor({
 			lawsNew,
 			rumorsNew,
-			yourMove: heldMyMove ?? isMyMove,
+			yourMove: heldWaiting == null ? isMyMove : currentPlayerID != null && heldWaiting.has(currentPlayerID),
 			unreadChat: hasUnreadChat,
 			unreadMention: hasUnreadChatMention,
 			unsent: hasUnsentChat,
@@ -659,9 +660,9 @@
 		},
 		holdClocks: () => {
 			const release = motion.gate.hold();
-			heldMyMove = untrack(() => isMyMove);
+			heldWaiting = untrack(() => waitingPlayerIDs);
 			return () => {
-				heldMyMove = null;
+				heldWaiting = null;
 				release();
 			};
 		},
@@ -1958,7 +1959,7 @@
 	<PlayerRow
 		{players}
 		{currentPlayerID}
-		{waitingPlayerIDs}
+		waitingPlayerIDs={shownWaiting}
 		{mutedPlayerIDs}
 		{atRiskByPlayer}
 		{newByPlayer}
@@ -2293,7 +2294,7 @@
 				{rankings}
 				viewerPlayerId={currentPlayerID}
 				focusPlayerId={blockingPlayerID}
-				isWaitedOn={waitingPlayerIDs.has(retinueOpenForPlayer)}
+				isWaitedOn={shownWaiting.has(retinueOpenForPlayer)}
 				{rowState}
 				assetNews={assetNews.visible}
 				onCardSeen={(assetID) => assetNews.markCard(assetID)}

@@ -43,8 +43,8 @@ second look arrives still. Under reduced motion the clock and its pauses are the
 same, and each step is a 120 ms fade.
 
 While the dice fall, the gate is **held** (`watchGate.hold()`), so the chips'
-clocks and the title keep what they showed, and so does Play's red badge: each
-would tell the result first. The hold ends when the dice land, when the sheet
+clocks (and what each chip is read aloud as) and the title keep what they showed,
+and so does Play's red badge: each would tell the result first. The hold ends when the dice land, when the sheet
 goes, or after 20 s whatever happens.
 
 **Right after your own move**

@@ -57,6 +57,12 @@ async function expectUncovered(p: Page) {
 	await expect(column(p)).toBeVisible();
 }
 
+const chipNames = (p: Page) =>
+	p
+		.getByRole('navigation', { name: 'Players' })
+		.getByRole('button')
+		.evaluateAll((chips) => chips.map((c) => c.getAttribute('aria-label')));
+
 /** Nothing on the page, seen or read aloud, tells the result yet. */
 async function expectNoAnswer(p: Page) {
 	expect(await p.locator('body').innerText()).not.toMatch(ANSWER);
@@ -80,6 +86,7 @@ test('players at Play watch the dice fall, with nothing of the result until they
 	await visitTable(alice.page, t.gameID);
 	await visitTable(bob.page, t.gameID);
 	const marks = await watchMarks(bob.page);
+	const said = await chipNames(bob.page);
 	await force();
 
 	for (const { page } of [alice, bob]) {
@@ -88,7 +95,10 @@ test('players at Play watch the dice fall, with nothing of the result until they
 		await expectCovered(page);
 		await expectNoAnswer(page);
 	}
+	// Read aloud, the chips still name who was owed a move before the dice.
+	expect(await chipNames(bob.page)).toEqual(said);
 	for (const { page } of [alice, bob]) await expect(sheet(page).getByText('MAR')).toBeVisible({ timeout: FALL_MS });
+	await expect.poll(() => chipNames(bob.page)).not.toEqual(said);
 	await expect(sheet(alice.page).getByText(/^Next,\s+you\s+choose/)).toBeVisible();
 	await expect(sheet(bob.page).getByText(/^Next,\s+alice\s+chooses/)).toBeVisible();
 
@@ -129,6 +139,26 @@ test('a player who comes back finds the sheet waiting, once', async ({ browser }
 	await reloadTable(carol.page);
 	await expectUncovered(carol.page);
 	await expect(sheet(carol.page)).toHaveCount(0);
+});
+
+test('the lists under "See the roll" scroll by themselves, and never carry it off', async ({ browser }) => {
+	// The shortest phone, and the longest lists there are.
+	const g = await hf.seedHFGame(browser, { width: 375, height: 664 });
+	track(g.gameID);
+	const planID = await hf.startFestivity(g);
+	await hf.forceRoll(g, await hf.startRoll(g, 'bob', planID), 'mar');
+	const { dave } = await hf.openPages(g, ['dave']);
+
+	await expect(see(dave)).toBeVisible();
+	await dave.waitForTimeout(400); // past the guard of a sheet that rose by itself
+	await sheet(dave).getByText('What can happen?').click();
+	await expect(sheet(dave).locator('li:visible').first()).toBeVisible();
+	await expect(see(dave)).toBeInViewport({ ratio: 1 });
+	const last = sheet(dave).locator('li:visible').last();
+	await last.scrollIntoViewIfNeeded();
+	await expect(last).toBeInViewport();
+	await expect(see(dave)).toBeInViewport({ ratio: 1 });
+	await seeTheRoll(dave);
 });
 
 test('a roll seen on another device stops waiting on this one', async ({ browser }) => {
