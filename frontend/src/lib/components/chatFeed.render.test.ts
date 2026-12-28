@@ -921,3 +921,48 @@ describe("a join line's mark", () => {
 		expect(slot).not.toContain('<svg');
 	});
 });
+
+describe('a Prologue claim', () => {
+	// The claim's words are Wren's (seat 2): a law, the asset it gave and the note on it.
+	const claim = () => {
+		const line = (code: string, body: string, data: unknown) =>
+			post({ system_code: code, system_data: data, severity: 50, body, created_at: iso(5) });
+		return [
+			line(
+				'asset.created',
+				'@@2|Wren@@ claimed Popular Law and created the resource **The petition** with marginalia: \u2063“Two names are dead”\u2064',
+				{ tile_id: 'popular_law', asset_id: 4, creator_id: 2 },
+			),
+			line('law.enacted', '@@2|Wren@@ enacted a law: \u2063“No tax on bread”\u2064', { law_id: 1 }),
+		];
+	};
+
+	it('is one shut row, with nothing of its lines drawn, that says what a screen reader needs', () => {
+		const body = renderChat(claim());
+		expect(body).toContain('aria-label="Wren claimed Popular Law: 1 made"');
+		expect(body).toContain('aria-expanded="false"');
+		expect(body).toContain('data-code="asset.created"');
+		expect(body).toContain('data-kind="caret"');
+		for (const inner of ['The petition', 'Two names are dead', 'No tax on bread', 'data-code="law.enacted"']) {
+			expect(text(body)).not.toContain(inner);
+			expect(body).not.toContain(inner);
+		}
+		// No blue dot, whatever is unread, and no time on the row.
+		expect(body).not.toContain('new in this span');
+		expect(body).not.toContain('time-chip');
+	});
+
+	// What a jump, the reader's held place and the read marker find the claim by: its lines
+	// aren't drawn while it is shut.
+	it('puts the first post’s id on the row', () => {
+		const posts = claim();
+		const row = renderChat(posts).match(/<button[^>]*claim-row[^>]*>/)![0];
+		expect(row).toContain(`data-post-id="${posts[0].id}"`);
+	});
+
+	it('draws a claim that a slice of history ends on as its lines, since it may go on', () => {
+		const body = renderChat(claim(), { feed: { mode: 'history', hasMoreAfter: true } });
+		expect(body).not.toContain('claim-row');
+		expect(text(body)).toContain('No tax on bread');
+	});
+});

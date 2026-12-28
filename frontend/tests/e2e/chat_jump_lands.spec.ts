@@ -11,6 +11,7 @@ import {
 import { afterTwoFrames, cleanupGameAfterEach, openPane, reloadTable, visitTable } from './helpers';
 import { playerContext } from './helpers/endgame';
 import { playTurnScene } from './helpers/turn_scene';
+import { claimTurns, openPrologue } from './helpers/prologue_claim';
 import { expectLanded, settled } from './helpers/feed';
 import { E2E } from './baseUrl';
 
@@ -634,4 +635,72 @@ test('844x390: the "new below" chip, tapped once the whole feed fits, reads the 
 	expect((await read(ctx, gameID)).marker).toBe(before.newest);
 	await ctx.close();
 	await bobCtx.close();
+});
+
+/** A Prologue table with alice's claim in the middle of a long chat, all read, so a fresh load
+ *  doesn't fetch it. `later` is one of the claim's lines after its first; the round's pip, which
+ *  asks the server where to land, is answered with it. */
+async function claimHistory(browser: Browser, viewport: { width: number; height: number }) {
+	const { gameID, seats } = await openPrologue(browser, track, viewport);
+	const { alice, bob } = seats;
+	await send(bob.ctx.request, gameID, 'before', 40);
+	await claimTurns(gameID, seats, 1);
+	await send(bob.ctx.request, gameID, 'newmsg', 120);
+	const { posts } = await (await alice.ctx.request.get(`/api/tables/${gameID}/posts?limit=200`)).json();
+	const first = posts.findIndex((p: { system_data: { tile_id?: string } | null }) => p.system_data?.tile_id);
+	const later: number = posts[first + 1].id;
+	expect(posts[first + 1].created_at, 'the claim has a second line').toBe(posts[first].created_at);
+	await alice.ctx.request.put(`/api/tables/${gameID}/read-marker`, {
+		data: { last_read_post_id: posts[posts.length - 1].id },
+	});
+
+	const page = alice.page;
+	await movableTime(page);
+	await holdableSockets(page);
+	await page.route(/\/posts\/anchor/, (route) => route.fulfill({ json: { post_id: later } }));
+	await visitTable(page, gameID);
+	const feed = page.locator('[data-pane="chat"] .feed');
+	const pip = page.locator('[data-pane="record"]').getByRole('button', { name: /^Round 1, .*Open in Chat$/ });
+	const row = feed.locator('.claim-row');
+	const ctxs = Object.values(seats).map((s) => s.ctx);
+	return { page, feed, pip, row, close: () => Promise.all(ctxs.map((c) => c.close())) };
+}
+
+// A shut claim draws none of its lines, so a jump to any post inside one goes to its row.
+test('phone: a jump to a line inside a claim lands on the claim’s row, which stays shut', async ({ browser }) => {
+	const { page, feed, pip, row, close } = await claimHistory(browser, PHONE);
+	await openPane(page, 'Chat');
+	await expect(feed.getByText('newmsg-119')).toBeVisible();
+	await expect(row).toHaveCount(0);
+
+	await openPane(page, 'Public Record');
+	await pip.click();
+	// The page's clock is stopped, so the flash's class stays until it is run on.
+	await expect(row).toHaveClass(/jump-pulse/);
+	await expectLanded(feed, row);
+	await expect(row).toHaveAttribute('aria-expanded', 'false');
+	await close();
+});
+
+// The same, with an older page landing while the jump is still scrolling.
+test('three columns: older posts that land while a jump to a claim’s line is scrolling do not cancel it', async ({
+	browser,
+}) => {
+	const { page, feed, pip, row, close } = await claimHistory(browser, THREE);
+	await pip.click();
+	await expectLanded(feed, row);
+	await page.clock.runFor(1600); // past the end of the jump
+
+	await page.evaluate(() => ((window as unknown as { __fetchHold: string }).__fetchHold = 'posts\\?before='));
+	await scrollFeedTo(feed, 'end');
+	await scrollFeedTo(feed, 0);
+	await expect
+		.poll(() => page.evaluate(() => (window as unknown as { __fetchQueue: unknown[] }).__fetchQueue.length))
+		.toBe(1);
+
+	await pip.click();
+	await page.clock.runFor(100);
+	await releaseOlder(page);
+	await expectLanded(feed, row);
+	await close();
 });

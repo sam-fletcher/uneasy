@@ -71,7 +71,9 @@
 		rewindMarkerTo,
 		parseSceneStartedData,
 		sceneRecordLine,
+		rowPostID,
 	} from '#lib/chatFeed.js';
+	import { claimLineWords, claimNoteWords, orphanClaimLines, readClaim, type ClaimLine } from '#lib/prologueClaim.js';
 	import { copyTextOf, latestOwnID, messageRights, namesForEdit } from '#lib/chatEdit.js';
 	import { longPress } from '#lib/longPress.js';
 	import { useChatOutbox } from '#lib/chatOutboxState.svelte.js';
@@ -105,6 +107,7 @@
 	import UnsentSheet from '#lib/components/chat/UnsentSheet.svelte';
 	import VoiceToggle from '#lib/components/chat/VoiceToggle.svelte';
 	import SpanHeader from '#lib/components/chat/SpanHeader.svelte';
+	import ClaimRow from '#lib/components/chat/ClaimRow.svelte';
 	import BarbuteMark from '#lib/components/shared/BarbuteMark.svelte';
 	import DemandHandMark from '#lib/components/shared/DemandHandMark.svelte';
 	import Chip from '#lib/components/shared/Chip.svelte';
@@ -529,7 +532,11 @@
 	// The unsent are drawn in the live window only; while history is up they sit above the box.
 	const shownUnsent = $derived(feed.mode === 'live' ? standIns : []);
 	const feedItems = $derived(
-		buildFeedItems([...drawnPosts, ...shownUnsent], { unreadAfterID: feed.initialReadMarker, currentPlayerID }),
+		buildFeedItems([...drawnPosts, ...shownUnsent], {
+			unreadAfterID: feed.initialReadMarker,
+			currentPlayerID,
+			moreAfter: feed.hasMoreAfter,
+		}),
 	);
 	// Above the box in history: the unsent, and one sent from there that no list has yet.
 	const aboveBox = $derived.by<FeedItem[]>(() => {
@@ -565,7 +572,8 @@
 		return activeScene != null && group.sceneID === activeScene.id;
 	}
 
-	// An unsent message is never folded away.
+	// An unsent message is never folded away. None is ever in a Prologue claim, whose lines are all
+	// the app's own, so a claim is never held open for one.
 	function holdsUnsent(items: FeedItem[]): boolean {
 		return items.some((i) =>
 			i.kind === 'post' ? i.post.id < 0 : (i.kind === 'scene-group' || i.kind === 'plan-group') && holdsUnsent(i.items),
@@ -607,6 +615,16 @@
 		planExpandOverrides = { ...planExpandOverrides, [group.planID]: !isPlanExpanded(group) };
 	}
 
+	// ── Prologue claims ────────────────────────────────────────────────────────
+	// A claim is one row, shut until it is tapped, even when it is new, and nothing but a tap opens
+	// it (decisions/the-prologues-chat.md): not the unread divider, which goes above it, not a jump,
+	// which lands on its row, and not your own send. By the claim's first post id.
+	const openClaims = new SvelteSet<number>();
+
+	function toggleClaim(postID: number) {
+		if (!openClaims.delete(postID)) openClaims.add(postID);
+	}
+
 	// Recursively finds the containers whose *collapsed* contents would hide the
 	// given post id — the whole outermost→innermost path, since expanding only
 	// one of a nested pair still leaves the target hidden. A post that IS a
@@ -628,7 +646,9 @@
 	function containsPostID(items: FeedItem[], postID: number): boolean {
 		return items.some((item) => {
 			if (item.kind === 'post') return item.post.id === postID;
-			if (item.kind === 'ranking-group') return item.posts.some((p) => p.id === postID);
+			if (item.kind === 'ranking-group' || item.kind === 'claim-group') {
+				return item.posts.some((p) => p.id === postID);
+			}
 			if (item.kind === 'scene-group' || item.kind === 'plan-group') {
 				return containsPostID(item.items, postID);
 			}
@@ -744,7 +764,7 @@
 		// A jump under way is scrolled to again, written or not: a write ends its smooth scroll, and
 		// posts that went in above its target have moved it.
 		if (jumpSettling && jumpTarget != null) {
-			const target = feedEl.querySelector(`[data-post-id="${jumpTarget}"]`);
+			const target = feedEl.querySelector(`[data-post-id="${rowPostID(feedItems, jumpTarget)}"]`);
 			target?.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
 			startJumpSettle();
 		}
@@ -800,7 +820,12 @@
 		// The second one, not the first: the first may lose its byline when the page
 		// brings an earlier post of the same speaker, which shortens it, and everything
 		// under it moves with that.
-		const shown = feedEl.querySelectorAll('[data-post-id]');
+		// Nor a claim's line at the very top whose first line this page may bring: it then goes into the
+		// claim's shut row.
+		const folding = orphanClaimLines(drawnPosts);
+		const shown = [...feedEl.querySelectorAll('[data-post-id]')].filter(
+			(el) => !folding.has(Number(el.getAttribute('data-post-id'))),
+		);
 		const anchor = (shown[1] ?? shown[0])?.getAttribute('data-post-id') ?? null;
 		const anchorOffset = () => {
 			const el = anchor == null ? null : feedEl?.querySelector(`[data-post-id="${anchor}"]`);
@@ -1071,7 +1096,8 @@
 		});
 		void tick().then(() => {
 			if (!feedEl) return;
-			const el = feedEl.querySelector(`[data-post-id="${targetID}"]`) as HTMLElement | null;
+			// A post inside a Prologue claim is that claim's row: the jump leaves it shut.
+			const el = feedEl.querySelector(`[data-post-id="${rowPostID(feedItems, targetID)}"]`) as HTMLElement | null;
 			if (!el) return;
 			// The jump still takes the reader there under reduced motion — it
 			// just arrives instead of travelling (lib/reducedMotion.ts). The
@@ -1640,6 +1666,84 @@
 	{/snippet}
 
 	<!--
+		One entry inside an opened Prologue claim: a law or rumor, an asset with the notes the claim
+		wrote on it, or "no other asset". A log line, so a tap shows its time, but with no sentence
+		around it: colour says how an asset came (gold from the tile, the text's colour for one made
+		from a card, blue for a take, which also says "Took"). Each post it draws is marked with its
+		id, so what has been on screen is counted as for any line.
+	-->
+	{#snippet claimLine(line: Exclude<ClaimLine, { kind: 'other' }>)}
+		<!-- A title's note goes on the main character, who is always a peer. -->
+		{@const assetType =
+			line.kind === 'asset' ? (line.from === 'title' ? 'peer' : assetTypeForLogPost(line.post, assets)) : null}
+		{@const words = claimLineWords(line, assetType)}
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+		<div
+			class={['log', 'claim-line', line.kind, line.kind === 'asset' && `from-${line.from}`]}
+			class:show-time={revealedTimeID === line.post.id}
+			data-post-id={line.post.id}
+			data-code={line.post.system_code}
+			title={fmtFullTime(line.post.created_at)}
+			onclick={(e) => toggleTimeReveal(line.post.id, e.currentTarget)}
+		>
+			{#if line.kind === 'words'}
+				{@render logMark(line.family)}
+			{:else if line.kind === 'asset'}
+				{@render logMark('asset', assetType)}
+			{:else}
+				{@render logMark('no_asset')}
+			{/if}
+			<span class="log-body">
+				{#if words}<span class="sr-only">{words} </span>{/if}
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+				{@html renderBody({ ...line.post, body: line.body })}
+			</span>
+			<span class="time-chip log-time">{fmtTime(line.post.created_at)}</span>
+			{#if line.kind === 'asset'}
+				{#each line.notes as note (note.post.id)}
+					<span class="claim-note" data-post-id={note.post.id === line.post.id ? undefined : note.post.id}>
+						<span class="note-mark" aria-hidden="true"><LogMark family="marginalia" /></span>
+						<span class="note-words">
+							<span class="sr-only">{claimNoteWords(line)} </span>
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+							{@html renderBody({ ...note.post, body: note.body })}
+						</span>
+					</span>
+				{/each}
+			{/if}
+		</div>
+	{/snippet}
+
+	<!--
+		One log line, the whole of an ordinary post by the app.
+	-->
+	{#snippet logLine(post: ChatPost, continuesRun: boolean)}
+		<!-- Tap-to-reveal the timestamp; supplementary metadata only (the
+		     full date also lives in `title`), so the row stays a plain div. -->
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+		<div
+			class="log"
+			class:important={post.severity >= SEVERITY.IMPORTANT}
+			class:trace={post.severity < SEVERITY.DEFAULT}
+			class:continues-run={continuesRun}
+			class:show-time={revealedTimeID === post.id}
+			data-post-id={post.id}
+			data-code={post.system_code}
+			title={fmtFullTime(post.created_at)}
+			onclick={(e) => toggleTimeReveal(post.id, e.currentTarget)}
+		>
+			{@render logMark(
+				markForCode(post.system_code),
+				assetTypeForLogPost(post, assets),
+				playerByID(joinedPlayerID(post)),
+			)}
+			<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+			<span class="log-body">{@html renderBody(post)}</span>
+			<span class="time-chip log-time">{fmtTime(post.created_at)}</span>
+		</div>
+	{/snippet}
+
+	<!--
 		Recursive so a scene-group's inner items (Phase 4) render through the
 		exact same day-divider/unread-divider/ranking-group/post logic as the
 		top level — single chronology, just wrapped in a container. `inScene`
@@ -1689,6 +1793,33 @@
 						</div>
 					{/if}
 				{/each}
+			</div>
+		{:else if item.kind === 'claim-group'}
+			{@const claim = readClaim(item.posts)}
+			{@const isOpen = openClaims.has(claim.postID)}
+			<!-- The row carries the first post's id, so a claim is seen, jumped to and held in place as
+			     one; its lines, drawn only when it is open, carry their own. -->
+			<div class="claim disclosure" class:has-body={isOpen} class:after-claim={item.afterClaim}>
+				<ClaimRow
+					{claim}
+					{players}
+					expanded={isOpen}
+					data-post-id={claim.postID}
+					data-code={item.posts[0].system_code}
+					aria-controls={isOpen ? `claim-body-${claim.postID}` : undefined}
+					onclick={() => toggleClaim(claim.postID)}
+				/>
+				{#if isOpen}
+					<div class="claim-body" id={`claim-body-${claim.postID}`}>
+						{#each claim.lines as line (line.post.id)}
+							{#if line.kind === 'other'}
+								{@render logLine(line.post, false)}
+							{:else}
+								{@render claimLine(line)}
+							{/if}
+						{/each}
+					</div>
+				{/if}
 			</div>
 		{:else if item.kind === 'scene-group'}
 			{@const data = item.startPost ? parseSceneStartedData(item.startPost.system_data) : null}
@@ -1833,29 +1964,7 @@
 					{@html renderBody(post)}
 				</FeedDivider>
 			{:else if post.author_id == null}
-				<!-- Tap-to-reveal the timestamp; supplementary metadata only (the
-				     full date also lives in `title`), so the row stays a plain div. -->
-				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-				<div
-					class="log"
-					class:important={post.severity >= SEVERITY.IMPORTANT}
-					class:trace={post.severity < SEVERITY.DEFAULT}
-					class:continues-run={item.continuesRun}
-					class:show-time={revealedTimeID === post.id}
-					data-post-id={post.id}
-					data-code={post.system_code}
-					title={fmtFullTime(post.created_at)}
-					onclick={(e) => toggleTimeReveal(post.id, e.currentTarget)}
-				>
-					{@render logMark(
-						markForCode(post.system_code),
-						assetTypeForLogPost(post, assets),
-						playerByID(joinedPlayerID(post)),
-					)}
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-					<span class="log-body">{@html renderBody(post)}</span>
-					<span class="time-chip log-time">{fmtTime(post.created_at)}</span>
-				</div>
+				{@render logLine(post, item.continuesRun)}
 			{:else if post.deleted_at}
 				<!-- A deleted message (owner, 2026-12-23) leaves this line, the same for
 				     everyone: no persona, no actions of its own, and "Hide edits" never
@@ -2766,7 +2875,8 @@
 	   always has. Set on the span, not the row, so nothing else changes. */
 	/* A long unbroken run (a URL) breaks at the edge rather than overflowing a phone
 	   column: the same as inlineText.css's names. */
-	.log-body :global(.log-quote) {
+	.log-body :global(.log-quote),
+	.note-words :global(.log-quote) {
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
@@ -2847,6 +2957,76 @@
 	.log.continues-run,
 	.ranking-group.continues-run {
 		margin-top: calc(-1 * var(--space-2));
+	}
+
+	/* ── A Prologue claim ─────────────────────────────────────────────────────
+	   One row (chat/ClaimRow), its lines behind the same thin rule a span's lines hang from, with no
+	   box. Two claims in a row touch: only the hairline is between them. */
+	.claim {
+		display: flex;
+		flex-direction: column;
+	}
+	.claim.after-claim {
+		margin-top: calc(-1 * var(--space-3));
+	}
+	/* Open, the line under the row moves to the foot of the claim (tapRow.css). */
+	.claim.has-body {
+		border-bottom: 1px solid var(--color-border);
+	}
+	.claim-body {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		margin-left: var(--space-2);
+		padding: var(--space-2) 0 var(--space-3) var(--space-3);
+		border-left: 1px solid var(--color-border);
+		font-size: var(--text-small);
+	}
+
+	/* A claim's entry is a log line whose words are a name or a player's own, with its notes under
+	   them. The notes sit in the words' column. */
+	.claim-line {
+		row-gap: 0;
+	}
+	.claim-line .log-body {
+		color: var(--color-text);
+	}
+	.claim-line .log-mark {
+		color: var(--color-text-secondary);
+	}
+	/* Gold: what came from the tile (its own asset, the law's or rumor's icon, a title's note sheet).
+	   Blue: a take, beside the word "Took". Both in the tile picker's own colours. */
+	.claim-line.from-tile .log-body,
+	.claim-line.from-tile .log-mark,
+	.claim-line.words .log-mark,
+	.claim-line.from-title .note-mark {
+		color: var(--color-text-gold);
+	}
+	.claim-line.from-taken .log-body,
+	.claim-line.from-taken .log-mark {
+		color: var(--color-highlight);
+	}
+	.claim-line.no-asset .log-body,
+	.claim-line.no-asset .log-mark {
+		color: var(--color-text-faint);
+	}
+	.claim-note {
+		grid-column: 2;
+		display: flex;
+		gap: var(--space-2);
+		color: var(--color-text-secondary);
+	}
+	.note-mark {
+		display: flex;
+		flex: none;
+		width: 14px;
+		height: 14px;
+		margin-top: var(--space-1);
+		color: var(--color-text-faint);
+	}
+	.note-words {
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 
 	/* ── Rankings ─────────────────────────────────────────────────────────── */

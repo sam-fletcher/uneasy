@@ -64,8 +64,8 @@ and their screens went ([the Prologue's rulings](../../rulings/prologue.md)). Wh
   below; each detail row under the grid leads its ranking side with the podium
   (`LogMark family="ranking"`, 16px, the glyph the Rankings row wears), then the points the slot
   adds ("+16"), then the track in words ("ALL TRACKS" for a slot with no asset, "ANY TRACK" for
-  a peer; a claimed tile keeps the track word and no number); and the chat reads "gained
-  no other asset, and 16 on every track".
+  a peer; a claimed tile keeps the track word and no number); and in the chat the opened
+  claim ends "No other asset, 16 on every track" ([The chat feed](chat-feed.md)).
 - **The claim sheet says what you claim before the asset it gives you** (owner, 2026-12-15, DECISIONS,
   Screen anatomy, "Laws and rumors explained"; the "Name the new … asset…" wording for an asset that goes
   to another player is the design session's call there, not ruled on). A law or rumor is written first, in a step

@@ -88,6 +88,27 @@ const QUOTE_SPAN = new RegExp(`${QUOTE_OPEN}([^${QUOTE_OPEN}${QUOTE_CLOSE}]*)${Q
 const STRAY_FENCE = new RegExp(`[${QUOTE_OPEN}${QUOTE_CLOSE}]`, 'g');
 
 /**
+ * A body taken apart: the text with every fenced span taken out, and what each span held, in order.
+ * For code that reads a line's parts (a Prologue claim's): a name's marks are only ever outside the
+ * quotes, so it looks for them in `outside`, where nothing a player typed can pass for one.
+ */
+export function splitQuotes(body: string): { outside: string; quotes: string[] } {
+	const quotes: string[] = [];
+	const outside = body.replace(QUOTE_SPAN, (_span, inside: string) => {
+		quotes.push(inside);
+		return '';
+	});
+	return { outside, quotes };
+}
+
+/** A player's words as a body of their own: fenced, so `renderLogBody` shows them as typed, and
+ *  without the curly marks, for a place where something else says they are quoted. */
+export function fencedWords(quote: string): string {
+	const words = quote.startsWith('“') && quote.endsWith('”') && quote.length > 1 ? quote.slice(1, -1) : quote;
+	return `${QUOTE_OPEN}${words}${QUOTE_CLOSE}`;
+}
+
+/**
  * Hex colours only reach the style attribute. playerColorByID can return a
  * player's `token_color`, a free-text DB column, and this value is
  * interpolated into markup — so anything that isn't a plain hex is dropped and

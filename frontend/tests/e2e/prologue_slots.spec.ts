@@ -1,7 +1,7 @@
 import { test, expect, expectFailedRequest, type Browser } from './fixtures';
 import { cleanupGameAfterEach, openPane, visitTable, reloadTable } from './helpers';
 import { E2E } from './baseUrl';
-import { claimTile, completePeerSteps, openPrologue as openFreshPrologue } from './helpers/prologue_claim';
+import { claimTile, completePeerSteps, openClaims, openPrologue as openFreshPrologue } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
 import { readFileSync } from 'node:fs';
 import { POINTS_VALUES as V } from '../../src/lib/prologue/pointsValues';
@@ -233,20 +233,23 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await expect(sheet).toHaveCount(0);
 
 	await openPane(page, 'Chat');
-	const lines = page.locator('.feed');
-	// The slot alice already holds scores the held value on every track (the owner's wording, 2026-12-10).
-	await expect(lines).toContainText(`gained no other asset, and ${V.noAssetSlot.held} on every track`);
-	await expect(lines).not.toContainText(/wild|gained\s+ANY/);
-	await expect(lines.locator('[data-code="prologue.slot_any"] .no-asset-glyph')).toHaveCount(1);
-	const text = (await lines.innerText()).replace(/\s+/g, ' ');
-	const at = (s: string) => text.lastIndexOf(s);
-	// The claim's lines, in order: the tile's own asset, the take, the take's note, then the ANY.
-	expect(at('claimed')).toBeGreaterThan(-1);
-	expect(at(' took ')).toBeGreaterThan(at('claimed'));
-	expect(at('The mill-wheel was theirs to sell')).toBeGreaterThan(at(' took '));
-	expect(at('gained no other asset')).toBeGreaterThan(at('The mill-wheel was theirs to sell'));
+	const feed = page.locator('.feed');
+	await openClaims(feed);
+	// The claim just made is the last in the feed. The slot alice already holds scores the held value on
+	// every track (the owner's wording, 2026-12-10).
+	const claim = feed.locator('.claim').last();
+	await expect(claim.locator('.claim-row')).toHaveAccessibleName(/^alice\s+claimed\s+.+:\s+1\s+made,\s+1\s+taken$/);
+	// The claim's entries, in order: the tile's own asset, the take with its note, then no other asset.
+	// The words before each name and note are for a screen reader alone.
+	await expect(claim.locator('.claim-line')).toHaveText([
+		/,\s+from\s+the\s+tile:\s+The\s+Old\s+Mill.*Note:\s+Grinds\s+nothing\s+now/s,
+		/Took\s+.+\s+from\s+bob.*Note:\s+The\s+mill-wheel\s+was\s+theirs\s+to\s+sell/s,
+		new RegExp(`No\\s+other\\s+asset,\\s+${V.noAssetSlot.held}\\s+on\\s+every\\s+track`),
+	]);
+	await expect(feed).not.toContainText(/wild|gained\s+ANY/);
+	await expect(claim.locator('.claim-line.no-asset .no-asset-glyph')).toHaveCount(1);
 	// The shot is of the claim's own lines, which are at the bottom of the feed.
-	await page.getByText('gained no other asset').last().scrollIntoViewIfNeeded();
+	await page.getByText('No other asset').last().scrollIntoViewIfNeeded();
 	await shot(page, 'chat-lines');
 
 	for (const c of ctxs) await c.close();
@@ -397,16 +400,15 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 	await page.getByRole('button', { name: /^Claim \(/ }).click();
 	await expect(sheet).toHaveCount(0);
 	await openPane(page, 'Chat');
-	const lines = page.locator('.feed');
+	const feed = page.locator('.feed');
+	await openClaims(feed);
 	// W was made by carol this round, so the slot scores the moved value on every track.
-	await expect(lines).toContainText(`gained no other asset, and ${V.noAssetSlot.moved} on every track`);
-	const text = (await lines.innerText()).replace(/\s+/g, ' ');
-	const at = (s: string) => text.lastIndexOf(s);
-	expect(at(' took ')).toBeGreaterThan(at('claimed'));
-	expect(at('The pass was theirs to sell')).toBeGreaterThan(at(' took '));
-	expect(at('gained no other asset')).toBeGreaterThan(at('The pass was theirs to sell'));
-	expect(text.slice(at(' took '), at('The pass was theirs to sell'))).not.toMatch(/gained|claimed/);
-	await page.getByText('gained no other asset').last().scrollIntoViewIfNeeded();
+	await expect(feed.locator('.claim').last().locator('.claim-line')).toHaveText([
+		/.+/,
+		/Took\s+.+\s+from\s+bob.*The\s+pass\s+was\s+theirs\s+to\s+sell/s,
+		new RegExp(`No\\s+other\\s+asset,\\s+${V.noAssetSlot.moved}\\s+on\\s+every\\s+track`),
+	]);
+	await page.getByText('No other asset').last().scrollIntoViewIfNeeded();
 	await shot(page, 'chat-lines-take-note');
 
 	// The take's note is on the taken asset, now alice's, at the first open position.

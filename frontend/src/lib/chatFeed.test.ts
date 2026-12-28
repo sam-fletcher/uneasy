@@ -1219,9 +1219,14 @@ describe('assetTypeForLogPost', () => {
 		expect(assetTypeForLogPost(line('asset.renamed', { asset_id: '4' }), assets)).toBeNull();
 	});
 
-	it('gives nothing to the lines that are not a type: a refresh, a taking, a leverage', () => {
+	// A take's own log line wears the swords (markForCode); a Prologue claim draws the type.
+	it("says a taken asset's type", () => {
+		expect(assetTypeForLogPost(line('asset.taken', { asset_id: 4 }), assets)).toBe('holding');
+	});
+
+	it('gives nothing to the lines that are not a type: a refresh, a destruction, a leverage', () => {
 		// These take a mark of their own (the die, the swords) or none, never the type.
-		for (const code of ['asset.refreshed', 'asset.taken', 'asset.destroyed', 'asset.leveraged']) {
+		for (const code of ['asset.refreshed', 'asset.destroyed', 'asset.leveraged']) {
 			expect(assetTypeForLogPost(line(code, { asset_id: 4 }), assets)).toBeNull();
 		}
 		expect(assetTypeForLogPost(line('plan.prepared', { asset_id: 4 }), assets)).toBeNull();

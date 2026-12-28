@@ -49,6 +49,22 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   the span is folded, so a shut span still says what comes next. A folded span with
   something unread carries the blue dot, on the name's corner. A scene in progress is locked open: its
   header is disabled, says "Live" and has no caret.
+- **A Prologue claim is one row** (`chat/ClaimRow.svelte`, read from the claim's posts by
+  `lib/prologueClaim.ts`; [The Prologue's chat](../../decisions/the-prologues-chat.md)). A
+  `tapRow.css` disclosure row, 44px over a hairline: the player's shape and name, the tile's glyph
+  and name in deep gold, "2 made, 1 taken" in secondary 14px, the caret. A long name sends the tile
+  to a second line; two claims in a row touch. It opens **only by a tap**, carries **no blue dot**
+  and shows no time. The "N new" divider goes above it, never inside it; a jump to a post inside it
+  lands on the row and leaves it shut; and a post inside counts as seen when the row does. Open, its
+  lines sit behind a span's thin rule at 14px, each with its own time chip: the law's, rumor's or
+  title note's first, then the tile's asset, assets made from cards, assets taken, and no other
+  asset. A note is its own line under its asset, behind the small note sheet, with no quotation
+  marks. **Colour says how an asset came:** gold from the tile, main text for one made from a card,
+  blue for a take, beside its word "Took". For a screen reader, each line and note starts with words
+  that aren't drawn ("Law:", "Holding, from the tile:", "Note:"): the marks are hidden from it. A
+  window that starts mid-claim draws those lines as log lines until the older page brings the first;
+  a slice of history that **ends** on a claim draws it as log lines too, since it may go on and only
+  "Return to now" loads the rest.
 - **Header and composer.** The header is one line: the Hide edits switch
   on the left (it hides the Trace tier, which is edits to existing text and
   no-op notices) and Tones on the right, each half the width. Tones is a
@@ -137,7 +153,7 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   on screen.** The read report goes up to it (never to the newest post, which may be below the
   fold), the "N new below" chip counts what is newer, and the feed follows the tail only while
   nothing is newer and the reader is within 150px of the foot. A post nobody can see drawn (an
-  edit "Hide edits" hides, one inside a folded scene or plan) neither blocks it nor counts as
+  edit "Hide edits" hides, one inside a folded scene or plan or a shut claim) neither blocks it nor counts as
   unseen: it is seen when the post drawn before it is, as the folded group's header is. A post
   taller than the feed counts once its foot is reached. The run of unread posts the feed first
   landed on is the divider's "N new", not the chip's: the chip is for what arrives after. Scrolling

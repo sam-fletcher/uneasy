@@ -1,10 +1,10 @@
 # Log marks
 
-`LogMark.svelte` (`frontend/src/lib/components/`) holds 17 house SVG marks —
-13 for the chat log, one per system-post family, plus four requested by name
+`LogMark.svelte` (`frontend/src/lib/components/`) holds 18 house SVG marks —
+13 for the chat log, one per system-post family, plus five requested by name
 and never reached through `markForCode`: `chat` (rule 5), `clock` (the waiting
-glyph), `war` (the barbute) and `written` (the pencil for words a player wrote) —
-retiring the old Unicode
+glyph), `war` (the barbute), `written` (the pencil for words a player wrote) and
+`place` (the map pin) — retiring the old Unicode
 `FAMILY_GLYPHS`, of which only `§` actually existed in Spectral (the rest each
 resolved to a different fallback font per platform, the real cause of the
 metric fudges the old CSS fought). House icon idiom, same as
@@ -59,7 +59,7 @@ wrap to two lines).
    what the app already shows for that thing, so the set keeps no drawing of its own:
    - an asset's routine lines wear its type icon, `AssetTypeIcon` (owner ruling
      2026-12-08, which retired the crest that nothing else drew; "Asset lines", below);
-   - a claim's "gained no other asset" line wears `NoAssetGlyph`, the dash for a slot
+   - a claim's "No other asset" line wears `NoAssetGlyph`, the dash for a slot
      with no asset (owner ruling 2026-12-09; `markForCode` says `no_asset`);
    - a join line wears the joiner's `PlayerShape` (owner, 2026-12-24; "Join lines",
      below).
@@ -67,11 +67,11 @@ wrap to two lines).
    Check the set before drawing: `scene` is a pair of quotation marks and `rumor`
    is two offset bubbles, so the speech-shaped corner of the set is crowded.
 6. **Detail goes where there's room for it.** `chat` and `rumor` swapped
-   shapes on 2026-07-25 for this reason. `rumor` renders in one place, the
-   log slot, always at 16px, so it can afford the two-bubble shape — which
+   shapes on 2026-07-25 for this reason. `rumor` renders in the chat's 16px
+   slots (a log line's, and a Prologue claim's), always at 16px, so it can afford the two-bubble shape — which
    also suits it, a rumor being a thing passed between voices. `chat` renders
-   at 14px on the profile chip and 18px on the bar, i.e. it is the only mark
-   that goes below 16px *and* it sits on the app's highest-traffic surface,
+   at 14px on the profile chip and 18px on the bar, i.e. it goes below 16px
+   *and* it sits on the app's highest-traffic surface,
    so it holds the simplest shape in the set. Before assigning a shape, check
    the smallest size its slot will ever render at.
 
@@ -106,6 +106,9 @@ Exactly two qualify: `marginalia` (`torn` → torn sheet) and `asset`
 (`taken`/`destroyed`/`leveraged` → crossed swords; a forced leverage is
 `leveraged` too, so it never takes the die). The hostile mark is a
 different object, not a damaged one — at 16px a crack or a nick is invisible.
+**Except inside a Prologue claim** (owner, 2026-12-27): a take there wears the asset's type icon
+and says "Took", as the swords took the type's place and neither the picture nor its meaning was
+clear. Whether they stay elsewhere is [an open question](../../work/questions/crossed-swords-elsewhere.md).
 
 **Borrowing a mark outside the log** is rule 5 working as intended, not an
 exception to it: the prologue closing stage's "Shore up at-risk assets" row
@@ -114,6 +117,12 @@ from destruction and the torn sheet is already the house's word for that.
 Borrow by name, size the box yourself (the component fills whatever box it is
 given), and only when the mark's *noun* is the thing the slot is about — a
 mark picked for its silhouette is a new mark, and that needs owner sign-off.
+
+**The map pin** (`place`, the owner's choice from five drawings, 2026-12-27) stands for Hailing
+From. A Prologue claim's shut row puts the mark of what the tile gives before its name, 16px in
+deep gold: the note sheet for a title, the scales for a law, the bubbles for a rumor, the pin for
+Hailing From. Inside the open claim a note sits behind the note sheet at 14px
+([The chat feed](chat-feed.md)).
 
 **One ranking mark, everywhere.** The `ranking` podium is *not* chat-only.
 `PublicRecord.svelte` reuses the same `<LogMark family="ranking">` on its engrailed

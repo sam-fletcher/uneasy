@@ -38,7 +38,8 @@ The log is the same table: `renderLogBody` emits the components' classes (`.play
 | Inside a greyed-out control (a disabled button, or a chip that can't be picked: `.unavailable`) | Faint, with everything else in it, a player chip's shape included | Faint |
 | Read-only mirror of someone else's step (its chips are `disabled` for the browser, but not `.unavailable`) | As above for where it sits, under the copy's fade (below): a player chip's name and shape keep their hue | As above |
 | Your own name | In your colour like anyone's, except where it states a fact: there it reads "you" or "your" in the plain text colour (below). "Your move" keeps its bright gold | n/a |
-| A set piece's peers (`<AssetName setPiece>`) | n/a | Italic, deep gold, 18px: the one place an asset takes a colour of its own, because the game is staging the moment two named pieces meet |
+| A set piece's peers (`<AssetName setPiece>`) | n/a | Italic, deep gold, 18px: it takes a colour of its own, because the game is staging the moment two named pieces meet |
+| A line inside a Prologue claim in the chat | In their colour | Italic. Gold if the tile gave the asset, take blue if it was taken, otherwise the text's colour |
 | An asset's own card or sheet title | n/a | Upright: the card is the thing, not a mention of it. A peek's title is in `--font-display`, centred between its marks |
 | An `<input>` value or `<option>` text | Plain: phone browsers don't reliably style them | Plain |
 | A player's own words (quote, law, rumor, decree, scene text, chat) | Never parsed: stays plain | Never parsed: stays plain, nothing italic |

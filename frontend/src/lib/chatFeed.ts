@@ -14,6 +14,7 @@ import { listGamePosts, getPostAnchor, updateReadMarker, rewindReadMarker, delet
 import type { Asset, ChatPost, AnchorRequest } from '#lib/api/index.js';
 import { ApiError } from '#lib/api/client.js';
 import { SEVERITY } from '#lib/severity.js';
+import { continuesClaim, startsClaim } from '#lib/prologueClaim.js';
 
 export type FeedMode = 'live' | 'history';
 
@@ -177,15 +178,16 @@ export function markForCode(code: string | null): string | null {
 // that asset everywhere else (owner ruling 2026-12-08, which retired the crest
 // that nothing else drew). `markForCode` says only that a line is about an asset;
 // this says which type. A main character and a delayed newcomer are always peers, so no lookup. A
-// created or renamed line names its asset in `system_data.asset_id`, found in the
+// created, renamed or taken line names its asset in `system_data.asset_id`, found in the
 // client's asset list (which keeps destroyed assets). Any other line, or an asset
-// the list does not hold, gets null: the slot stays empty, never a crest.
+// the list does not hold, gets null: the slot stays empty, never a crest. A take's
+// own line wears the swords (markForCode); its type is for a take inside a Prologue claim.
 export function assetTypeForLogPost(
 	post: { system_code: string | null; system_data: unknown },
 	assets: readonly Pick<Asset, 'id' | 'asset_type'>[],
 ): Asset['asset_type'] | null {
 	if (post.system_code === 'asset.main_character' || systemCodeFamily(post.system_code) === 'arrival') return 'peer';
-	if (post.system_code !== 'asset.created' && post.system_code !== 'asset.renamed') return null;
+	if (!['asset.created', 'asset.renamed', 'asset.taken'].includes(post.system_code ?? '')) return null;
 	const data = post.system_data;
 	const id = data && typeof data === 'object' ? (data as Record<string, unknown>).asset_id : undefined;
 	if (typeof id !== 'number') return null;
@@ -391,6 +393,20 @@ export interface PlanGroupItem {
 	unreadDividerInside: boolean;
 }
 
+/**
+ * A Prologue claim: the posts one claim made, drawn as one shut row with its lines inside
+ * (decisions/the-prologues-chat.md; lib/prologueClaim.ts reads them). It folds only by hand:
+ * the feed never opens it, so it is not one of the containers a jump or the unread divider opens.
+ */
+export interface ClaimGroupItem {
+	kind: 'claim-group';
+	key: string;
+	/** The claim's posts, the first line first. Never empty, and never an unsent message. */
+	posts: ChatPost[];
+	/** The row above is a claim too: they touch, with only the hairline between. */
+	afterClaim: boolean;
+}
+
 // ── Pure: feed items (day dividers + "New messages" divider) ─────────────
 // Phase 3 adds:
 //   - `continuesRun` on 'post'/'ranking-group' items: true when the
@@ -406,6 +422,8 @@ export interface PlanGroupItem {
 //     it renders as one bordered card instead of a centered/left zigzag.
 // Phase 4 adds the 'scene-group' kind (see SceneGroupItem above).
 // Hierarchy-plan S3 adds the 'plan-group' kind (see PlanGroupItem above).
+// The 'claim-group' kind (see ClaimGroupItem) groups a Prologue claim's posts, as a ranking burst
+// does, so the day and unread dividers go above the claim and never inside it.
 
 export type FeedItem =
 	| { kind: 'day-divider'; key: string; label: string }
@@ -413,7 +431,8 @@ export type FeedItem =
 	| { kind: 'post'; key: string; post: ChatPost; continuesRun: boolean; continuesSpeaker: boolean }
 	| { kind: 'ranking-group'; key: string; posts: ChatPost[]; continuesRun: boolean }
 	| SceneGroupItem
-	| PlanGroupItem;
+	| PlanGroupItem
+	| ClaimGroupItem;
 
 /** A player message continues its speaker's run (and loses its byline) only
  *  when the previous message from that speaker is within this long. Times are
@@ -477,7 +496,13 @@ function formatDayLabel(iso: string, now: Date): string {
  */
 export function buildFeedItems(
 	posts: ChatPost[],
-	opts: { unreadAfterID: number; currentPlayerID: number | null; now?: Date },
+	opts: {
+		unreadAfterID: number;
+		currentPlayerID: number | null;
+		now?: Date;
+		/** The window stops short of the newest post (a jump's slice of history). */
+		moreAfter?: boolean;
+	},
 ): FeedItem[] {
 	const now = opts.now ?? new Date();
 	const top: FeedItem[] = [];
@@ -488,9 +513,13 @@ export function buildFeedItems(
 	// instead of a run of separate log lines. Independent of scene grouping —
 	// a ranking burst never straddles a scene boundary in practice.
 	const units: ChatPost[][] = [];
+	// A Prologue claim's lines are one unit too (lib/prologueClaim.ts).
+	const claims = new Set<ChatPost[]>();
 	for (const post of posts) {
 		const prevUnit = units[units.length - 1];
-		if (
+		if (prevUnit != null && claims.has(prevUnit) && continuesClaim(prevUnit[0], post)) {
+			prevUnit.push(post);
+		} else if (
 			systemCodeFamily(post.system_code) === 'ranking' &&
 			prevUnit != null &&
 			systemCodeFamily(prevUnit[0].system_code) === 'ranking'
@@ -498,7 +527,16 @@ export function buildFeedItems(
 			prevUnit.push(post);
 		} else {
 			units.push([post]);
+			if (startsClaim(post)) claims.add(units[units.length - 1]);
 		}
+	}
+	// A claim at the end of a window that stops short may go on past it, and nothing loads the rest
+	// but "Return to now": its row would count short, so it is drawn as the lines it holds. Any post
+	// after a claim shows it is whole.
+	const last = units[units.length - 1];
+	if (opts.moreAfter && last != null && claims.has(last)) {
+		units.pop();
+		units.push(...last.map((p) => [p]));
 	}
 
 	function openSceneGroup(target: FeedItem[], sceneID: number, startPost: ChatPost | null): SceneGroupItem {
@@ -667,12 +705,17 @@ export function buildFeedItems(
 		// A deleted message's line has no byline to run on from, and ends the run before it.
 		const continuesSpeaker = !first.deleted_at && continuesSpeakerRun(prevPlayerPost, first);
 
-		if (unit.length > 1 || systemCodeFamily(first.system_code) === 'ranking') {
+		const isClaim = claims.has(unit);
+		if (isClaim) {
+			const afterClaim = sink[sink.length - 1]?.kind === 'claim-group';
+			sink.push({ kind: 'claim-group', key: `claim-${first.id}`, posts: unit, afterClaim });
+		} else if (unit.length > 1 || systemCodeFamily(first.system_code) === 'ranking') {
 			sink.push({ kind: 'ranking-group', key: `ranking-${first.id}`, posts: unit, continuesRun });
 		} else {
 			sink.push({ kind: 'post', key: `post-${first.id}`, post: first, continuesRun, continuesSpeaker });
 		}
-		prevWasSystemPost = isSystemUnit;
+		// A log line under a claim's row keeps the full gap: it isn't part of a run with it.
+		prevWasSystemPost = isSystemUnit && !isClaim;
 		prevPlayerPost = isSystemUnit || first.deleted_at ? null : first;
 
 		for (const group of [activeScene, activePlan]) {
@@ -697,6 +740,22 @@ export function buildFeedItems(
 		}
 	}
 	return top;
+}
+
+/**
+ * The post whose element stands for `postID` in the drawn feed: the claim's first for a post inside
+ * a Prologue claim, whose lines aren't on screen while it is shut, and `postID` itself for every
+ * other. A jump, and holding the reader's place, look the element up by it.
+ */
+export function rowPostID(items: FeedItem[], postID: number): number {
+	for (const item of items) {
+		if (item.kind === 'claim-group' && item.posts.some((p) => p.id === postID)) return item.posts[0].id;
+		if (item.kind === 'scene-group' || item.kind === 'plan-group') {
+			const inner = rowPostID(item.items, postID);
+			if (inner !== postID) return inner;
+		}
+	}
+	return postID;
 }
 
 // ── Pure: window merge (dedup by id; WS delivery + resync overlap) ────────
