@@ -34,13 +34,13 @@ const roll: ChatPost = {
 };
 
 /** The feed's text and tags, for a player whose list says `state` of the roll. */
-function feed(state: RollState | undefined, plans: Plan[] = []) {
+function feed(state: RollState | undefined, plans: Plan[] = [], post: ChatPost = roll) {
 	const html = render(ChatPanel, {
 		props: {
 			gameID: 1,
 			feed: {
 				gameID: 1,
-				posts: [roll],
+				posts: [post],
 				mode: 'live',
 				hasMoreBefore: false,
 				hasMoreAfter: false,
@@ -56,7 +56,7 @@ function feed(state: RollState | undefined, plans: Plan[] = []) {
 			chatWindow: 1,
 			typingLabel: '',
 			plans,
-			rollsSeen: state && { state: () => state, ask: () => {}, onMarked: () => () => {} },
+			rollsSeen: state && { state: () => state, ask: () => {} },
 		},
 	}).body.replace(/<!--[\s\S]*?-->/g, '');
 	const line = html.slice(html.indexOf('data-code="roll.resolved"'), html.indexOf('time-chip log-time'));
@@ -68,25 +68,25 @@ function feed(state: RollState | undefined, plans: Plan[] = []) {
 }
 
 describe('a roll’s line in the chat', () => {
-	it('keeps the result back from a player who has not seen it, with the way to the dice', () => {
-		const { words, after } = feed('unseen');
+	it.each(['unseen', 'asking'] as const)('keeps the result of an %s roll back, with the way to the dice', (state) => {
+		const { words, after } = feed(state);
 		expect(words).toContain('Ash rolled five dice against difficulty 4.');
 		expect(words).not.toContain('Make');
-		expect(after).toContain('See the roll');
+		expect(after).toContain('See the dice');
 		expect(after).toContain('aria-haspopup="dialog"');
 	});
 
-	it('keeps it back with nothing to press until the list of seen rolls has named it', () => {
-		const { words, after } = feed('asking');
-		expect(words).not.toContain('Make');
-		expect(after).not.toContain('<button');
-	});
-
-	it.each(['seen', 'revealed'] as const)('says the result of a %s roll, and opens it', (state) => {
+	it.each(['seen', 'revealed'] as const)('says the result of a %s roll, and keeps the way to it', (state) => {
 		const { words, after } = feed(state);
 		expect(words).toContain('Ash rolled 4 vs difficulty 4 → Make');
-		expect(after).toContain('Open the roll');
-		expect(after).not.toContain('See the roll');
+		expect(after).toContain('See the dice');
+	});
+
+	it('has the button on a line from before posts counted their dice', () => {
+		const old = { ...roll, system_data: { roll_id: 12, effective_difficulty: 4 } };
+		const { words, after } = feed('unseen', [], old);
+		expect(words).toContain('→ Make');
+		expect(after).toContain('See the dice');
 	});
 
 	it('draws a duel’s roll as any log line, seen or not', () => {

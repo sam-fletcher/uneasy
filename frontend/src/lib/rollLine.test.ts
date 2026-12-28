@@ -24,7 +24,7 @@ describe('rollLine: the words that keep a result back', () => {
 		]);
 	});
 
-	it('leaves a roll from before posts counted their dice saying its result, and still opening', () => {
+	it('leaves a roll from before posts counted their dice saying its result, and still a roll’s line', () => {
 		expect(rollLine(post({ dice_for: undefined }), [])).toEqual({ rollID: 12, keptBack: null });
 	});
 

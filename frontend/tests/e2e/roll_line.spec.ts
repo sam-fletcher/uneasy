@@ -1,13 +1,12 @@
-import { test, expect, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane, reloadTable, visitTable } from './helpers';
+import { test, expect, type BrowserContext, type Locator, type Page } from './fixtures';
+import { afterTwoFrames, cleanupGameAfterEach, openPane, reloadTable, visitTable } from './helpers';
 import { expectLanded, settled } from './helpers/feed';
 import * as duel from './helpers/propose_duel';
 import * as sa from './helpers/seek_answers';
-import { failableReads, failNext } from './helpers/sockets';
 
-// A roll's line in the chat keeps its result back until this player has seen the dice (DECISIONS "The
-// roll's sheet"). What has seen a roll is the sheet's to say; here a player marks one over the API, as their
-// other device would, and comes back to the page.
+// A roll's line in the chat keeps its result back until this player has seen the dice, and has "See the
+// dice" under it either way (DECISIONS "The roll's sheet"). What has seen a roll is the sheet's to say; here
+// a player marks one over the API, as their other device would, and comes back to the page.
 
 const track = cleanupGameAfterEach();
 duel.cleanupDuelsAfterEach();
@@ -17,8 +16,9 @@ test.afterEach(async () => {
 });
 
 const rollLine = (page: Page) => page.locator('[data-pane="chat"] .feed [data-code="roll.resolved"]');
-const seeButton = (page: Page) => rollLine(page).getByRole('button', { name: 'See the roll' });
-const openButton = (page: Page) => rollLine(page).getByRole('button', { name: 'Open the roll' });
+const seeButton = (page: Page) => rollLine(page).getByRole('button', { name: 'See the dice' });
+const feedOf = (page: Page) => page.locator('[data-pane="chat"] .feed');
+const lineBox = async (page: Page) => (await rollLine(page).boundingBox())!;
 const KEPT = /^\s*alice rolled \w+ (die|dice) against difficulty \d+\./;
 const RESULT = /alice rolled \d+ vs difficulty \d+ → Make/;
 
@@ -65,24 +65,24 @@ test('a roll’s line keeps its result back until its player has seen the dice',
 	expect(await sawResult(bob.page)).toBe(false);
 	expect((await seeButton(bob.page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
-	// Alice has a tap's time showing on her line, which until she has seen the dice is a line like any other.
-	await rollLine(alice.page)
-		.locator('.log-time')
-		.evaluate((chip) => chip.closest<HTMLElement>('.log')!.click());
-	await expect(rollLine(alice.page)).toHaveClass(/show-time/);
+	// A tap on the words shows the time, and a second puts it away, on a line not yet seen and on a seen one.
+	const tapShowsTime = async (page: Page) => {
+		const words = rollLine(page).locator('.log-body');
+		await words.click();
+		await expect(rollLine(page)).toHaveClass(/show-time/);
+		await words.click();
+		await expect(rollLine(page)).not.toHaveClass(/show-time/);
+	};
+	await tapShowsTime(alice.page);
 
 	// Alice sees it on her other device; her line here changes when she comes back. Bob's does not.
 	const mark = await alice.ctx.request.put(`/api/tables/${t.gameID}/seen/rolls/${roll.id}`);
 	expect(mark.ok(), await mark.text()).toBeTruthy();
 	await comeBack(alice.page);
 	await expect(rollLine(alice.page)).toContainText(RESULT);
-	await expect(openButton(alice.page)).toBeVisible();
-	await expect(seeButton(alice.page)).toHaveCount(0);
-	// The line is a target now, where no tap could put the time away.
-	await expect(rollLine(alice.page)).not.toHaveClass(/show-time/);
-	const box = (await openButton(alice.page).boundingBox())!;
-	expect(box.height).toBeGreaterThanOrEqual(44);
-	await expect(seeButton(bob.page)).toBeVisible();
+	await expect(seeButton(alice.page)).toBeVisible();
+	await tapShowsTime(alice.page);
+	await expect(rollLine(bob.page)).toContainText(KEPT);
 
 	// Both as they were after a reload, drawn right from the first paint.
 	await Promise.all([reloadTable(alice.page), reloadTable(bob.page)]);
@@ -90,10 +90,50 @@ test('a roll’s line keeps its result back until its player has seen the dice',
 	await openPane(bob.page, 'Chat');
 	await expect(rollLine(alice.page)).toContainText(RESULT);
 	await expect(rollLine(bob.page)).toContainText(KEPT);
+	await expect(seeButton(alice.page)).toBeVisible();
 	await expect(seeButton(bob.page)).toBeVisible();
 });
 
-test('a reader below a roll’s line keeps their place as its button comes and goes', async ({ browser }) => {
+/** A name long enough that the kept-back words take a line more than the result does, at 375px. */
+const LONG_NAME = 'Alexandrina Vo';
+
+/** The roller goes by LONG_NAME in the posts this page reads. */
+const longName = (page: Page) =>
+	page.route('**/api/tables/*/posts**', async (route) => {
+		if (route.request().method() !== 'GET') return route.continue();
+		const response = await route.fetch();
+		const body = (await response.json()) as { posts: { body: string }[] };
+		for (const post of body.posts) post.body = post.body.replace('|alice@@', `|${LONG_NAME}@@`);
+		await route.fulfill({ response, json: body });
+	});
+
+/** Holds back the list of seen rolls until the returned function is called, which resolves once the page
+ *  has it and has drawn. */
+async function heldList(page: Page) {
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/seen/rolls', async (route) => {
+		await held;
+		await route.continue();
+	});
+	return async () => {
+		const answered = page.waitForResponse(/\/seen\/rolls$/);
+		release();
+		await (await answered).finished();
+		await afterTwoFrames(page);
+	};
+}
+
+/** Scrolls the feed until the top of `el` is `below` px under the top of the feed. */
+const scrollTo = async (feed: Locator, el: Locator, below: number) => {
+	await el.evaluate((node, gap) => {
+		const view = node.closest('.feed')!;
+		view.scrollTop += node.getBoundingClientRect().top - view.getBoundingClientRect().top - gap;
+	}, below);
+	await settled(feed);
+};
+
+test('a reader keeps their place as a roll’s words change height', async ({ browser }) => {
 	const t = await sa.setUp(browser, track, opened, [0, 1, 2]);
 	await sa.openTables(t);
 	const roll = await sa.castFromUI(t, 'The ledgers are two sets.');
@@ -102,62 +142,104 @@ test('a reader below a roll’s line keeps their place as its button comes and g
 		await t.alice.ctx.request.post(`/api/tables/${t.gameID}/posts`, { data: { body: `After ${i}` } });
 	}
 
-	// Bob's page draws the chat before the list of seen rolls answers: the line has nothing to press yet.
+	// Bob and Carol's pages draw the chat before the list of seen rolls answers.
+	const { bob, carol } = t;
+	const release = await Promise.all(
+		[bob.page, carol.page].map(async (page) => {
+			await longName(page);
+			const answer = await heldList(page);
+			// eslint-disable-next-line no-restricted-syntax -- a table meant to be slow: one read is held back
+			await page.reload();
+			await openPane(page, 'Chat');
+			await expect(rollLine(page)).toContainText(`${LONG_NAME} rolled`);
+			await settled(feedOf(page));
+			return answer;
+		}),
+	);
+
+	// The line is as tall before the list answers as after: its button is there from the start.
+	const before = (await lineBox(bob.page)).height;
+	await expect(seeButton(bob.page)).toBeAttached();
+	await Promise.all(release.map((answer) => answer()));
+	expect((await lineBox(bob.page)).height).toBe(before);
+
+	// Bob reads talk below the line, which leaves it above his view; Carol has the line itself at the top
+	// of hers, its first words just out of sight. Both are far enough from the foot that nothing carries
+	// them to it.
+	const reading = feedOf(bob.page)
+		.locator('.message')
+		.filter({ hasText: /After\s+5\b/ });
+	await scrollTo(feedOf(bob.page), reading, 20);
+	await scrollTo(feedOf(carol.page), rollLine(carol.page), -5);
+	for (const page of [bob.page, carol.page]) {
+		const fromFoot = await feedOf(page).evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+		expect(fromFoot).toBeGreaterThan(200);
+	}
+	const above = await lineBox(bob.page);
+	expect(above.y + above.height).toBeLessThan((await feedOf(bob.page).boundingBox())!.y);
+	const readingAt = (await reading.boundingBox())!.y;
+	const lineAt = (await lineBox(carol.page)).y;
+
+	// Both see the roll on another device: the result takes a line less.
+	for (const player of [bob, carol]) {
+		const mark = await player.ctx.request.put(`/api/tables/${t.gameID}/seen/rolls/${roll.id}`);
+		expect(mark.ok(), await mark.text()).toBeTruthy();
+		await comeBack(player.page);
+		await expect(rollLine(player.page)).toContainText(/rolled\s+\d+\s+vs\s+difficulty/);
+		await afterTwoFrames(player.page);
+		expect((await lineBox(player.page)).height).toBeLessThan(before - 10);
+	}
+	expect((await reading.boundingBox())!.y).toBeCloseTo(readingAt, 0);
+	expect((await lineBox(carol.page)).y).toBeCloseTo(lineAt, 0);
+});
+
+test('a jump from the Public Record lands though a roll’s line changes on the way', async ({ browser }) => {
+	const t = await sa.setUp(browser, track, opened, [0, 1, 2]);
+	await sa.openTables(t);
+	const roll = await sa.castFromUI(t, 'The ledgers are two sets.');
+	for (let i = 1; i <= 20; i++) {
+		await t.alice.ctx.request.post(`/api/tables/${t.gameID}/posts`, { data: { body: `Before ${i}` } });
+	}
+	await sa.forceRoll(t.alice.ctx.request, roll.id, { outcome: 'make' });
+	for (let i = 1; i <= 30; i++) {
+		await t.alice.ctx.request.post(`/api/tables/${t.gameID}/posts`, { data: { body: `After ${i}` } });
+	}
 	const { bob } = t;
-	let answer = () => {};
-	const held = new Promise<void>((resolve) => (answer = resolve));
-	await bob.page.route('**/seen/rolls', async (route) => {
-		await held;
-		await route.continue();
-	});
+	const mark = await bob.ctx.request.put(`/api/tables/${t.gameID}/seen/rolls/${roll.id}`);
+	expect(mark.ok(), await mark.text()).toBeTruthy();
+	await longName(bob.page);
+	const answer = await heldList(bob.page);
 	// eslint-disable-next-line no-restricted-syntax -- a table meant to be slow: one read is held back
 	await bob.page.reload();
 	await openPane(bob.page, 'Chat');
-	const feed = bob.page.locator('[data-pane="chat"] .feed');
-	await expect(rollLine(bob.page)).toContainText(KEPT);
+	const feed = feedOf(bob.page);
+	await expect(rollLine(bob.page)).toContainText(`${LONG_NAME} rolled`);
+	// From the foot, once the feed has landed wherever a fresh page lands it.
 	await settled(feed);
+	await feed.evaluate((el) => (el.scrollTop = el.scrollHeight));
+	await expectLanded(feed, feed.locator('.message').filter({ hasText: /After\s+30\b/ }));
 
-	// They scroll to read talk below the line, which leaves it above their view.
-	const reading = feed.locator('.message').filter({ hasText: /After\s+5\b/ });
-	await reading.evaluate((el) => {
-		const view = el.closest('.feed')!;
-		view.scrollTop += el.getBoundingClientRect().top - view.getBoundingClientRect().top - 20;
+	// The jump is to the line that opened the plan, above the roll's. The list answers as it scrolls.
+	// Notes how far down the feed still was when the words changed.
+	await feed.evaluate((view) => {
+		new MutationObserver((_, observer) => {
+			const line = view.querySelector('[data-code="roll.resolved"] .log-body')!;
+			if (!line.textContent?.includes('→')) return;
+			observer.disconnect();
+			(window as Window & { __changedAt?: number }).__changedAt = view.scrollTop;
+		}).observe(view, { subtree: true, childList: true, characterData: true });
 	});
-	await settled(feed);
-	// Far enough from the foot that nothing carries them to it.
-	const fromFoot = () => feed.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
-	expect(await fromFoot()).toBeGreaterThan(200);
-	const top = async () => (await reading.boundingBox())!.y;
-	const was = await top();
-	const lineFoot = (await rollLine(bob.page).boundingBox())!;
-	expect(lineFoot.y + lineFoot.height).toBeLessThan((await feed.boundingBox())!.y);
-	await expect(seeButton(bob.page)).toHaveCount(0);
-
-	// The button arrives above them.
-	answer();
-	await expect(seeButton(bob.page)).toBeAttached();
-	expect(await top()).toBeCloseTo(was, 0);
-
-	// And leaves, the roll seen on their other device.
-	const mark = await bob.ctx.request.put(`/api/tables/${t.gameID}/seen/rolls/${roll.id}`);
-	expect(mark.ok(), await mark.text()).toBeTruthy();
-	await comeBack(bob.page);
-	await expect(openButton(bob.page)).toBeAttached();
-	expect(await top()).toBeCloseTo(was, 0);
-});
-
-test('a line whose list of seen rolls can’t be read offers the dice at once', async ({ browser }) => {
-	const t = await sa.setUp(browser, track, opened, [0, 1, 2]);
-	await failableReads(t.bob.page, /\/seen\/rolls$/);
-	await sa.openTables(t);
-	const roll = await sa.castFromUI(t, 'The ledgers are two sets.');
-	await openPane(t.bob.page, 'Chat');
-	await failNext(t.bob.page, 100);
-	await sa.forceRoll(t.alice.ctx.request, roll.id, { outcome: 'make' });
-
-	// Sooner than the five seconds after which any unnamed roll is offered.
-	await expect(seeButton(t.bob.page)).toBeVisible({ timeout: 3000 });
-	await expect(rollLine(t.bob.page)).toContainText(KEPT);
+	await openPane(bob.page, 'Public Record');
+	await bob.page
+		.locator('[data-pane="record"]')
+		.getByRole('button', { name: /^Seek Answers by alice/ })
+		.click();
+	await answer();
+	await expect(rollLine(bob.page)).toContainText(/rolled\s+\d+\s+vs\s+difficulty/);
+	await expectLanded(feed, feed.locator('[data-code="plan.resolving"]'));
+	// Well short of the post it was going to, which is at the head of the feed.
+	const changedAt = await bob.page.evaluate(() => (window as Window & { __changedAt?: number }).__changedAt);
+	expect(changedAt).toBeGreaterThan(200);
 });
 
 test('the line that ends a duel says its result to everyone', async ({ browser }) => {
@@ -188,7 +270,7 @@ test('the line that ends a duel says its result to everyone', async ({ browser }
 	await expect(rollLine(bob).getByRole('button')).toHaveCount(0);
 });
 
-test('a line from before posts counted their dice says its result, and opens', async ({ browser }) => {
+test('a line from before posts counted their dice says its result, and has the button', async ({ browser }) => {
 	const t = await sa.setUp(browser, track, opened, [0, 1, 2]);
 	await visitTable(t.alice.page, t.gameID);
 	const roll = await sa.castFromUI({ ...t, bob: t.alice, carol: t.alice }, 'The ledgers are two sets.');
@@ -207,5 +289,5 @@ test('a line from before posts counted their dice says its result, and opens', a
 	await visitTable(t.bob.page, t.gameID);
 	await openPane(t.bob.page, 'Chat');
 	await expect(rollLine(t.bob.page)).toContainText(RESULT);
-	await expect(openButton(t.bob.page)).toBeVisible();
+	await expect(seeButton(t.bob.page)).toBeVisible();
 });
