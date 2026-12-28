@@ -261,6 +261,14 @@ export interface CurrentStep {
 
 export const BACK_TO_TABLE = 'Back to the table';
 
+/** The button at the sheet's foot: what it says, and whether it takes the player to the next step. */
+export interface NextButton {
+	label: string;
+	toStep: boolean;
+}
+
+const BACK: NextButton = { label: BACK_TO_TABLE, toStep: false };
+
 /**
  * The button that leaves the sheet, named for where it goes: the next step's own heading when that
  * step is the viewer's, else "Back to the table". A festivity's heading names nowhere to go, so a
@@ -276,13 +284,13 @@ export function nextButton({
 	roll: DiceRoll;
 	viewerID: number | null;
 	step: CurrentStep | null;
-}): string {
+}): NextButton {
 	if (plan.plan_type === 'host_festivity') {
 		const outcomes = parseResolutionData(plan).festivity?.outcomes ?? {};
 		if (plan.status === 'resolving' && viewerID === roll.actor_id && outcomes[String(viewerID)] == null) {
-			return 'Choose one option';
+			return { label: 'Choose one option', toStep: true };
 		}
 	}
-	if (!step?.yours || step.planID !== plan.id || !step.label) return BACK_TO_TABLE;
-	return step.label.toLowerCase() === FESTIVITY_LABEL ? BACK_TO_TABLE : step.label;
+	if (!step?.yours || step.planID !== plan.id || !step.label) return BACK;
+	return step.label.toLowerCase() === FESTIVITY_LABEL ? BACK : { label: step.label, toStep: true };
 }

@@ -319,12 +319,12 @@ describe('nextButton', () => {
 		nextButton({ plan: p, roll: roll('make', 4), viewerID: SEAT.preparer, step, ...over });
 
 	it('is the next step’s heading when that step is yours', () => {
-		expect(button()).toBe('Choose the options');
+		expect(button()).toEqual({ label: 'Choose the options', toStep: true });
 	});
 
 	it('is otherwise the way back: not your step, another plan’s, or none', () => {
 		for (const other of [{ ...step, yours: false }, { ...step, planID: 4 }, null]) {
-			expect(button({ step: other })).toBe(BACK_TO_TABLE);
+			expect(button({ step: other })).toEqual({ label: BACK_TO_TABLE, toStep: false });
 		}
 	});
 
@@ -332,9 +332,18 @@ describe('nextButton', () => {
 		const party = plan('host_festivity', { festivity: {} });
 		const here = { label: 'The festivity', yours: true, planID: PLAN_ID };
 		const guest = roll('make', 4, 4, SEAT.other);
-		expect(button({ plan: party, roll: guest, viewerID: SEAT.other, step: here })).toBe('Choose one option');
-		expect(button({ plan: party, roll: guest, viewerID: SEAT.preparer, step: here })).toBe(BACK_TO_TABLE);
+		expect(button({ plan: party, roll: guest, viewerID: SEAT.other, step: here })).toEqual({
+			label: 'Choose one option',
+			toStep: true,
+		});
+		expect(button({ plan: party, roll: guest, viewerID: SEAT.preparer, step: here })).toEqual({
+			label: BACK_TO_TABLE,
+			toStep: false,
+		});
 		const chosen = plan('host_festivity', { festivity: { outcomes: { '4': 'make' } } });
-		expect(button({ plan: chosen, roll: guest, viewerID: SEAT.other, step: here })).toBe(BACK_TO_TABLE);
+		expect(button({ plan: chosen, roll: guest, viewerID: SEAT.other, step: here })).toEqual({
+			label: BACK_TO_TABLE,
+			toStep: false,
+		});
 	});
 });

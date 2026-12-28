@@ -302,6 +302,22 @@ test('a second roll while a sheet is open waits for it, and Back takes each in t
 	await expect(dave).toHaveURL(new RegExp(`/table/${g.gameID}$`));
 });
 
+test('"Choose one option" takes a guest from the chat to Play', async ({ browser }) => {
+	const g = await hf.seedHFGame(browser);
+	track(g.gameID);
+	const planID = await hf.startFestivity(g);
+	const { bob } = await hf.openPages(g, ['bob']);
+	await openPane(bob, 'Chat');
+	await hf.forceRoll(g, await hf.startRoll(g, 'bob', planID), 'make');
+
+	const line = bob.locator('[data-pane="chat"] .feed [data-code="roll.resolved"]');
+	await line.getByRole('button', { name: 'See the roll' }).click();
+	await seeTheRoll(bob);
+	await sheet(bob).getByRole('button', { name: 'Choose one option' }).click({ timeout: FALL_MS });
+	await expect(sheet(bob)).toHaveCount(0);
+	await expect(column(bob)).toBeVisible();
+});
+
 test('the last player to ready sees their own roll fall, and the second half of a double tap skips nothing', async ({
 	browser,
 }) => {

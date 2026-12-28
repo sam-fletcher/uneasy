@@ -21,7 +21,7 @@
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import { rollDifficulty, verdictWords } from '#lib/rollDice.js';
-	import { nextButton, nextSentence, type CurrentStep } from '#lib/rollNext.js';
+	import { BACK_TO_TABLE, nextButton, nextSentence, type CurrentStep } from '#lib/rollNext.js';
 	import type { createRollSheet, RollSheetState } from '#lib/rollSheet.svelte.js';
 	import { rollFall } from '#lib/rollSteps.js';
 	import { rollTitle, rollWords } from '#lib/rollWords.js';
@@ -183,16 +183,14 @@
 	const next = $derived(
 		plan && roll && held.dice ? nextSentence({ plan, plans, roll, dice: held.dice, assets, rankings, viewerID }) : null,
 	);
-	const button = $derived(plan && roll ? nextButton({ plan, roll, viewerID, step }) : 'Back to the table');
+	const button = $derived(
+		plan && roll ? nextButton({ plan, roll, viewerID, step }) : { label: BACK_TO_TABLE, toStep: false },
+	);
 	const when = $derived(
 		again && roll?.resolved_at
 			? new Date(roll.resolved_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 			: null,
 	);
-
-	function leave() {
-		onLeave(step != null && button === step.label);
-	}
 </script>
 
 <RetinueSheet
@@ -251,7 +249,9 @@
 					</div>
 					{#if now >= fall.buttonAt}
 						{#if next}<p class="next"><SlotText text={next} {players} {assets} /></p>{/if}
-						<button type="button" class="action-btn primary not-a-move" onclick={leave}>{button}</button>
+						<button type="button" class="action-btn primary not-a-move" onclick={() => onLeave(button.toStep)}>
+							{button.label}
+						</button>
 					{/if}
 				{/if}
 			</div>
