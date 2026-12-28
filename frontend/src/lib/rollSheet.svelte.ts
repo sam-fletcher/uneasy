@@ -15,8 +15,8 @@
 //
 // A Shake-Up roll has no plan and is its roller's alone (owner, 2026-12-28): it is held only for
 // them, and only as it lands in front of them, so it falls by itself or not at all. Nothing waits for
-// anyone, nothing is kept for a later visit, and anyone else reaches it by its line in the chat, with
-// the dice already down.
+// anyone: it is never queued behind another sheet, nothing is kept for a later visit, and anyone else
+// reaches it by its line in the chat, with the dice already down.
 
 import type { DiceRoll, DiceRollDie, PlanType, ShakeUpNext } from '#lib/api/index.js';
 
@@ -154,7 +154,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 		id,
 		roll: held?.roll ?? null,
 		dice: held?.dice ?? null,
-		next: held?.shake_up_next ?? null,
+		next: null,
 		live: false,
 		asked: false,
 		opened: false,
@@ -171,6 +171,8 @@ export function createRollSheet(deps: RollSheetDeps) {
 	function hold(roll: DiceRoll, dice: DiceRollDie[] | null) {
 		if (front?.id === roll.id || queuedRoll?.id === roll.id || queued?.roll.id === roll.id) return;
 		if (kept()) {
+			// A Shake-Up roll never waits: its line in the chat keeps the result back until it is seen.
+			if (roll.is_shake_up) return;
 			const behind = queued?.roll ?? queuedRoll ?? front?.roll;
 			if (behind && !newer(roll, behind)) return;
 			queuedRoll = dice ? null : roll;
@@ -319,8 +321,8 @@ export function createRollSheet(deps: RollSheetDeps) {
 
 		/**
 		 * Opens a roll's sheet from its line in the chat. Safe to call twice and while a sheet is up: a
-		 * sheet on another roll swaps to this one. A roll swapped out after it fell is seen; one that
-		 * hadn't comes back when this one closes, if it is still the newest.
+		 * sheet on another roll swaps to this one. A roll swapped out after it fell is seen; a plan's
+		 * that hadn't comes back when this one closes, if it is still the newest.
 		 */
 		open(rollID: number) {
 			if (front?.id === rollID) {
@@ -335,7 +337,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 				if (front.down) {
 					deps.closed.add(front.id);
 					deps.seen.mark(front.id);
-				} else if (!behind || newer(front.roll, behind.roll)) {
+				} else if (!front.roll.is_shake_up && (!behind || newer(front.roll, behind.roll))) {
 					behind = { roll: front.roll, dice: front.dice };
 				}
 			}
@@ -350,10 +352,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 			const prune = (roll: DiceRoll) => {
 				if (queued && !newer(queued.roll, roll)) queued = null;
 			};
-			if (inHand) {
-				if (inHand.roll.is_shake_up && !inHand.shake_up_next) readNext(rollID);
-				return;
-			}
+			if (inHand) return;
 			deps.fetchRoll(rollID).then(
 				(got) => {
 					if (front?.id !== rollID) return;
@@ -432,7 +431,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 
 		/** What a cached table paint needs to come up covered. */
 		held(): HeldRoll | null {
-			if (queued) return queued.roll.is_shake_up ? null : queued;
+			if (queued) return queued;
 			if (!front?.roll || !front.dice || front.down || front.asked || front.roll.is_shake_up) return null;
 			return { roll: front.roll, dice: front.dice };
 		},

@@ -602,6 +602,26 @@ describe('a Shake-Up roll', () => {
 		await vi.advanceTimersByTimeAsync(0);
 		expect(own.sheet.state).toMatchObject({ down: false, live: false, next });
 	});
+
+	it('is never queued when it lands under a sheet', async () => {
+		const t = table();
+		answered(t, 1, 2);
+		t.sheet.open(1);
+		await vi.advanceTimersByTimeAsync(0);
+		t.land(2, shakeUp);
+		t.sheet.close();
+		expect(t.sheet.state).toBeNull();
+	});
+
+	it('is never queued when another line’s sheet takes its place', async () => {
+		const t = table();
+		answered(t, 1, 2);
+		t.land(2, shakeUp);
+		t.sheet.open(1);
+		await vi.advanceTimersByTimeAsync(0);
+		t.sheet.close();
+		expect(t.sheet.state).toBeNull();
+	});
 });
 
 describe('never in the way', () => {
