@@ -35,16 +35,16 @@ their top.
 
 **The roll's fall** ([The roll's sheet](../decisions/screen-anatomy/the-rolls-sheet.md))
 is the one piece that runs from a script of its own rather than from a change on
-the page: `lib/rollSteps.ts` says when each die stops and what it does next, pure
-and unit tested; `roll/rollLayout.ts` says what any moment of that looks like;
-`RollSheetCard.svelte` runs the clock. So a tap jumps to the end by drawing the
+the page: `lib/rollSteps.ts` says when each die shows its number and when it moves,
+pure and unit tested; `roll/rollLayout.ts` says what any moment of that looks like;
+`RollSheetCard.svelte` runs the clock. So "Skip" jumps to the end by drawing the
 last moment, and CSS transitions run only while the clock does, which is why a
 second look arrives still. Under reduced motion the clock and its pauses are the
 same, and each step is a 120 ms fade.
 
 While the dice fall, the gate is **held** (`watchGate.hold()`), so the chips'
 clocks (and what each chip is read aloud as) and the title keep what they showed,
-and so does Play's red badge: each would tell the result first. The hold ends when the dice land, when the sheet
+and so does Play's red badge: each would tell the result first. The hold ends when the sorting is done, when the sheet
 goes, or after 20 s whatever happens.
 
 **Right after your own move**

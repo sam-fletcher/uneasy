@@ -11,8 +11,8 @@ Ruled in [The roll's sheet](../../decisions/screen-anatomy/the-rolls-sheet.md), 
 
 - "Roll the dice" opens the sheet with the dice already shaking, with no second button. The next step is already open
   underneath: the next player's roll or, after a category's last roller, the spending.
-- No difficulty and nothing against, so no empty spaces: "TOKENS", "One for each different face", then "YOUR DICE". A
-  new face goes up, a repeat stacks behind its twin. At the foot: "3 tokens", "for Esteem", "Next, bob rolls." and
+- No difficulty and nothing against, so no empty spaces: "TOKENS", "One for each different face", then "YOUR DICE".
+  Every number shows first, then a beat, then a new face goes up and a repeat stacks behind its twin. At the foot: "3 tokens", "for Esteem", "Next, bob rolls." and
   "Back to the table". A category's last roller hands over to the spending, not to another roll, so theirs reads
   "Next, the spending starts, with carol." (or "with you", and then the button is the spending step's heading).
 - The sheet's title follows the plans' new one: the die mark and "The roll · Esteem".
