@@ -2174,6 +2174,7 @@
 					{activeScenePeers}
 					{assets}
 					{plans}
+					{rollsSeen}
 					jumpRequest={chatJumpRequest}
 					composeRequest={chatComposeRequest}
 					visible={paneShown.chat}

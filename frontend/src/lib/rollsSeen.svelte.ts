@@ -56,6 +56,9 @@ export interface RollsSeen {
 	reveal(rollID: number): void;
 	/** The sheet was closed: seen here at once, and then on the server. */
 	mark(rollID: number): void;
+	/** Hears every mark, a roll already seen included: the sheet's closing, which the line it was opened
+	 *  from can't otherwise know of. Returns the way to stop hearing. */
+	onMarked(listener: (rollID: number) => void): () => void;
 	readonly memory: RollsSeenMemory;
 	restore(memory: RollsSeenMemory): void;
 	destroy(): void;
@@ -86,6 +89,7 @@ export function createRollsSeen(
 	const unsent = new SvelteSet<number>();
 	const sending = new SvelteSet<number>();
 	const waits = new SvelteSet<ReturnType<typeof setTimeout>>();
+	const listeners = new SvelteSet<(rollID: number) => void>();
 
 	const retryRead = retryOnce(() => void read(), TRY_AGAIN_MS);
 	const retryMarks = retryOnce(() => sendMarks(), TRY_AGAIN_MS);
@@ -179,10 +183,16 @@ export function createRollsSeen(
 			revealed.add(rollID);
 		},
 		mark(rollID) {
-			if (seen.has(rollID)) return;
-			seen.add(rollID);
-			unsent.add(rollID);
-			sendMarksNow();
+			if (!seen.has(rollID)) {
+				seen.add(rollID);
+				unsent.add(rollID);
+				sendMarksNow();
+			}
+			for (const listener of listeners) listener(rollID);
+		},
+		onMarked(listener) {
+			listeners.add(listener);
+			return () => void listeners.delete(listener);
 		},
 		get memory() {
 			return { seen, unseen };

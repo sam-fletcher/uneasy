@@ -149,6 +149,23 @@ describe('rollsSeen: reveal and mark', () => {
 	});
 });
 
+describe('rollsSeen: hearing the sheet close', () => {
+	it('tells a listener of every mark, one of a roll already seen included, until it stops listening', async () => {
+		const { store, lists } = setup();
+		void store.load();
+		lists[0].resolve(answer([5]));
+		await settle();
+		const heard: number[] = [];
+		const stop = store.onMarked((id) => heard.push(id));
+		store.reveal(6);
+		store.mark(5);
+		store.mark(6);
+		stop();
+		store.mark(7);
+		expect(heard).toEqual([5, 6]);
+	});
+});
+
 describe('rollsSeen: a read that fails or is slow', () => {
 	it('offers the dice for a roll it could not ask about, and asks once more', async () => {
 		const { store, lists } = setup();
