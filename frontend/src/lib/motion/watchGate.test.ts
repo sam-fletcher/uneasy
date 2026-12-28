@@ -39,25 +39,6 @@ async function loaded() {
 }
 
 describe('watch gate', () => {
-	// A roll's dice falling (the roll's sheet): the clocks would tell the answer first.
-	it('holds while anything holds it, and lets the waiting go with the last', async () => {
-		const { gate } = await loaded();
-		const first = gate.hold();
-		const second = gate.hold();
-		const let_go = vi.fn();
-		void gate.released().then(let_go);
-		first();
-		first(); // a second call lets go of nothing more
-		await soon();
-		expect(gate.holding()).toBe(true);
-		expect(gate.wordsDelay()).toBe(HOLD_POLL_MS);
-		expect(let_go).not.toHaveBeenCalled();
-		second();
-		await soon();
-		expect(gate.holding()).toBe(false);
-		expect(let_go).toHaveBeenCalledOnce();
-	});
-
 	it('is closed until the first load has landed', async () => {
 		const { gate } = rig();
 		expect(gate.watching()).toBe(false);

@@ -659,12 +659,8 @@
 			closePeek();
 		},
 		holdClocks: () => {
-			const release = motion.gate.hold();
 			heldWaiting = untrack(() => waitingPlayerIDs);
-			return () => {
-				heldWaiting = null;
-				release();
-			};
+			return () => (heldWaiting = null);
 		},
 	});
 	// Nothing moves behind the roll's sheet (DECISIONS "Motion", "Right after your own move"). `pre`,

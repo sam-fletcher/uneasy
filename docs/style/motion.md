@@ -42,10 +42,11 @@ last moment, and CSS transitions run only while the clock does, which is why a
 second look arrives still. Under reduced motion the clock and its pauses are the
 same, and each step is a 120 ms fade.
 
-While the dice fall, the gate is **held** (`watchGate.hold()`), so the chips'
-clocks (and what each chip is read aloud as) and the title keep what they showed,
-and so does Play's red badge: each would tell the result first. The hold ends when the sorting is done, when the sheet
-goes, or after 20 s whatever happens.
+While the dice fall, the chips' clocks (and what each chip is read aloud as) and
+Play's red badge keep what they showed, since each would tell the result first: the
+page hands them the list of who is waited on as it stood (`heldWaiting` in the table
+page). The hold ends when the sorting is done, when the sheet goes, or after 20 s
+whatever happens. The title isn't held: it names only the row and its step.
 
 **Right after your own move**
 ([Motion](../decisions/screen-anatomy/motion.md), "Right after your own move")

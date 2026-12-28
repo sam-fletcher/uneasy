@@ -64,7 +64,7 @@ export interface RollSheetDeps {
 	typingOnPlay: () => boolean;
 	fetchRoll: (rollID: number) => Promise<HeldRoll>;
 	closeOtherSheets: () => void;
-	/** Holds the chips and the title still; the returned function lets them change. */
+	/** Holds the chips and Play's badge as they are; the returned function lets them change. */
 	holdClocks: () => () => void;
 }
 
