@@ -20,6 +20,7 @@ import (
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
+	gamepkg "uneasy/game"
 	"uneasy/hub"
 	"uneasy/model"
 )
@@ -381,66 +382,103 @@ func UpdateReadMarker(s *db.Store) http.HandlerFunc {
 
 // GetPostAnchor handles GET /api/tables/{id}/posts/anchor.
 //
-// Resolves a Public Record jump gesture (row/plan/scene) plus a system_code
-// to the post id that anchors it, so the client can `around`-fetch it even
-// when it isn't in the currently loaded window. Exactly one of row,
-// plan_id, scene_id is required alongside code.
+// Resolves a Public Record jump gesture to the post id that anchors it, so the
+// client can `around`-fetch it even when it isn't in the currently loaded
+// window. It is asked in one of two ways:
+//
+//   - a plan or scene line: a system_code plus exactly one of row, plan_id,
+//     scene_id;
+//   - a round or act pip (owner, 2026-12-27, DECISIONS "The Prologue's chat"):
+//     prologue_round (1-3) or shake_up_act (esteem, knowledge, power), with no
+//     code, since which line a round opens on is the server's to know.
+//
+// Nothing to land on is a 404 in both.
 func GetPostAnchor(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		gameID, _, ok := parseGamePlayer(w, r, s.Q)
 		if !ok {
 			return
 		}
-		query := r.URL.Query()
-		code := query.Get("code")
-		if code == "" {
-			respondErr(w, http.StatusBadRequest, "code is required")
+		find, problem := postAnchorLookup(s.Q, gameID, r.URL.Query())
+		if problem != "" {
+			respondErr(w, http.StatusBadRequest, problem)
 			return
 		}
-		ctx := r.Context()
-
-		var (
-			postID int64
-			err    error
-		)
-		switch {
-		case query.Get("row") != "":
-			row, perr := strconv.ParseInt(query.Get("row"), 10, 16)
-			if perr != nil {
-				respondErr(w, http.StatusBadRequest, "invalid row")
-				return
-			}
-			rowNum := int16(row)
-			postID, err = s.Q.FindAnchorPostByRow(ctx, dbgen.FindAnchorPostByRowParams{
-				GameID: gameID, SystemCode: &code, RowNumber: &rowNum,
-			})
-		case query.Get("plan_id") != "":
-			planID, perr := strconv.ParseInt(query.Get("plan_id"), 10, 64)
-			if perr != nil {
-				respondErr(w, http.StatusBadRequest, "invalid plan_id")
-				return
-			}
-			postID, err = s.Q.FindAnchorPostByPlan(ctx, dbgen.FindAnchorPostByPlanParams{
-				GameID: gameID, SystemCode: &code, PlanID: &planID,
-			})
-		case query.Get("scene_id") != "":
-			sceneID, perr := strconv.ParseInt(query.Get("scene_id"), 10, 64)
-			if perr != nil {
-				respondErr(w, http.StatusBadRequest, "invalid scene_id")
-				return
-			}
-			postID, err = s.Q.FindAnchorPostByScene(ctx, dbgen.FindAnchorPostBySceneParams{
-				GameID: gameID, SystemCode: &code, SceneID: &sceneID,
-			})
-		default:
-			respondErr(w, http.StatusBadRequest, "one of row, plan_id, scene_id is required")
-			return
-		}
+		postID, err := find(r.Context())
 		if err != nil {
 			respondLookup(r.Context(), w, err, http.StatusNotFound, "no matching post")
 			return
 		}
 		respond(w, http.StatusOK, map[string]any{"post_id": postID})
+	}
+}
+
+// postAnchorLookup reads GetPostAnchor's query into the lookup it asks for. A
+// non-empty problem says what is wrong with the query.
+func postAnchorLookup(
+	q *dbgen.Queries, gameID int64, query url.Values,
+) (find func(context.Context) (int64, error), problem string) {
+	if query.Has("prologue_round") {
+		round, err := strconv.ParseInt(query.Get("prologue_round"), 10, 16)
+		if err != nil || round < 1 || round > prologueRounds {
+			return nil, "invalid prologue_round"
+		}
+		return func(ctx context.Context) (int64, error) {
+			return q.FindPrologueRoundAnchor(ctx, dbgen.FindPrologueRoundAnchorParams{
+				GameID: gameID, Round: int16(round),
+			})
+		}, ""
+	}
+	if query.Has("shake_up_act") {
+		act := query.Get("shake_up_act")
+		if !slices.Contains([]string{
+			gamepkg.ShakeUpCategoryEsteem, gamepkg.ShakeUpCategoryKnowledge, gamepkg.ShakeUpCategoryPower,
+		}, act) {
+			return nil, "invalid shake_up_act"
+		}
+		return func(ctx context.Context) (int64, error) {
+			return q.FindShakeUpActAnchor(ctx, dbgen.FindShakeUpActAnchorParams{GameID: gameID, Act: act})
+		}, ""
+	}
+
+	code := query.Get("code")
+	if code == "" {
+		return nil, "code is required"
+	}
+	switch {
+	case query.Get("row") != "":
+		row, err := strconv.ParseInt(query.Get("row"), 10, 16)
+		if err != nil {
+			return nil, "invalid row"
+		}
+		rowNum := int16(row)
+		return func(ctx context.Context) (int64, error) {
+			return q.FindAnchorPostByRow(ctx, dbgen.FindAnchorPostByRowParams{
+				GameID: gameID, SystemCode: &code, RowNumber: &rowNum,
+			})
+		}, ""
+	case query.Get("plan_id") != "":
+		planID, err := strconv.ParseInt(query.Get("plan_id"), 10, 64)
+		if err != nil {
+			return nil, "invalid plan_id"
+		}
+		return func(ctx context.Context) (int64, error) {
+			return q.FindAnchorPostByPlan(ctx, dbgen.FindAnchorPostByPlanParams{
+				GameID: gameID, SystemCode: &code, PlanID: &planID,
+			})
+		}, ""
+	case query.Get("scene_id") != "":
+		sceneID, err := strconv.ParseInt(query.Get("scene_id"), 10, 64)
+		if err != nil {
+			return nil, "invalid scene_id"
+		}
+		return func(ctx context.Context) (int64, error) {
+			return q.FindAnchorPostByScene(ctx, dbgen.FindAnchorPostBySceneParams{
+				GameID: gameID, SystemCode: &code, SceneID: &sceneID,
+			})
+		}, ""
+	default:
+		return nil, "one of row, plan_id, scene_id is required"
 	}
 }
 

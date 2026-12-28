@@ -539,6 +539,71 @@ func (q *Queries) FindAnchorPostByScene(ctx context.Context, arg FindAnchorPostB
 	return id, err
 }
 
+const findPrologueRoundAnchor = `-- name: FindPrologueRoundAnchor :one
+SELECT sp.id FROM scene_posts sp
+WHERE sp.game_id = $1
+  AND (
+    ($2::SMALLINT = 1
+      AND sp.system_code = 'phase.changed' AND sp.system_data->>'phase' = 'prologue')
+    OR (sp.system_code = 'prologue.round_started'
+      AND sp.system_data->>'round' = $2::SMALLINT::TEXT)
+    OR (sp.system_code = 'asset.created' AND sp.created_at = (
+      SELECT pc.created_at FROM prologue_choices pc
+      WHERE pc.game_id = $1 AND pc.turn_number = $2::SMALLINT
+      ORDER BY pc.id LIMIT 1
+    ))
+  )
+ORDER BY sp.id
+LIMIT 1
+`
+
+type FindPrologueRoundAnchorParams struct {
+	GameID int64 `db:"game_id" json:"game_id"`
+	Round  int16 `db:"round" json:"round"`
+}
+
+// Where the record's pip for a Prologue round lands: the line that opens it
+// ("Prologue begins" for round 1, "Round 2" and "Round 3" after). A table with no
+// such line (its round opened before 2026-12-24, or a dev seed, which posts no
+// "Prologue begins") lands on the first line of the round's first claim.
+// turn_number is the claimer's nth claim, which is the round it was made in. The
+// claim's lines were written in the claim's own transaction, so their created_at
+// (now(), the transaction's start) is exactly the claim row's. An opening line is
+// posted before any claim of its round, so the lowest id is it.
+func (q *Queries) FindPrologueRoundAnchor(ctx context.Context, arg FindPrologueRoundAnchorParams) (int64, error) {
+	row := q.db.QueryRow(ctx, findPrologueRoundAnchor, arg.GameID, arg.Round)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const findShakeUpActAnchor = `-- name: FindShakeUpActAnchor :one
+SELECT id FROM scene_posts
+WHERE game_id = $1
+  AND (
+    (system_code = 'shake_up.category' AND system_data->>'category' = $2::TEXT)
+    OR ($2::TEXT = 'esteem'
+      AND system_code = 'phase.changed' AND system_data->>'phase' = 'shake_up')
+  )
+ORDER BY system_code = 'phase.changed', id
+LIMIT 1
+`
+
+type FindShakeUpActAnchorParams struct {
+	GameID int64  `db:"game_id" json:"game_id"`
+	Act    string `db:"act" json:"act"`
+}
+
+// Where the record's pip for a Shake-Up act lands: the act's "Shake-Up —
+// Esteem" line. A Shake-Up entered before 2026-10-30 has none for its first act,
+// so Esteem falls back to "Shake-up begins".
+func (q *Queries) FindShakeUpActAnchor(ctx context.Context, arg FindShakeUpActAnchorParams) (int64, error) {
+	row := q.db.QueryRow(ctx, findShakeUpActAnchor, arg.GameID, arg.Act)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const gamePostExistsAfter = `-- name: GamePostExistsAfter :one
 SELECT EXISTS (
   SELECT 1 FROM scene_posts WHERE game_id = $1 AND id > $2
