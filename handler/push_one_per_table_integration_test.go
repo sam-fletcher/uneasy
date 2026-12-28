@@ -218,6 +218,36 @@ func TestOnePush_ARideAlongBringsItsYoungPing(t *testing.T) {
 	assert.EqualValues(t, 3, g.rowOf(bSeat.ID).Step)
 }
 
+// Only an unread ping is carried: one read since is neither pushed nor stamped.
+func TestOnePush_AReadPingIsNotCarried(t *testing.T) {
+	g := newLadderGame(t)
+	g.tick(g.at("13 10:15"))
+	read := g.ping(g.tg, g.tg.Players[1], g.waitee, g.at("13 10:50"))
+	g.exec(`UPDATE players SET last_read_post_id = $2 WHERE id = $1`, g.waitee.ID, read)
+
+	g.tick(g.at("13 11:15"))
+
+	require.Len(t, g.sent.all(), 1, "the reminder still goes")
+	assert.NotContains(t, g.sent.all()[0].payload.Body, "mentioned you")
+	g.assertUnannounced(read)
+}
+
+// A table used in the last hour gets nothing, though another table's push names
+// it: its own reminder is due and skipped, and its young ping stays.
+func TestOnePush_AUsedTableBringsNoPingIntoAnothersPush(t *testing.T) {
+	g := newLadderGame(t)
+	b, bSeat := g.secondTable()
+	g.tick(g.at("13 10:15"))
+	young := g.ping(b, b.Players[1], bSeat, g.at("13 11:00"))
+	g.used[bSeat.ID] = g.at("13 10:50")
+
+	g.tick(g.at("13 11:15"))
+
+	require.Len(t, g.sent.all(), 1)
+	assert.NotContains(t, g.sent.all()[0].payload.Body, "mentioned you")
+	g.assertUnannounced(young)
+}
+
 // With no push, the young ping is left to go at its own hour.
 func TestOnePush_NoPushStampsNoYoungPing(t *testing.T) {
 	// Each runs the check at 11:15, when the first reminder is due, its own way.

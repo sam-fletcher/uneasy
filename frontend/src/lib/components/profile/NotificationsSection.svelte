@@ -162,9 +162,10 @@
 				</button>
 			{/if}
 		</div>
-		<!-- The schedule in a sentence: handler/reminder_ladder.go (owner, 2026-12-12). -->
+		<!-- The schedule in a sentence: handler/reminder_ladder.go (owner, 2026-12-12). "Usually", since a
+		     mention can bring the first one sooner (handler/push_notifications.go). -->
 		<p class="notify-hint">
-			When a table is waiting on you. After an hour, then less often over a week, never between 11pm and 8am.
+			When a table is waiting on you. Usually after an hour, then less often over a week, never between 11pm and 8am.
 		</p>
 	</div>
 	<div class="notify-row">
