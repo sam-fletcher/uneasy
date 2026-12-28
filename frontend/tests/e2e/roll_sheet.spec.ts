@@ -1,4 +1,4 @@
-import { test, expect, expectBoundaryError, type BrowserContext, type Page } from './fixtures';
+import { test, expect, expectBoundaryError, expectFailedRequest, type BrowserContext, type Page } from './fixtures';
 import { cleanupGameAfterEach, openPane, reloadTable, visitTable } from './helpers';
 import { expectLanded } from './helpers/feed';
 import * as hf from './helpers/host_festivity';
@@ -226,6 +226,36 @@ test('a roll seen on another device stops waiting on this one', async ({ browser
 	// The sheet left no step behind it: one Back leaves the table.
 	await other.goBack();
 	await expect(other).not.toHaveURL(new RegExp(`/table/${t.gameID}$`));
+});
+
+test('a sheet opened from the chat hands the focus back to its button', async ({ browser }) => {
+	const { t, force } = await openRoll(browser);
+	const { carol } = t;
+	await visitTable(carol.page, t.gameID);
+	await openPane(carol.page, 'Chat');
+	await force();
+	// The line's one button, whatever it is called before and after the roll is seen.
+	const button = carol.page.locator('[data-pane="chat"] .feed [data-code="roll.resolved"]').getByRole('button');
+
+	await button.focus();
+	await carol.page.keyboard.press('Enter');
+	await expect(see(carol.page)).toBeVisible();
+	await carol.page.keyboard.press('Escape');
+	await expect(sheet(carol.page)).toHaveCount(0);
+	await expect(button).toBeFocused();
+
+	// A sheet whose roll can't be fetched marks nothing, so the chat is told nothing either.
+	const rolls = /\/api\/rolls\/\d+$/;
+	await carol.page.route(rolls, (route) => route.fulfill({ status: 500, json: { error: 'no' } }));
+	expectFailedRequest({ status: 500, path: rolls });
+	await carol.page.keyboard.press('Enter');
+	// With no roll to name, the sheet is titled "The roll" alone.
+	const empty = carol.page.getByRole('dialog');
+	await expect(empty.getByText("Couldn't load that roll.")).toBeVisible();
+	await expect(empty.locator(':focus')).toHaveCount(1);
+	await carol.page.keyboard.press('Escape');
+	await expect(empty).toHaveCount(0);
+	await expect(button).toBeFocused();
 });
 
 test('by keyboard, focus stays in the sheet and ends on its button', async ({ browser }) => {

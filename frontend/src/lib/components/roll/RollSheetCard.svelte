@@ -154,11 +154,15 @@
 		dialog?.addEventListener('click', tapInside, true);
 		sheet.onScreen(id, true);
 		if (!held.asked) guard();
+		/** Where the focus was before the sheet took it. */
+		let from = document.activeElement;
 		// Play is about to be out of reach, so the sheet takes the focus, unless it is in use elsewhere.
 		// After a tick: RetinueSheet moves itself to the body as it mounts, which drops any focus in it.
 		void tick().then(() => {
 			const at = document.activeElement;
-			if (!isTextEntryTarget(at) && !dialog?.contains(at)) node.focus({ preventScroll: true });
+			if (isTextEntryTarget(at) || dialog?.contains(at)) return;
+			if (from === document.body) from = at;
+			node.focus({ preventScroll: true });
 		});
 		if (held.live && !held.down) play();
 		return {
@@ -166,6 +170,12 @@
 				dialog?.removeEventListener('click', tapInside, true);
 				if (falling) finish();
 				sheet.onScreen(id, false);
+				// However the sheet was left, the focus goes back, once the sheet is out of the page, unless
+				// something else has taken it. A text field isn't given it: that would raise a phone's keyboard.
+				void tick().then(() => {
+					if (document.activeElement !== document.body || isTextEntryTarget(from)) return;
+					if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true });
+				});
 			},
 		};
 	}
