@@ -182,6 +182,20 @@ test('a roll seen on another device stops waiting on this one', async ({ browser
 	await expect(other).not.toHaveURL(new RegExp(`/table/${t.gameID}$`));
 });
 
+test('by keyboard, focus stays in the sheet and ends on its button', async ({ browser }) => {
+	const { t, force } = await openRoll(browser);
+	const { carol } = t;
+	await force();
+	await visitTable(carol.page, t.gameID);
+	await carol.page.waitForTimeout(400); // past the guard of a sheet that rose by itself
+
+	await see(carol.page).focus();
+	await carol.page.keyboard.press('Enter');
+	await expect(see(carol.page)).toHaveCount(0);
+	await expect(sheet(carol.page).locator(':focus')).toHaveCount(1);
+	await expect(sheet(carol.page).getByRole('button', { name: 'Back to the table' })).toBeFocused({ timeout: FALL_MS });
+});
+
 test('a reload mid-fall brings the button back; a tap skips, and a double tap presses nothing after', async ({
 	browser,
 }) => {

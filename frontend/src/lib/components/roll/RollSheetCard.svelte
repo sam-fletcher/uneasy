@@ -137,6 +137,8 @@
 	}
 	function see() {
 		guard();
+		// The button is about to go, and focus with it.
+		body?.focus({ preventScroll: true });
 		play();
 	}
 
@@ -173,8 +175,19 @@
 	onDestroy(stopClock);
 
 	const buttonShown = $derived(fall != null && now >= fall.buttonAt);
+	let leaveButton = $state<HTMLButtonElement>();
+	/** The answer's button takes the focus the sheet holds, or nobody does: never anyone else's. */
+	function focusLeave() {
+		if (document.activeElement === body || document.activeElement === document.body) {
+			leaveButton?.focus({ preventScroll: true });
+		}
+	}
 	$effect(() => {
-		if (buttonShown) void tick().then(showEveryDie);
+		if (!buttonShown) return;
+		void tick().then(() => {
+			showEveryDie();
+			focusLeave();
+		});
 	});
 
 	// ── After ─────────────────────────────────────────────────────────────
@@ -249,7 +262,12 @@
 					</div>
 					{#if now >= fall.buttonAt}
 						{#if next}<p class="next"><SlotText text={next} {players} {assets} /></p>{/if}
-						<button type="button" class="action-btn primary not-a-move" onclick={() => onLeave(button.toStep)}>
+						<button
+							type="button"
+							class="action-btn primary not-a-move"
+							bind:this={leaveButton}
+							onclick={() => onLeave(button.toStep)}
+						>
 							{button.label}
 						</button>
 					{/if}
