@@ -32,12 +32,40 @@ turn over like a ledger line (`shared/LedgerTurn.svelte`: the step heading's
 who-line and label, and the table's title). Each has its own timings in a
 comment at its top.
 
+**Right after your own move**
+([Motion](../decisions/screen-anatomy/motion.md), "Right after your own move")
+moves only for the player who tapped. The server's messages don't say who
+moved, so the tab goes by its own requests (`lib/motion/ownMove.ts`): every
+write `apiFetch` sends is a move unless `NOT_A_MOVE` lists it, and
+`ownMove.test.ts` fails a new write that is in neither list. The window is open
+while the write is out (ten seconds at most) and for at least a second after
+the server takes it, up to three while the API is busy, or for as long as a
+phase-change read that starts inside it is held. So another player's change
+that lands in that window moves too.
+
+| what moves | as built |
+|---|---|
+| the copy dims as the move passes on | `motion/copyDim.ts`, on the phase column, sets `data-dimming` on a `data-watching` switch that turns on; `app.css` fades it in |
+| the next step settles into your place | `shared/StepCell.svelte`, in the plan's card and the Shake-Up: a picture of the old body (`leavingCopy`, inert) fades over the new one as it rises. It moves only if the step was yours when the tap went out. The Shake-Up's cell also lets go of the scroll as a step is replaced (`releaseScroll`), moving or not |
+| your name lands on the tile you claimed | `PrologueView`; the clock and the heading wait there for the claim sheet to close, so they go as the page dims |
+
+**A plan panel with more than one body says which it is drawing** (`…Body` in
+the plan's `shared.ts`), and its `{#if}` chain reads the same value. The key
+changes when a different body takes the old one's place, never when a line in the
+same body is ticked off. `bodyKeys.test.ts` holds each key's values and that
+each plan card is handed its panel's key; nothing checks that a branch of the
+chain matches. A new step inside a plan needs its key there, or it arrives in
+one frame. Host Festivity and the re-aim step have one body and never settle;
+Make War has no card and only dims.
+
+**Nothing moves behind a sheet:** what covers the table calls `ownMove.cover()`
+and calls the function it returns when it goes. The roll's sheet isn't built.
+
 **Ruled, not built yet:** the roll's reveal
 ([The roll's sheet](../decisions/screen-anatomy/the-rolls-sheet.md), built by
-[roll-sheet](../work/next/roll-sheet.md)), and what moves right after your own
-move ([Motion](../decisions/screen-anatomy/motion.md), "Right after your own
-move", built by
-[motion-after-your-own-move](../work/next/motion-after-your-own-move.md)).
+[roll-sheet](../work/next/roll-sheet.md)), and the settling of a step that
+opens a new panel
+([motion-after-your-own-move](../work/next/motion-after-your-own-move.md)).
 Each arrives in one frame today. The red badge, the blue dot and an arriving
 chat message don't move: they are other people's changes (the coordinator's
 reading of the owner's 2026-12-27 rule).
