@@ -49,9 +49,19 @@ func (h *planLifecycle) unseenRolls(idx int) []int64 {
 // markRollAt PUTs seat idx's mark on a roll at this game's table and returns the status.
 func (h *planLifecycle) markRollAt(gameID int64, idx int, rollID int64) int {
 	h.t.Helper()
-	path := fmt.Sprintf("/api/tables/%d/seen/rolls/%d", gameID, rollID)
-	requireMounted(h.t, h.router, http.MethodPut, path)
-	req := httptest.NewRequest(http.MethodPut, path, nil)
+	requireMounted(h.t, h.router, http.MethodPut, markPath(gameID, rollID))
+	return h.sendMark(gameID, idx, rollID)
+}
+
+func markPath(gameID, rollID int64) string {
+	return fmt.Sprintf("/api/tables/%d/seen/rolls/%d", gameID, rollID)
+}
+
+// sendMark is markRollAt without the check that stops the test, so a goroutine
+// may call it.
+func (h *planLifecycle) sendMark(gameID int64, idx int, rollID int64) int {
+	h.t.Helper()
+	req := httptest.NewRequest(http.MethodPut, markPath(gameID, rollID), nil)
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: h.tokens[idx]})
 	rec := httptest.NewRecorder()
 	serveGuarded(h.t, h.router, rec, req)
@@ -232,7 +242,9 @@ func TestRollSeen_AMarkDoesNotWaitOnTheRollsTransaction(t *testing.T) {
 	require.NoError(t, err)
 
 	done := make(chan [2]int, 1)
-	go func() { done <- [2]int{h.markRoll(hostIdx, open), h.markRoll(hostIdx, resolved)} }()
+	go func() {
+		done <- [2]int{h.sendMark(h.tg.Game.ID, hostIdx, open), h.sendMark(h.tg.Game.ID, hostIdx, resolved)}
+	}()
 	select {
 	case codes := <-done:
 		assert.Equal(t, [2]int{http.StatusConflict, http.StatusNoContent}, codes)
@@ -251,7 +263,7 @@ func TestRollSeen_TwoMarksAtOnce(t *testing.T) {
 
 	done := make(chan int, 8)
 	for range 8 {
-		go func() { done <- h.markRoll(hostIdx, rollID) }()
+		go func() { done <- h.sendMark(h.tg.Game.ID, hostIdx, rollID) }()
 	}
 	for range 8 {
 		assert.Equal(t, http.StatusNoContent, <-done)

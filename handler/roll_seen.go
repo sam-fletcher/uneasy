@@ -5,9 +5,8 @@ package handler
 // that waits for this player, the rolls they haven't seen, and marking one seen.
 //
 // Each is the caller's own and is sent to nobody else: no broadcast, no log post,
-// and seeing is not a move (move_routes.go). Nothing the table loads today asks
-// either question, and nothing should: the list of unseen rolls grows until a
-// page marks them.
+// and seeing is not a move (move_routes.go). Until the sheet ships, nothing asks
+// either question, and the list of unseen rolls only grows.
 //
 // Which rolls count is in db/queries/roll_seen.sql: plans' rolls, leaving out a
 // duel's final one, whose dice were already seen in the bouts.
