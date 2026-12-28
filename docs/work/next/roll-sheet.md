@@ -8,15 +8,15 @@ after: next/roll-who-has-seen-it.md
 under the general rules in [Motion](../../decisions/screen-anatomy/motion.md). Read both first. They name boards
 (`D7-…`); the canvas is private, so what those show is described here.
 
-**One branch and one PR with [roll-sheet-from-chat](roll-sheet-from-chat.md).** `main` deploys on every merge, and
-from two columns up the chat sits beside Play: with the sheet alone, the chat's line would give the result away while
-the dice fall. Two sessions can take turns on the branch.
+**One shared branch with the chat's half,** which is built. `main` deploys on every merge, and from two columns up the
+chat sits beside Play: with the sheet alone, the chat's line would give the result away while the dice fall. The chat
+leaves this item: pass `ChatPanel` its `openRoll(rollID)`, safe to call twice and while a sheet is up; ask
+`rollsSeen.state(rollID)` (`lib/rollsSeen.svelte.ts`) for dice down (`seen`, `revealed`) or the button; call `reveal`
+when the dice land, which changes the line on this page, and `mark` when the sheet is closed, which tells the server.
 
 **The branch carries a migration that marks every roll resolved by then as seen by everyone in its game.** Without it,
 games under way would open sheets and hide results they have long shown. A tab left open on the old code marks
 nothing, so its next reload may offer a sheet for a result already known. That is harmless, and one tap ends it.
-
-**Order:** the chat's half of the branch starts from a `main` that has the Prologue's claim rows.
 
 **This item:** every plan's roll and a festivity guest's roll, live and for a player who comes back. The Shake-Up's
 rolls are [roll-sheet-shake-up](roll-sheet-shake-up.md).
