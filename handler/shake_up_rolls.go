@@ -18,6 +18,48 @@ import (
 
 // ── Real dice rolls (step 1) ─────────────────────────────────────────────────
 
+// shakeUpFollows is what came after a resolved shake-up roll, for the roll's
+// sheet's "Next, …": the next player's roll, or, after a category's last roller,
+// the spending and who starts it.
+type shakeUpFollows struct {
+	PlayerID int64 `json:"player_id"`
+	Spending bool  `json:"spending"`
+}
+
+// shakeUpWhatFollowed reads it off the category's rolls, so it stays right
+// however the rankings have moved since: the next roll made is the next player's,
+// and after the last one the spending starts with the player who rolled first,
+// who is first in the same turn order and holds at least the token their own
+// dice gave (NextShakeUpActor). A roll is resolved in the transaction that opens
+// what follows it (finalizeShakeUpRoll), so a reader of a resolved roll finds it.
+func shakeUpWhatFollowed(ctx context.Context, q *dbgen.Queries, roll *dbgen.DiceRoll) (shakeUpFollows, error) {
+	rolls, err := q.ListDiceRollsByGame(ctx, roll.GameID)
+	if err != nil {
+		return shakeUpFollows{}, fmt.Errorf("load rolls: %w", err)
+	}
+	var first, next *dbgen.DiceRoll
+	for i := range rolls {
+		r := &rolls[i]
+		if !r.IsShakeUp || r.ShakeUpCategory == nil || roll.ShakeUpCategory == nil ||
+			*r.ShakeUpCategory != *roll.ShakeUpCategory {
+			continue
+		}
+		if first == nil || r.ID < first.ID {
+			first = r
+		}
+		if r.ID > roll.ID && (next == nil || r.ID < next.ID) {
+			next = r
+		}
+	}
+	if next != nil {
+		return shakeUpFollows{PlayerID: next.ActorID}, nil
+	}
+	if first == nil {
+		return shakeUpFollows{}, errors.New("no roll in the category")
+	}
+	return shakeUpFollows{PlayerID: first.ActorID, Spending: true}, nil
+}
+
 // shakeUpNextRoller returns the player whose turn it is to roll in the
 // current category's step 1: the first player in reverse-rank turn order
 // (gamepkg.ShakeUpTurnOrder — lowest status first, dummies already skipped)
@@ -160,7 +202,9 @@ func applyShakeUpRoll(
 	broadcastEvent(ctx, manager, resolved.GameID, model.EventShakeUpRolled, model.ShakeUpRolledPayload{
 		PlayerID: resolved.ActorID, Result: result, Total: newTotal,
 	})
-	EmitShakeUpRolled(ctx, q, manager, resolved.GameID, resolved.ActorID, diceCount, result, newTotal, category)
+	EmitShakeUpRolled(
+		ctx, q, manager, resolved.GameID, resolved.ActorID, resolved.ID, diceCount, result, newTotal, category,
+	)
 
 	next, err := shakeUpNextRoller(ctx, q, resolved.GameID, category)
 	if err != nil {

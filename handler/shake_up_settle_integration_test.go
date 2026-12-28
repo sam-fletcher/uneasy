@@ -8,6 +8,9 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
 	"sync"
 	"testing"
 
@@ -130,16 +133,23 @@ func TestShakeUpSettle_TwoReadiesAtOnceGrantOnce(t *testing.T) {
 }
 
 // roll.resolved goes out only once what comes next is stored, so a page that reads on hearing it
-// finds the next roller's roll, or the spending after a category's last. Before, it went out as soon
-// as the dice were down.
+// finds what followed: the next roller's roll, or the spending after a category's last. Before, it
+// went out as soon as the dice were down.
 func TestShakeUpSettle_TheRollIsAnnouncedOnlyWithWhatComesNext(t *testing.T) {
-	h := newShakeUpRollsHarness(t, 2)
+	h := newShakeUpRollsHarness(t, 3)
 	ctx := context.Background()
 	frames := captureFrames(t, h.manager, h.gameID(), h.seeded.Players[0])
+	read := func(rollID int64) map[string]any {
+		status, body := h.do(t, 0, "GET", fmt.Sprintf("/api/rolls/%d", rollID), nil)
+		require.Equal(t, http.StatusOK, status, body)
+		return body
+	}
 
-	for _, last := range []bool{false, true} {
+	var order []int64
+	var line []dbgen.ScenePost
+	for i := range 3 {
 		roll, _ := h.openShakeUpRoll(t)
-		rolls := h.rollCount(t)
+		order = append(order, roll.ActorID)
 		mark := len(eventTypes(t, frames()))
 
 		release := h.holdPlayerRow(t, roll.ActorID)
@@ -150,17 +160,31 @@ func TestShakeUpSettle_TheRollIsAnnouncedOnlyWithWhatComesNext(t *testing.T) {
 		}()
 		waitForBlockedWritersIn(t, h.pool, 1)
 		assert.NotContains(t, eventTypes(t, frames())[mark:], "roll.resolved", "not before it is stored")
+		assert.NotContains(t, read(roll.ID), "shake_up_next", "an open roll has nothing after it")
 		release()
 		require.NoError(t, <-done)
-
 		assert.Contains(t, eventTypes(t, frames())[mark:], "roll.resolved")
-		game, err := h.q.GetGameByID(ctx, h.gameID())
-		require.NoError(t, err)
-		if last {
-			assert.Equal(t, gamepkg.ShakeUpStepSpending, *game.ShakeUpStep)
-			assert.Equal(t, rolls, h.rollCount(t))
+
+		next := asMap(t, read(roll.ID), "shake_up_next")
+		if i < 2 {
+			open, _ := h.openShakeUpRoll(t)
+			assert.Equal(t, open.ActorID, asInt64(t, next["player_id"]), "the next roller")
+			assert.Equal(t, false, next["spending"])
 		} else {
-			assert.Equal(t, rolls+1, h.rollCount(t))
+			assert.Equal(t, order[0], asInt64(t, next["player_id"]), "the spending starts with the first")
+			assert.Equal(t, true, next["spending"])
+			game, err := h.q.GetGameByID(ctx, h.gameID())
+			require.NoError(t, err)
+			assert.Equal(t, gamepkg.ShakeUpStepSpending, *game.ShakeUpStep)
+			actor, err := currentShakeUpActor(ctx, h.q, h.gameID(), gamepkg.ShakeUpCategoryEsteem)
+			require.NoError(t, err)
+			assert.Equal(t, order[0], actor, "the seat the server asks to spend")
 		}
+
+		// The roll's line carries its id, for "See the dice".
+		line = postsWithCode(t, h.q, h.gameID(), "shake_up.rolled")
+		var data map[string]any
+		require.NoError(t, json.Unmarshal(line[len(line)-1].SystemData, &data))
+		assert.Equal(t, float64(roll.ID), data["roll_id"])
 	}
 }

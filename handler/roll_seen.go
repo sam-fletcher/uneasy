@@ -9,7 +9,8 @@ package handler
 // and seeing is not a move (move_routes.go).
 //
 // Which rolls count is in db/queries/roll_seen.sql: plans' rolls, where a duel's
-// final one counts as already seen, its dice having been seen in the bouts.
+// final one counts as already seen, its dice having been seen in the bouts, and
+// the Shake-Up's, each its roller's alone.
 
 import (
 	"context"
