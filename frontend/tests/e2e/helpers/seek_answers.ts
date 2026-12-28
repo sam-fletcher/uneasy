@@ -111,6 +111,24 @@ export async function forceRoll(
 	expect(res.ok(), `force-roll failed: ${await res.text()}`).toBeTruthy();
 }
 
+/** Settle the roll at 0: bob and carol each interfere with one die, which cancels both of alice's. */
+export async function forceRollToZero(t: Table, rollID: number) {
+	const skip = await t.alice.ctx.request.post(`/api/rolls/${rollID}/skip-vote`);
+	expect(skip.ok(), `skip-vote: ${await skip.text()}`).toBeTruthy();
+	const assets = await listAssets(t.alice.ctx.request, t.gameID);
+	for (const [name, p] of [
+		['bob', t.bob],
+		['carol', t.carol],
+	] as const) {
+		const holding = assets.find((a) => a.owner_id === t.ids[name] && a.asset_type === 'holding')!;
+		const intent = await p.ctx.request.post(`/api/rolls/${rollID}/intent`, { data: { intent: 'interfere' } });
+		expect(intent.ok(), `intent ${name}: ${await intent.text()}`).toBeTruthy();
+		const die = await p.ctx.request.post(`/api/rolls/${rollID}/leverage`, { data: { asset_id: holding.id } });
+		expect(die.ok(), `leverage ${name}: ${await die.text()}`).toBeTruthy();
+	}
+	await forceRoll(t.alice.ctx.request, rollID, { outcome: 'mar', result: 0 });
+}
+
 export interface PlanBody {
 	plan: { status: string; preparer_id: number };
 	resolution_data?: {

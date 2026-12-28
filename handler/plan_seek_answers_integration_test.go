@@ -419,13 +419,67 @@ func TestSeekAnswers_Mar_SelfFlawPenalty_BlocksUntilApplied(t *testing.T) {
 	}
 }
 
+// A result of 0 (every die cancelled) owes no options, so the choice records itself as the
+// dice land and the self-flaws are the next step, waited on from the preparer.
+func TestSeekAnswers_RollOfZero_ChoosesNothingAndOwesTheSelfFlaw(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	plan, preparerIdx, _ := saPrepareToRoll(t, h, "mar", 3)
+
+	h.requireAutoApplied(plan.ID, "mar")
+	rd := loadResolutionData(mustGetPlan(t, h, plan.ID).ResolutionData)
+	require.Equal(t, int16(1), rd.SeekAnswers.MarSelfFlawsRequired, "capped at the one seeded resource")
+	assert.Equal(t, model.PlanResolving, mustGetPlan(t, h, plan.ID).Status)
+	assert.Equal(t, []int64{plan.PreparerID}, h.rowState().ActingPlayerIDs)
+	assert.Contains(t, saAllLogBodies(t, h), "must break 1 of their own resources")
+
+	ownID, margs := saSeedResource(t, h, preparerIdx, "preparer ledger", 1)
+	code, body := h.post(preparerIdx, "/api/plans/"+strconv.FormatInt(plan.ID, 10)+"/break-resource",
+		map[string]any{"asset_id": ownID, "marginalia_id": margs[0]})
+	require.Equalf(t, http.StatusOK, code, "self-flaw: %v", body)
+	h.requireEnded(plan.ID)
+}
+
+// Under a perform_steps demand the self-flaws after a result of 0 are the winner's to make.
+func TestSeekAnswers_RollOfZero_StandInBreaksTheResource(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	plan, preparerIdx, _ := saPrepareToRoll(t, h, "mar", 3)
+	demanderIdx := (preparerIdx + 1) % 3
+	h.seedMadeDemand(demanderIdx, plan.ID, game.DemandOptionWinners{
+		game.DemandOptionPerformSteps: h.tg.Players[demanderIdx].ID,
+	})
+	ownID, margs := saSeedResource(t, h, preparerIdx, "preparer ledger", 1)
+
+	h.requireAutoAppliedAs(demanderIdx, plan.ID, "mar")
+	assert.Equal(t, []int64{h.tg.Players[demanderIdx].ID}, h.rowState().ActingPlayerIDs)
+
+	path := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/break-resource"
+	flaw := map[string]any{"asset_id": ownID, "marginalia_id": margs[0]}
+	code, body := h.post(preparerIdx, path, flaw)
+	require.Equalf(t, http.StatusForbidden, code, "preparer locked out: %v", body)
+	code, body = h.post(demanderIdx, path, flaw)
+	require.Equalf(t, http.StatusOK, code, "winner breaks: %v", body)
+	h.requireEnded(plan.ID)
+}
+
+// With nothing left to flaw, a result of 0 owes nothing at all: the plan closes on the dice.
+func TestSeekAnswers_RollOfZero_NothingToBreakClosesThePlan(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	saDestroyAllResources(t, h)
+	plan, _, _ := saPrepareToRoll(t, h, "mar", 3)
+
+	h.requireAutoApplied(plan.ID, "mar")
+	h.requireEnded(plan.ID)
+	assert.Contains(t, saAllLogBodies(t, h), "has no resources left to break")
+}
+
 // TestSeekAnswers_Mar_PenaltyCappedByResources proves the penalty is capped at
 // the number of the preparer's eligible own resources.
 func TestSeekAnswers_Mar_PenaltyCappedByResources(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 
-	// Penalty would be 3, but the preparer owns only one eligible resource.
-	plan, preparerIdx, roll := saPrepareToRoll(t, h, "mar", 3)
+	// Penalty would be 2, but the preparer owns only one eligible resource. (A result of 1,
+	// so the choice is still the preparer's to commit: at 0 it records itself.)
+	plan, preparerIdx, roll := saPrepareToRoll(t, h, "mar", 2)
 	require.GreaterOrEqual(t, roll.Difficulty, int16(3), "need difficulty ≥ 3 for this scenario")
 
 	// Clear the seeded starting resources first: they are blank, and a blank
