@@ -294,6 +294,12 @@ func TestPostAnchor_CounterPropagandaBeforeItsOwnLine(t *testing.T) {
 	landsOn(child, announced, "the parent owes a step")
 	landsOn(plan.ID, parentResolving, "the parent's own line, as ever")
 
+	// The counter is looked up by its id alone, so ask for it from another game.
+	other, elsewhere, _ := seedNPlayers(t, h.q, "elsewhere", 2)
+	code, _ = anchor(t, h.router, sessionFor(t, h.q, elsewhere[0].AccountID), other.ID,
+		fmt.Sprintf("code=plan.resolving&plan_id=%d", child))
+	assert.Equal(t, http.StatusNotFound, code, "a plan of another game")
+
 	broken := readRoute{
 		"GET", fmt.Sprintf("/api/tables/%d/posts/anchor?code=plan.resolving&plan_id=%d", h.tg.Game.ID, child),
 		"", h.tokens[0],

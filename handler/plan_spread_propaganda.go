@@ -1370,7 +1370,7 @@ func spCounterWaitees(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, r
 // spCounterAnchor is where the record's line for a counter-propaganda lands while
 // it has no "is resolving" line: on the parent's line announcing it (owner,
 // 2026-12-27, RULINGS Spread Propaganda), until spPostCounterResolving runs. One
-// played before 2026-12-23 never got its own line, and its announcement carries
+// played before 2026-12-24 never got its own line, and its announcement carries
 // no id, so it lands on the parent's "is resolving" line for good.
 // pgx.ErrNoRows for a plan that is no counter-propaganda.
 func spCounterAnchor(ctx context.Context, q *dbgen.Queries, gameID, planID int64) (int64, error) {
