@@ -123,8 +123,11 @@
 	let mentionDismissedAt = $state<number | null>(null);
 
 	const trigger = $derived(findMentionTrigger(value, caret));
-	// "Named lately" stays as it was when the list opened: a message arriving must
-	// not reorder the rows under the marked one, or Enter would pick another.
+	// "Named lately" is held from when the focused box has a "@" or "#" at the caret
+	// until it has none, so a message arriving can't reorder the rows under the marked
+	// one, and Enter pick another. A pick doesn't let go: the caret is still at that
+	// symbol (up to 50 characters past it, on its line), so a list opened by typing
+	// straight on shows the group as it was before.
 	const listing = $derived(focused && trigger != null);
 	let heldRecent = $state.raw<number[] | null>(null);
 	$effect.pre(() => {
