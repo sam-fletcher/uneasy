@@ -2,11 +2,14 @@
 // left as it is: losing their words or their keyboard is worse than losing the suspense (DECISIONS
 // "The roll's sheet").
 //
-// `focusout` alone isn't enough to know they have stopped: a field taken off the page may fire no
-// blur, iOS can keep a field focused after a button is tapped, and a tap on Submit must land before
-// a sheet rises under the finger. So the answer is read off `document.activeElement`, again after
-// every change the table applies (`check`), and a field left while a finger is down still counts
-// until it lifts.
+// `focusout` alone isn't enough to know they have stopped: a field taken off the page fires no blur
+// in Safari, iOS can keep a field focused after a button is tapped, and a tap on Submit must land
+// before a sheet rises under the finger. So the answer is read off `document.activeElement`, again
+// whenever the page changes under someone typing, and a field left while a finger is down still
+// counts until it lifts.
+//
+// The page changing, not the message that changed it: a frame is applied before it is drawn, and a
+// read it asks for lands later still.
 
 import { isTextEntryTarget } from '#lib/sheetEscape.js';
 
@@ -46,7 +49,6 @@ export function createTypingInPlay(play: () => HTMLElement | null) {
 		},
 		/** The same, read now. */
 		now: () => inField() || (typing && pointerDown),
-		check,
 		/** Listens to the document; the returned function stops. */
 		listen(): () => void {
 			const down = () => {
@@ -65,7 +67,17 @@ export function createTypingInPlay(play: () => HTMLElement | null) {
 				['pointercancel', up],
 			];
 			for (const [type, fn] of on) document.addEventListener(type, fn, true);
+			// After the change is drawn: a field taken away or locked is seen as it is now.
+			const drawn = new MutationObserver(() => {
+				if (typing) check();
+			});
+			drawn.observe(document.body, {
+				subtree: true,
+				childList: true,
+				attributeFilter: ['disabled'],
+			});
 			return () => {
+				drawn.disconnect();
 				clearTimeout(later);
 				for (const [type, fn] of on) document.removeEventListener(type, fn, true);
 			};

@@ -4,11 +4,26 @@ import { createTypingInPlay } from './typingInPlay.svelte.js';
 
 type Handler = () => void;
 const doc = { activeElement: null as unknown, on: new Map<string, Handler>() };
+/** What the page's observer is told to run, while it is watching. */
+let drawn: Handler | null = null;
 
 beforeEach(() => {
 	vi.useFakeTimers();
 	doc.activeElement = null;
 	doc.on.clear();
+	drawn = null;
+	vi.stubGlobal(
+		'MutationObserver',
+		class {
+			constructor(private fn: Handler) {}
+			observe() {
+				drawn = this.fn;
+			}
+			disconnect() {
+				drawn = null;
+			}
+		},
+	);
 	vi.stubGlobal('document', {
 		get activeElement() {
 			return doc.activeElement;
@@ -42,14 +57,15 @@ describe('typing on Play', () => {
 		expect(typingIn({ tagName: 'BUTTON', isConnected: true }).typing).toBe(false);
 	});
 
-	// A removed field may fire no blur: the table looks again after each change it applies.
-	it('stops counting a field that was taken away or locked without a blur, when asked again', () => {
+	// A removed field fires no blur in Safari: the page changing is what says to look again.
+	it('stops counting a field taken away or locked without a blur, once the page has changed', () => {
 		for (const gone of [{ isConnected: false }, { disabled: true }]) {
 			const el = field();
 			const typing = typingIn(el);
 			Object.assign(el, gone);
 			expect(typing.now()).toBe(false);
-			typing.check();
+			expect(typing.typing).toBe(true);
+			drawn!();
 			expect(typing.typing).toBe(false);
 		}
 	});

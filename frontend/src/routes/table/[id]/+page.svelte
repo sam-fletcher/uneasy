@@ -1244,8 +1244,6 @@
 
 	function applyWSMessage(msg: WSMessage) {
 		runWSMessage(wsCtx, msg);
-		// The change may have taken away the field someone was typing in.
-		typing.check();
 		if (ASSET_NEWS_EVENTS.has(msg.type)) assetNews.scheduleRefresh();
 	}
 
