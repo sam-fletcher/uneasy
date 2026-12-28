@@ -161,6 +161,8 @@ func RunNotificationTick(
 ) {
 	// Before the reconcile, whose upsert then starts these waits afresh.
 	ClearMovedWaits(ctx, store.Q, logger, used.Moves(), slot)
+	// Before the send, which reads the holds. If it fails they stand as stored.
+	EndUsedPingHolds(ctx, store.Q, logger, used.Uses())
 	gameIDs, err := store.Q.ListGamesNeedingNotificationReconcile(ctx)
 	if err != nil {
 		logger.ErrorContext(ctx, "notification tick: list games failed", "err", err)
@@ -206,6 +208,29 @@ func ClearMovedWaits(
 	}
 	if err := stampMoved(ctx, q, gone, at); err != nil {
 		logger.ErrorContext(ctx, "notification tick: stamp last moved failed", "err", err)
+	}
+}
+
+// EndUsedPingHolds ends the day's wait after a pushed ping for every seat that
+// has used its table since that push, as remembered in uses (DECISIONS,
+// Notifications). A use the hub is told of is kept long enough for a check to
+// see it. It sends nothing when no use is remembered. A failure is logged and
+// left: the uses are still remembered at the next check.
+//
+// The check runs it before it reads the holds, and the server once more as it
+// shuts down, before the memory goes. A crash loses the uses no check has seen:
+// those holds end at the next use or visit, or after the day.
+func EndUsedPingHolds(ctx context.Context, q *dbgen.Queries, logger *slog.Logger, uses map[int64]time.Time) {
+	if len(uses) == 0 {
+		return
+	}
+	var params dbgen.EndPingHoldsParams
+	for playerID, used := range uses {
+		params.PlayerIds = append(params.PlayerIds, playerID)
+		params.UsedAts = append(params.UsedAts, slotTime(used))
+	}
+	if err := q.EndPingHolds(ctx, params); err != nil {
+		logger.ErrorContext(ctx, "notification tick: end ping holds failed", "err", err)
 	}
 }
 
@@ -386,6 +411,9 @@ type TableUse interface {
 	LastUsed(playerID int64) time.Time
 	// Moves is when each last made a move, for those remembered.
 	Moves() map[int64]time.Time
+	// Uses is when each last used their table, for those remembered, those too
+	// long ago for LastUsed to skip anything included.
+	Uses() map[int64]time.Time
 }
 
 // tableUseWindow: any reminder or ping for a player who used that table within
@@ -396,20 +424,17 @@ type TableUse interface {
 // the hub remembers a use, so the two cannot differ.
 const tableUseWindow = hub.UsedMemory
 
-// pingedAlready reports whether playerID has had a push naming a ping at their
-// table (at pushedAt) that they have yet to answer by using the table, less than
+// pingedAlready reports whether a seat has had a push naming a ping (at
+// pushedAt, its slot) that it has yet to answer by using the table, less than
 // pingRepeatGap ago: a further ping there starts no push (owner, 2026-12-27:
-// DECISIONS, Notifications). pushedAt is that push's slot, so a use between the
-// slot and the send counts as one after it. lastActive is the visit that outlives
-// a restart. A push only goes when it is over tableUseWindow old, and the visit
-// throttle (playerActivityThrottle) is no longer than that, so the first visit
-// after a push is written.
-func pingedAlready(used TableUse, playerID int64, pushedAt, lastActive pgtype.Timestamptz, slot time.Time) bool {
-	if !pushedAt.Valid || !slot.Before(pushedAt.Time.Add(pingRepeatGap)) {
-		return false
-	}
-	return !used.LastUsed(playerID).After(pushedAt.Time) &&
-		(!lastActive.Valid || !lastActive.Time.After(pushedAt.Time))
+// DECISIONS, Notifications). It asks only what is stored. A use the hub heard of
+// has already cleared pushedAt (EndUsedPingHolds), one between the slot and the
+// send among them. lastActive is a visit: a push only goes when that stamp is
+// over tableUseWindow old, and the visit throttle (playerActivityThrottle) is no
+// longer than that, so the first visit after a push is written.
+func pingedAlready(pushedAt, lastActive pgtype.Timestamptz, slot time.Time) bool {
+	return pushedAt.Valid && slot.Before(pushedAt.Time.Add(pingRepeatGap)) &&
+		!(lastActive.Valid && lastActive.Time.After(pushedAt.Time))
 }
 
 // usedLately reports whether playerID used their table within tableUseWindow of
@@ -818,7 +843,7 @@ func listDuePings(
 		}
 		stale := pingIsStale(d.CreatedAt.Time, slot)
 		usedNow := !stale && usedLately(used, d.PlayerID, d.LastActiveAt, slot)
-		if !stale && !usedNow && pingedAlready(used, d.PlayerID, d.PingPushedAt, d.LastActiveAt, slot) {
+		if !stale && !usedNow && pingedAlready(d.PingPushedAt, d.LastActiveAt, slot) {
 			continue
 		}
 		out.claim.PostIds = append(out.claim.PostIds, d.PostID)

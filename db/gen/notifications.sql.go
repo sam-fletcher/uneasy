@@ -619,6 +619,47 @@ func (q *Queries) EndAccountMute(ctx context.Context, arg EndAccountMuteParams) 
 	return muted_until, err
 }
 
+const endPingHolds = `-- name: EndPingHolds :exec
+WITH uses AS (
+  SELECT unnest($1::BIGINT[]) AS player_id,
+         unnest($2::timestamptz[]) AS used_at
+),
+told AS (
+  SELECT p.id, p.account_id, u.used_at
+  FROM uses u
+  JOIN players p ON p.id = u.player_id AND p.ping_pushed_at < u.used_at
+),
+locked AS (
+  SELECT a.id FROM accounts a
+  WHERE a.id IN (SELECT account_id FROM told)
+  ORDER BY a.id
+  FOR NO KEY UPDATE
+)
+UPDATE players p
+SET ping_pushed_at = NULL
+FROM told, locked
+WHERE p.id = told.id AND locked.id = told.account_id AND p.ping_pushed_at < told.used_at
+`
+
+type EndPingHoldsParams struct {
+	PlayerIds []int64              `db:"player_ids" json:"player_ids"`
+	UsedAts   []pgtype.Timestamptz `db:"used_ats" json:"used_ats"`
+}
+
+// Ends the day's wait after a pushed ping (players.ping_pushed_at) of every seat
+// that has used its table since (used_ats[i] for player_ids[i], as the hub
+// remembers them): owner, 2026-12-27, "one until they open the table". The check
+// runs it before it lists the pings, and the server once more as it shuts down,
+// so the holds don't depend on a memory that drops a use within hours.
+//
+// It can lock several of one account's seats, so their accounts are locked first,
+// in id order, as DeleteMovedPendingNotifications does (EndAccountMute). Only the
+// accounts with a hold to end are locked.
+func (q *Queries) EndPingHolds(ctx context.Context, arg EndPingHoldsParams) error {
+	_, err := q.db.Exec(ctx, endPingHolds, arg.PlayerIds, arg.UsedAts)
+	return err
+}
+
 const endSeatMute = `-- name: EndSeatMute :exec
 WITH seat AS (
   SELECT p.id, p.muted_until FROM players p
@@ -752,9 +793,10 @@ type ListDueMentionsRow struct {
 // A ping written since due_before can go sooner, with a push already going about
 // its table (ClaimRidingMentions).
 //
-// ping_pushed_at is when a push last named a ping at the target's table. The
-// caller leaves a ping unclaimed while the target hasn't used the table since and
-// less than a day has passed (owner, 2026-12-27: DECISIONS, Notifications).
+// ping_pushed_at is when a push last named a ping at the target's table, NULL
+// once they have used the table since (EndPingHolds). The caller leaves a ping
+// unclaimed while it is under a day old and last_active_at isn't after it (owner,
+// 2026-12-27: DECISIONS, Notifications).
 //
 // It only lists: the caller drops the targets who are in their quiet hours, then
 // ClaimDueMentions stamps the rest, so a held ping is left exactly as it was.
@@ -1281,7 +1323,8 @@ type StampPingedParams struct {
 // a send that then fails still counts. It is two things:
 //
 //   - players.ping_pushed_at, from which a further ping at that table waits for
-//     the player to use it, or for a day (ListDueMentions, owner, 2026-12-27);
+//     the player to use it, or for a day (ListDueMentions, EndPingHolds; owner,
+//     2026-12-27);
 //   - the retinue's "Notified …" line (owner, 2026-12-20: it says how long since
 //     the player was last notified about the table, whatever the notification
 //     was). A ping with no ladder reminder due touches no wait in

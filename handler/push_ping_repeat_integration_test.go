@@ -8,10 +8,16 @@ package handler
 // reminder_ladder_integration_test.go's and push_one_per_table_integration_test.go's.
 
 import (
+	"context"
+	"log/slog"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"uneasy/hub"
 )
 
 // toldTable is a table that isn't waiting on the pinged player, who has had one
@@ -47,6 +53,85 @@ func TestPingRepeat_ASecondPingWaitsADay(t *testing.T) {
 	}
 }
 
+// forgetfulWalk is walk with a hub that, before each check, has dropped every
+// use over an hour old, as sooner or later the real one does.
+func (g *ladderGame) forgetfulWalk(from, to string) []string {
+	g.t.Helper()
+	var pushes []string
+	for slot := g.at(from); !slot.After(g.at(to)); slot = slot.Add(30 * time.Minute) {
+		for id, used := range g.used {
+			if used.Before(slot.Add(-hub.UsedMemory)) {
+				delete(g.used, id)
+			}
+		}
+		now := slot.In(g.london).Format("02 15:04")
+		pushes = append(pushes, g.walk(now, now)...)
+	}
+	return pushes
+}
+
+// Typing in a tab that stays on screen leaves no visit, only what the hub
+// remembers, which it drops long before the day is out.
+func TestPingRepeat_AForgottenUseStillEndsTheWait(t *testing.T) {
+	g := toldTable(t)
+	g.used[g.waitee.ID] = g.at("13 12:00")
+	g.ping(g.tg, g.tg.Players[1], g.waitee, g.at("13 12:30"))
+
+	assert.Equal(t, []string{"Mon 13 13:45"}, g.forgetfulWalk("13 11:45", "13 14:45"))
+}
+
+// The check ends a wait before it reads which pings are held: here the first
+// check to see the use is the one at which the ping is due.
+func TestPingRepeat_TheCheckEndsTheWaitBeforeReadingIt(t *testing.T) {
+	g := toldTable(t)
+	g.used[g.waitee.ID] = g.at("13 12:00")
+	g.ping(g.tg, g.tg.Players[1], g.waitee, g.at("13 12:30"))
+
+	assert.Equal(t, []string{"Mon 13 13:45"}, g.walk("13 13:45", "13 13:45"))
+}
+
+// The server's last act: its memory of the use goes with it.
+func TestPingRepeat_AsTheServerStops(t *testing.T) {
+	g := toldTable(t)
+	pushed := func() (at pgtype.Timestamptz) {
+		require.NoError(t, g.pool.QueryRow(context.Background(),
+			`SELECT ping_pushed_at FROM players WHERE id = $1`, g.waitee.ID).Scan(&at))
+		return at
+	}
+	end := func(used string) {
+		EndUsedPingHolds(context.Background(), g.q, slog.Default(), map[int64]time.Time{g.waitee.ID: g.at(used)})
+	}
+
+	end("13 10:00") // before the push
+	assert.True(t, pushed().Valid, "the hold stands")
+	end("13 12:00")
+	assert.False(t, pushed().Valid)
+
+	g.ping(g.tg, g.tg.Players[1], g.waitee, g.at("13 12:30"))
+	assert.Equal(t, []string{"Mon 13 13:45"}, g.walk("13 11:45", "13 14:45"), "the new server heard of no use")
+}
+
+// A use can end the wait at several of one account's tables at once, so it takes
+// the account row before it locks a seat.
+func TestPingRepeat_EndingAWaitTakesTheAccountFirst(t *testing.T) {
+	g := toldTable(t)
+	ctx := context.Background()
+	tx := holdLock(t, g.pool, `SELECT 1 FROM accounts WHERE id = $1 FOR NO KEY UPDATE`, g.waitee.AccountID)
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		EndUsedPingHolds(ctx, g.q, slog.Default(), map[int64]time.Time{g.waitee.ID: g.at("13 12:00")})
+	}()
+	waitForLock(t, g.pool, "ending a wait")
+
+	_, err := tx.Exec(ctx, `SELECT 1 FROM players WHERE id = $1 FOR NO KEY UPDATE NOWAIT`, g.waitee.ID)
+	require.NoError(t, err, "it holds no seat while it waits for the account")
+	require.NoError(t, tx.Commit(ctx))
+	<-done
+}
+
 // The second ping is written at 12:30, so it is due at 13:45's check.
 func TestPingRepeat_UsingTheTableLetsTheNextOneGo(t *testing.T) {
 	lastHere := func(g *ladderGame, at string) {
@@ -71,6 +156,9 @@ func TestPingRepeat_UsingTheTableLetsTheNextOneGo(t *testing.T) {
 		},
 		"only a visit from before the push": {
 			use: func(g *ladderGame) { lastHere(g, "13 09:00") },
+		},
+		"only a use from before the push": {
+			use: func(g *ladderGame) { g.used[g.waitee.ID] = g.at("13 10:00") },
 		},
 	}
 	for name, tc := range cases {
