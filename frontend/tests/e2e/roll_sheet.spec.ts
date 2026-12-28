@@ -131,6 +131,27 @@ test('a player who comes back finds the sheet waiting, once', async ({ browser }
 	await expect(sheet(carol.page)).toHaveCount(0);
 });
 
+test('a roll seen on another device stops waiting on this one', async ({ browser }) => {
+	const { t, force } = await openRoll(browser);
+	const { carol } = t;
+	await force();
+	const other = await carol.ctx.newPage();
+	await visitTable(carol.page, t.gameID);
+	await visitTable(other, t.gameID);
+	await expect(see(other)).toBeVisible();
+
+	await seeTheRoll(carol.page);
+	await expect(sheet(carol.page).getByText('MAR')).toBeVisible({ timeout: FALL_MS });
+	await sheet(carol.page).getByRole('button', { name: 'Close' }).click();
+	await expect(see(other)).toBeVisible(); // no news of it yet
+	await other.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+	await expect(sheet(other)).toHaveCount(0);
+	await expectUncovered(other);
+	// The sheet left no step behind it: one Back leaves the table.
+	await other.goBack();
+	await expect(other).not.toHaveURL(new RegExp(`/table/${t.gameID}$`));
+});
+
 test('a reload mid-fall brings the button back; a tap skips, and a double tap presses nothing after', async ({
 	browser,
 }) => {

@@ -84,6 +84,7 @@
 	function play() {
 		const playing = fall;
 		if (!playing || now >= 0) return;
+		sheet.started(id);
 		const times = fallTimes(playing);
 		const start = performance.now();
 		let i = 0;

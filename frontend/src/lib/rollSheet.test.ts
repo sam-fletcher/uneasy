@@ -263,6 +263,52 @@ describe('what the server says is waiting', () => {
 	});
 });
 
+describe('a roll seen on another device', () => {
+	const waiting = () => {
+		const t = table();
+		t.sheet.waiting(held(1));
+		t.mount();
+		return t;
+	};
+
+	it('stops waiting, though its button was on screen, and marks nothing', () => {
+		const t = waiting();
+		t.states.set(1, 'seen');
+		t.sheet.forgetSeen();
+		expect(t.sheet.state).toBeNull();
+		expect(t.sheet.covered).toBe(false);
+		expect(t.marked).toEqual([]);
+	});
+
+	it('stays once its dice have started here, or if the player asked for it', () => {
+		const started = waiting();
+		started.sheet.started(1);
+		started.states.set(1, 'seen');
+		started.sheet.forgetSeen();
+		expect(started.sheet.state?.id).toBe(1);
+
+		const asked = table();
+		asked.at.playShown = false;
+		asked.sheet.waiting(held(1));
+		asked.sheet.open(1);
+		asked.states.set(1, 'seen');
+		asked.sheet.forgetSeen();
+		expect(asked.sheet.state?.id).toBe(1);
+	});
+
+	it('takes the one queued behind an open sheet with it', () => {
+		const t = waiting();
+		t.sheet.started(1);
+		t.land(2);
+		t.states.set(2, 'seen');
+		t.sheet.forgetSeen();
+		t.sheet.down(1);
+		expect(t.sheet.covered).toBe(false);
+		t.sheet.close();
+		expect(t.sheet.state).toBeNull();
+	});
+});
+
 describe('open, from the line in the chat', () => {
 	it('takes over a held roll that isn’t showing, wherever the player is', () => {
 		const t = table();

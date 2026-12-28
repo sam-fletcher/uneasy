@@ -42,6 +42,8 @@ export interface RollSheetState {
 	asked: boolean;
 	/** It has been on screen, so it stays until it is closed. */
 	opened: boolean;
+	/** Its dice have begun to shake here. */
+	started: boolean;
 	/** The dice are down. */
 	down: boolean;
 	/** Opened from its line, and the roll couldn't be read. */
@@ -117,6 +119,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 		live: false,
 		asked: false,
 		opened: false,
+		started: false,
 		down: false,
 		failed: false,
 		...more,
@@ -140,6 +143,15 @@ export function createRollSheet(deps: RollSheetDeps) {
 		front = fresh(roll.id, null, { roll, dice, live });
 		if (live) holdClocks();
 		else freeClocks();
+	}
+
+	/** The front sheet is done with: a newer roll that waited takes its place. */
+	function advance(done: number) {
+		freeClocks();
+		const waits = queued && queued.roll.id !== done && !knownSeen(queued.roll.id) ? queued : null;
+		front = waits ? fresh(waits.roll.id, waits) : null;
+		queued = null;
+		queuedRoll = null;
 	}
 
 	function drop() {
@@ -294,22 +306,31 @@ export function createRollSheet(deps: RollSheetDeps) {
 		close() {
 			const closing = front;
 			if (!closing) return;
-			const next = () => {
-				freeClocks();
-				const waits = queued && queued.roll.id !== closing.id && !knownSeen(queued.roll.id) ? queued : null;
-				front = waits ? fresh(waits.roll.id, waits) : null;
-				queued = null;
-				queuedRoll = null;
-			};
 			// A roll that never loaded was never seen.
-			if (!closing.dice) return next();
+			if (!closing.dice) return advance(closing.id);
 			deps.closed.add(closing.id);
 			try {
 				// Before the sheet goes, so a focus the chat moves on the mark stays where it put it.
 				deps.seen.mark(closing.id);
 			} finally {
-				next();
+				advance(closing.id);
 			}
+		},
+
+		/** The front roll's dice have begun to shake. */
+		started(rollID: number) {
+			if (front?.id === rollID && !front.started) front = { ...front, started: true };
+		},
+
+		/**
+		 * A roll this player has since seen on another device, with its dice not started here, stops
+		 * waiting. The page calls this as the store of seen rolls changes. One asked for stays.
+		 */
+		forgetSeen() {
+			const elsewhere = (id: number) => deps.seen.state(id) === 'seen';
+			if (queued && elsewhere(queued.roll.id)) queued = null;
+			if (!front || front.asked || front.started || front.down || !elsewhere(front.id)) return;
+			advance(front.id);
 		},
 
 		/** The table has left the Main Event: nothing waits, though a sheet the player asked for stays. */

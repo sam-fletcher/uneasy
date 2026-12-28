@@ -671,6 +671,8 @@
 	$effect.pre(() => {
 		if (rollSheet.show || rollSheet.covered) return ownMove.cover();
 	});
+	// A roll seen on another of this player's devices stops waiting here.
+	$effect(() => rollSheet.forgetSeen());
 	// Rolls are the Main Event's: once the table has left it, none waits.
 	$effect(() => {
 		if (game && game.phase !== 'main_event' && rollSheet.state) untrack(() => rollSheet.drop());
