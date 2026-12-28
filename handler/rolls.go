@@ -37,6 +37,8 @@ package handler
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -197,34 +199,43 @@ func currentRoll(ctx context.Context, q *dbgen.Queries, game *dbgen.Game) (*dbge
 	return nil, nil
 }
 
-// respondRoll answers a roll with its dice, votes and participants. Each is a
-// list the client takes as the whole truth, so one that can't be read fails the
-// request instead of answering empty.
-func respondRoll(ctx context.Context, w http.ResponseWriter, q *dbgen.Queries, roll *dbgen.DiceRoll, viewerID int64) {
+// rollAnswer is a roll with its dice, votes and participants, as this viewer may
+// see them. Each is a list the client takes as the whole truth, so one that can't
+// be read fails the answer instead of leaving it empty.
+func rollAnswer(ctx context.Context, q *dbgen.Queries, roll *dbgen.DiceRoll, viewerID int64) (map[string]any, error) {
 	dice, err := q.ListDiceByRoll(ctx, roll.ID)
 	if err != nil {
-		respondReadFailed(ctx, w, "dice of a roll", err)
-		return
+		return nil, fmt.Errorf("dice of a roll: %w", err)
 	}
 	votes, err := q.ListVotesByRoll(ctx, roll.ID)
 	if err != nil {
-		respondReadFailed(ctx, w, "votes of a roll", err)
-		return
+		return nil, fmt.Errorf("votes of a roll: %w", err)
 	}
 	parts, err := q.ListParticipantsByRoll(ctx, roll.ID)
 	if err != nil {
-		respondReadFailed(ctx, w, "participants of a roll", err)
-		return
+		return nil, fmt.Errorf("participants of a roll: %w", err)
 	}
-	respond(w, http.StatusOK, map[string]any{
+	return map[string]any{
 		"roll":         roll,
 		"dice":         dice,
 		"votes":        redactVotesForViewer(votes, roll.Stage, viewerID),
 		"participants": parts,
-	})
+	}, nil
 }
 
-// GetActiveRollForGame handles GET /api/tables/:id/rolls/active.
+// respondRoll answers a roll as rollAnswer builds it.
+func respondRoll(ctx context.Context, w http.ResponseWriter, q *dbgen.Queries, roll *dbgen.DiceRoll, viewerID int64) {
+	answer, err := rollAnswer(ctx, q, roll, viewerID)
+	if err != nil {
+		respondReadFailed(ctx, w, "a roll", err)
+		return
+	}
+	respond(w, http.StatusOK, answer)
+}
+
+// GetActiveRollForGame handles GET /api/tables/:id/rolls/active: the roll the
+// table is looking at, in the shape of GET /api/rolls/{rollId}, and beside it
+// `waiting`, the roll whose dice this player is still owed (addWaitingRoll).
 func GetActiveRollForGame(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// The game comes with the seat, in one read, so there is no second read
@@ -240,11 +251,16 @@ func GetActiveRollForGame(s *db.Store) http.HandlerFunc {
 			respondReadFailed(ctx, w, "the active roll", err)
 			return
 		}
-		if roll == nil {
-			respond(w, http.StatusOK, noRoll)
-			return
+		answer := maps.Clone(noRoll)
+		if roll != nil {
+			answer, err = rollAnswer(ctx, s.Q, roll, player.ID)
+			if err != nil {
+				respondReadFailed(ctx, w, "the active roll", err)
+				return
+			}
 		}
-		respondRoll(ctx, w, s.Q, roll, player.ID)
+		addWaitingRoll(ctx, s.Q, answer, game.ID, player.ID)
+		respond(w, http.StatusOK, answer)
 	}
 }
 

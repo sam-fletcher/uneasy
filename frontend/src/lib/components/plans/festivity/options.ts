@@ -1,4 +1,5 @@
 import type { Asset, DraftPeer } from '#lib/api/index.js';
+import type { BuffetTab } from '#lib/components/plans/shared/Buffet.svelte';
 import { HOST_SLOT } from '#lib/slotText.js';
 import { assetName } from '../shared';
 import type { FestivityAvailability } from '#lib/plans/resolutionData/host_festivity.js';
@@ -97,6 +98,13 @@ export const MAR_PHRASE: Record<string, string> = {
 export const MAKE_ALWAYS = 'You can insist the host choose one Mar at any point during the festivity.';
 export const MAR_ALWAYS = 'The host can choose a free Make at any point during the festivity.';
 export const OPT_OUT_EFFECT = 'The host can choose a free Make at any point during the festivity.';
+
+/** The read-only "What can happen?" reference (make, mar, opting out): on Play and on the roll's sheet. */
+export const FESTIVITY_BUFFET: BuffetTab[] = [
+	{ key: 'make', label: 'Make', always: MAKE_ALWAYS, intro: 'Plus, choose one:', opts: MAKE_OPTS },
+	{ key: 'mar', label: 'Mar', always: MAR_ALWAYS, intro: 'Plus, choose one:', opts: MAR_OPTS },
+	{ key: 'opt', label: 'Opt out', always: OPT_OUT_EFFECT },
+];
 
 export type FestRes = {
 	guests: number[];

@@ -3,6 +3,9 @@ import { afterTwoFrames, cleanupGameAfterEach, openPane, visitTable, reloadTable
 import { E2E } from './baseUrl';
 import { playTurnScene } from './helpers/turn_scene';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // End-to-end coverage for the multi-player chat path: two browser contexts
 // (alice, bob), each with its own cookie jar; alice creates a table, bob
 // joins, alice posts a chat message, and we assert bob's page picks it up

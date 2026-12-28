@@ -8,6 +8,7 @@ import * as sa from './helpers/seek_answers';
 // dice" under it either way (DECISIONS "The roll's sheet"). What has seen a roll is the sheet's to say; here
 // a player marks one over the API, as their other device would, and comes back to the page.
 
+const WIDE = { width: 1280, height: 812 };
 const track = cleanupGameAfterEach();
 duel.cleanupDuelsAfterEach();
 const opened: BrowserContext[] = [];
@@ -94,8 +95,16 @@ test('a roll’s line keeps its result back until its player has seen the dice',
 	await seeButton(alice.page).click();
 	await afterTwoFrames(alice.page);
 	await expect(rollLine(alice.page)).not.toHaveClass(/show-time/);
+	// It opened the sheet, which goes again before the rest.
+	const pressed = alice.page
+		.getByRole('dialog')
+		.filter({ has: alice.page.getByRole('heading', { name: /\broll · / }) });
+	await pressed.getByRole('button', { name: 'Close' }).click();
+	await expect(pressed).toHaveCount(0);
 
-	// Both as they were after a reload, drawn right from the first paint.
+	// Both as they were after a reload, drawn right from the first paint. Bob's page raises the roll's
+	// sheet again, which on a phone would be over the chat: in a wide window the chat is beside Play.
+	await bob.page.setViewportSize(WIDE);
 	await Promise.all([reloadTable(alice.page), reloadTable(bob.page)]);
 	await openPane(alice.page, 'Chat');
 	await openPane(bob.page, 'Chat');
@@ -103,6 +112,15 @@ test('a roll’s line keeps its result back until its player has seen the dice',
 	await expect(rollLine(bob.page)).toContainText(KEPT);
 	await expect(seeButton(alice.page)).toBeVisible();
 	await expect(seeButton(bob.page)).toBeVisible();
+
+	// A line's button opens the roll's sheet, and closing it puts focus back on the line.
+	const sheet = alice.page.getByRole('dialog').filter({ has: alice.page.getByRole('heading', { name: /\broll · / }) });
+	await expect(sheet).toHaveCount(0);
+	await seeButton(alice.page).click();
+	await expect(sheet.getByText('MAKE', { exact: true })).toBeVisible();
+	await sheet.getByRole('button', { name: 'Close' }).click();
+	await expect(sheet).toHaveCount(0);
+	await expect(seeButton(alice.page)).toBeFocused();
 });
 
 /** A name long enough that the kept-back words take a line more than the result does, at 375px. */
@@ -116,6 +134,13 @@ const longName = (page: Page) =>
 		const body = (await response.json()) as { posts: { body: string }[] };
 		for (const post of body.posts) post.body = post.body.replace('|alice@@', `|${LONG_NAME}@@`);
 		await route.fulfill({ response, json: body });
+	});
+
+/** The page is told of no current roll, so no sheet waits over the chat of a phone. */
+const noSheetWaiting = (page: Page) =>
+	page.route('**/rolls/active', async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({ response, json: { ...(await response.json()), roll: null, waiting: null } });
 	});
 
 /** Holds back the list of seen rolls until the returned function is called, which resolves once the page
@@ -158,6 +183,7 @@ test('a reader keeps their place as a roll’s words change height', async ({ br
 	const release = await Promise.all(
 		[bob.page, carol.page].map(async (page) => {
 			await longName(page);
+			await noSheetWaiting(page);
 			const answer = await heldList(page);
 			// eslint-disable-next-line no-restricted-syntax -- a table meant to be slow: one read is held back
 			await page.reload();
@@ -304,8 +330,9 @@ test('a line from before posts counted their dice says its result, and has the b
 		}
 		await route.fulfill({ response, json: body });
 	});
+	// Bob hasn't seen the roll, so its sheet is over Play; in a wide window the chat is beside it.
+	await t.bob.page.setViewportSize(WIDE);
 	await visitTable(t.bob.page, t.gameID);
-	await openPane(t.bob.page, 'Chat');
 	await expect(rollLine(t.bob.page)).toContainText(RESULT);
 	await expect(seeButton(t.bob.page)).toBeVisible();
 });

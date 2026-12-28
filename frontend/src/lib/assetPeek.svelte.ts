@@ -3,8 +3,9 @@
 // A peek is a small read-only card anchored to words in text: an asset's name (DECISIONS "Asset
 // peeks"), the "Laws, rumors and tones" link under a writing field (DECISIONS "Laws, rumors
 // and tones while writing", owner, 2026-12-12), a track's heading on the Rankings sheet, which
-// lists that track's plans (owner, 2026-12-14), or a plan's name in Help's Plans tab, which gives
-// that plan's summary (DECISIONS "Plan summaries", 2026-12-15). Three things travel by context:
+// lists that track's plans (owner, 2026-12-14), a plan's name in Help's Plans tab, which gives
+// that plan's summary (DECISIONS "Plan summaries", 2026-12-15), or dice that share one place on the
+// roll's sheet, which names each (DECISIONS "The roll's sheet"). Three things travel by context:
 //
 //   the data      the table's assets, players, readable secrets, laws, treaties, rumors,
 //                 truths and tones. Where there is none (the landing page, a component test), no name
@@ -97,7 +98,9 @@ export type PeekSubject =
 	| { kind: 'plan'; planType: PlanType }
 	/** `handPlanID`: the plan the pressed hand is on, where it can differ from the demanded one; null
 	 *  when it is on a step of no plan (a delayed newcomer's arrival). */
-	| { kind: 'demand'; planID: number; handPlanID?: number | null };
+	| { kind: 'demand'; planID: number; handPlanID?: number | null }
+	/** `dice`: every die in the place, in the order to list them. */
+	| { kind: 'dice'; title: string; dice: { id: number; face: number; playerID: number; assetID: number | null }[] };
 
 export type OpenPeek = PeekSubject & {
 	layer: symbol;

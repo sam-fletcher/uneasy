@@ -13,6 +13,9 @@ import * as HF from './helpers/host_festivity';
 import * as War from './helpers/make_war';
 import * as MD from './helpers/make_demands';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // A move lands and its answer is lost, on a page whose socket brings nothing. The form must load the table
 // itself and move on with it: the heading, the player row and the form, with no error left over. One test
 // per family of forms; a refusal that leaves the step in front keeps its line, the words and the picks.

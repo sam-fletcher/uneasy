@@ -16,6 +16,8 @@ import * as H from './helpers/make_demands';
 // roll's line, which has a detail. Setup goes over the API.
 
 H.cleanupAfterEach();
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
 
 /** A Make Demands past its roll, opened as each player on a phone. */
 async function demandAfterRoll(browser: Parameters<typeof H.openPages>[0], notes?: string) {

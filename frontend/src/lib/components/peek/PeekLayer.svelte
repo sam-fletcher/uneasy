@@ -24,6 +24,7 @@
 	import TrackCard from './TrackCard.svelte';
 	import PlanCard from './PlanCard.svelte';
 	import DemandCard from './DemandCard.svelte';
+	import DiceCard from './DiceCard.svelte';
 	import { demandLineFacts } from '#lib/components/plans/demand/demandLine.js';
 	import { PLAN_SHORT } from '#lib/components/plans/shared.js';
 	import { TRACK_LABEL } from '#lib/planRows.js';
@@ -62,7 +63,11 @@
 		const target = data?.plans().find((p) => p.id === id);
 		return target ? (demandLineFacts(target, data?.plans() ?? [], open.handPlanID) ?? undefined) : undefined;
 	});
-	const shown = $derived(asset != null || record != null || track != null || plan != null || demand != null);
+	/** Dice that share one place on the roll's sheet: the card carries what it lists. */
+	const dice = $derived(open?.kind === 'dice' ? open : undefined);
+	const shown = $derived(
+		asset != null || record != null || track != null || plan != null || demand != null || dice != null,
+	);
 	const owner = $derived(asset ? (data?.players().find((p) => p.id === asset.owner_id) ?? null) : null);
 	const secrets = $derived(
 		asset && counts
@@ -182,7 +187,9 @@
 		if (
 			!target ||
 			pop?.contains(target) ||
-			target.closest('[data-asset-peek], [data-record-peek], [data-track-peek], [data-plan-peek], [data-demand-peek]')
+			target.closest(
+				'[data-asset-peek], [data-record-peek], [data-track-peek], [data-plan-peek], [data-demand-peek], [data-dice-peek]',
+			)
 		)
 			return;
 		const onScrim = target === scrim?.();
@@ -264,6 +271,7 @@
 			class:placed={current != null}
 			role="group"
 			aria-label={asset?.name ??
+				dice?.title ??
 				(plan
 					? PLAN_SHORT[plan]
 					: track
@@ -302,6 +310,14 @@
 				<PlanCard planType={plan} maxHeight={current?.maxHeight ?? null} />
 			{:else if demand}
 				<DemandCard facts={demand} players={data?.players() ?? []} maxHeight={current?.maxHeight ?? null} />
+			{:else if dice}
+				<DiceCard
+					title={dice.title}
+					dice={dice.dice}
+					players={data?.players() ?? []}
+					assets={data?.assets() ?? []}
+					maxHeight={current?.maxHeight ?? null}
+				/>
 			{/if}
 		</div>
 	{/key}

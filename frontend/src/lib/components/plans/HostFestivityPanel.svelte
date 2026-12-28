@@ -37,7 +37,7 @@
 	import { FESTIVITY_LABEL } from '#lib/plans/stepLabels/host_festivity.js';
 
 	import PrepForm from './festivity/PrepForm.svelte';
-	import Buffet, { type BuffetTab } from './shared/Buffet.svelte';
+	import Buffet from './shared/Buffet.svelte';
 	import GuestList from './festivity/GuestList.svelte';
 	import ChallengeBanner from './festivity/ChallengeBanner.svelte';
 	import SocializingTurn from './festivity/SocializingTurn.svelte';
@@ -49,20 +49,9 @@
 		earnedHostMakes,
 		centeredPeers,
 		type FestRes,
-		MAKE_OPTS,
-		MAR_OPTS,
-		MAKE_ALWAYS,
-		MAR_ALWAYS,
-		OPT_OUT_EFFECT,
 		refusalOf,
+		FESTIVITY_BUFFET,
 	} from './festivity/options';
-
-	// Tabs for the shared read-only buffet reference (make / mar / opt-out).
-	const buffetTabs: BuffetTab[] = [
-		{ key: 'make', label: 'Make', always: MAKE_ALWAYS, intro: 'Plus, choose one:', opts: MAKE_OPTS },
-		{ key: 'mar', label: 'Mar', always: MAR_ALWAYS, intro: 'Plus, choose one:', opts: MAR_OPTS },
-		{ key: 'opt', label: 'Opt out', always: OPT_OUT_EFFECT },
-	];
 
 	import { viewerOf, type PlanPanelProps } from './types';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
@@ -333,7 +322,7 @@
 						Make your entrance in chat, socialize, and roll for a Make — but risk a Mar!
 					{/if}
 				</p>
-				<Buffet tabs={buffetTabs} />
+				<Buffet tabs={FESTIVITY_BUFFET} />
 			{/if}
 
 			<GuestList {plan} {fest} {players} {currentPlayerID} />

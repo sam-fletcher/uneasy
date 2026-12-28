@@ -58,6 +58,8 @@ function makeCtx(): WSContext {
 		recordRows: [],
 		gameID: 1,
 		loadGameState: () => {},
+		rollPosted: () => {},
+		rollWaiting: () => {},
 	} as unknown as WSContext;
 }
 const created = (roll: DiceRoll) => ({ type: EventTypes.RollCreated, payload: { roll } });

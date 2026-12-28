@@ -190,11 +190,6 @@ func TestFailedReadOnARoutesList500s(t *testing.T) {
 			},
 		},
 		{
-			"waiting roll: the read that finds it", "GetWaitingRoll",
-			readRoute{"GET", table(planned.Game.ID) + "/rolls/waiting", "", plannedSession},
-			func(t *testing.T, b map[string]any) { assert.NotNil(t, b["roll"]) },
-		},
-		{
 			"unseen rolls: the list", "ListRollsSeen",
 			readRoute{"GET", table(planned.Game.ID) + "/seen/rolls", "", plannedSession},
 			func(t *testing.T, b map[string]any) { assert.Equal(t, 1, listLen(t, b, "unseen_roll_ids")) },
@@ -295,6 +290,47 @@ func TestFailedReadOfAJumpsWindow500s(t *testing.T) {
 	}
 }
 
+// The roll waiting for its player rides on GET /rolls/active and is the one read
+// there that the page can do without: a failed one leaves `waiting` out, which
+// the page reads as no news, and still answers the roll in play.
+func TestActiveRollWithoutTheWaitingRollStillAnswers(t *testing.T) {
+	pool := openTestDB(t)
+	q := dbgen.New(pool)
+	ctx := context.Background()
+
+	tg := newTestGame(t, q, 2)
+	plan, err := q.CreatePlan(ctx, dbgen.CreatePlanParams{
+		GameID: tg.Game.ID, PreparerID: tg.Players[0].ID,
+		PlanType: model.PlanMakeIntroductions, Category: model.CategoryEsteem,
+	})
+	require.NoError(t, err)
+	require.NoError(t, q.SetPlanStatus(ctx, dbgen.SetPlanStatusParams{ID: plan.ID, Status: model.PlanResolving}))
+	roll, err := q.CreateDiceRoll(ctx, dbgen.CreateDiceRollParams{
+		GameID: tg.Game.ID, PlanID: &plan.ID, ActorID: plan.PreparerID, Difficulty: 1, Stage: stageResolved,
+	})
+	require.NoError(t, err)
+	result, outcome := int16(1), makeOutcome
+	require.NoError(
+		t,
+		q.ResolveDiceRoll(ctx, dbgen.ResolveDiceRollParams{ID: roll.ID, Result: &result, Outcome: &outcome}),
+	)
+	route := readRoute{
+		"GET", fmt.Sprintf("/api/tables/%d/rolls/active", tg.Game.ID), "",
+		failedReadSession(t, q, tg.Players[0].AccountID),
+	}
+
+	status, body, raw := route.send(t, pool, pool)
+	require.Equal(t, http.StatusOK, status, raw)
+	require.NotNil(t, body["waiting"], "the roll is owed: %s", raw)
+
+	broken := &failingQuery{pool: pool, name: "GetWaitingRoll"}
+	status, body, raw = route.send(t, pool, broken)
+	require.True(t, broken.ran, "GetWaitingRoll never ran")
+	require.Equal(t, http.StatusOK, status, raw)
+	assert.NotNil(t, body["roll"], raw)
+	assert.NotContains(t, body, "waiting", raw)
+}
+
 // assetNamed is the asset with this id in a list answer.
 func assetNamed(t *testing.T, body map[string]any, id int64) map[string]any {
 	t.Helper()
@@ -340,6 +376,8 @@ func TestNoRollInPlayStillAnswersNoRoll(t *testing.T) {
 			assert.Zero(t, listLen(t, body, "dice"))
 			assert.Zero(t, listLen(t, body, "votes"))
 			assert.Zero(t, listLen(t, body, "participants"))
+			assert.Contains(t, body, "waiting", raw)
+			assert.Nil(t, body["waiting"], raw)
 		})
 	}
 }

@@ -14,6 +14,9 @@ import { E2E } from './baseUrl';
 import { playTurnScene } from './helpers/turn_scene';
 import { flakyAnswers, goDeaf, relayNext } from './helpers/lost_answer';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // Regression specs for what the 12-plan UX audit fixed in Make Introductions:
 //
 //  - before the dice, every player sees the difficulty meter (2 + peers) and the

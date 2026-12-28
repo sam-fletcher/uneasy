@@ -1,8 +1,9 @@
 package handler
 
 // handler/roll_seen.go — which player has seen which roll's dice (migration 094;
-// DECISIONS "The roll's sheet", "Who sees it, and when"). Three routes: the roll
-// that waits for this player, the rolls they haven't seen, and marking one seen.
+// DECISIONS "The roll's sheet", "Who sees it, and when"): the roll that waits for
+// this player (on GET /rolls/active), the rolls they haven't seen, and marking
+// one seen.
 //
 // Each is the caller's own and is sent to nobody else: no broadcast, no log post,
 // and seeing is not a move (move_routes.go).
@@ -11,6 +12,7 @@ package handler
 // final one counts as already seen, its dice having been seen in the bouts.
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -22,29 +24,30 @@ import (
 	dbgen "uneasy/db/gen"
 )
 
-// GetWaitingRoll handles GET /api/tables/{id}/rolls/waiting: the roll whose dice
-// this player is still owed, in the shape of GET /api/rolls/{rollId}, or the
-// empty answer (noRoll) when there is none. GET /rolls/active can't answer this:
-// it gives an open roll first, so a festivity guest's missed roll would stay
-// hidden while the next guest rolls.
-func GetWaitingRoll(s *db.Store) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		gameID, player, ok := parseGamePlayer(w, r, s.Q)
-		if !ok {
-			return
-		}
-		ctx := r.Context()
-		roll, err := s.Q.GetWaitingRoll(ctx, dbgen.GetWaitingRollParams{GameID: gameID, PlayerID: player.ID})
-		if errors.Is(err, pgx.ErrNoRows) {
-			respond(w, http.StatusOK, noRoll)
-			return
-		}
-		if err != nil {
-			respondReadFailed(ctx, w, "the waiting roll", err)
-			return
-		}
-		respondRoll(ctx, w, s.Q, &roll, player.ID)
+// addWaitingRoll sets `waiting` on the answer of GET /rolls/active: the roll
+// whose dice this player is still owed, in the shape of GET /api/rolls/{rollId},
+// or null when there is none. The active roll alone can't say this: it is an open
+// roll first, so a festivity guest's missed roll would stay hidden while the next
+// guest rolls.
+//
+// A read that fails leaves the field out: the page then keeps what it holds, and
+// the rest of the answer is not lost for the sake of the sheet.
+func addWaitingRoll(ctx context.Context, q *dbgen.Queries, answer map[string]any, gameID, playerID int64) {
+	roll, err := q.GetWaitingRoll(ctx, dbgen.GetWaitingRollParams{GameID: gameID, PlayerID: playerID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		answer["waiting"] = nil
+		return
 	}
+	if err != nil {
+		logFailure(ctx, "read failed", err, "reading", "the waiting roll")
+		return
+	}
+	waiting, err := rollAnswer(ctx, q, &roll, playerID)
+	if err != nil {
+		logFailure(ctx, "read failed", err, "reading", "the waiting roll")
+		return
+	}
+	answer["waiting"] = waiting
 }
 
 // GetRollsSeen handles GET /api/tables/{id}/seen/rolls:

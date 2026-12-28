@@ -1,6 +1,6 @@
 //go:build integration
 
-// handler/roll_seen_integration_test.go — who has seen which roll (migration 094):
+// handler/roll_seen_integration_test.go — who has seen which roll:
 // the roll that waits for a player, the rolls they haven't seen, and marking one
 // seen.
 
@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 	"time"
 
@@ -21,15 +22,26 @@ import (
 	"uneasy/model"
 )
 
-// waitingRoll is the id of the roll GET /rolls/waiting offers seat idx, 0 for none.
+// waiting is `waiting` on GET /rolls/active for seat idx: nil when nothing waits.
+func (h *planLifecycle) waiting(idx int) map[string]any {
+	h.t.Helper()
+	code, body := h.get(idx, fmt.Sprintf("/api/tables/%d/rolls/active", h.tg.Game.ID))
+	require.Equalf(h.t, http.StatusOK, code, "rolls/active: %v", body)
+	require.Containsf(h.t, body, "waiting", "%v", body)
+	if body["waiting"] == nil {
+		return nil
+	}
+	return asMap(h.t, body, "waiting")
+}
+
+// waitingRoll is the id of the roll that waits for seat idx, 0 for none.
 func (h *planLifecycle) waitingRoll(idx int) int64 {
 	h.t.Helper()
-	code, body := h.get(idx, fmt.Sprintf("/api/tables/%d/rolls/waiting", h.tg.Game.ID))
-	require.Equalf(h.t, http.StatusOK, code, "rolls/waiting: %v", body)
-	if body["roll"] == nil {
+	waiting := h.waiting(idx)
+	if waiting == nil {
 		return 0
 	}
-	return asInt64(h.t, asMap(h.t, body, "roll")["id"])
+	return asInt64(h.t, asMap(h.t, waiting, "roll")["id"])
 }
 
 // unseenRolls is the unseen half of GET /seen/rolls for seat idx, seenRolls the seen one.
@@ -103,7 +115,7 @@ func TestRollSeen_AFestivityOffersOnlyTheNewestMissedRoll(t *testing.T) {
 	require.Equal(t, newest, h.waitingRoll(away), "the newest, though two were missed")
 
 	// The waiting roll comes with its dice, as GET /rolls/{id} gives it.
-	_, waiting := h.get(away, fmt.Sprintf("/api/tables/%d/rolls/waiting", h.tg.Game.ID))
+	waiting := h.waiting(away)
 	_, byID := h.get(away, fmt.Sprintf("/api/rolls/%d", newest))
 	assert.Equal(t, byID, waiting)
 	assert.NotEmpty(t, waiting["dice"])
@@ -237,7 +249,7 @@ func TestRollSeen_OnlyAPlayerAtTheTable(t *testing.T) {
 	h.tokens = append(h.tokens, failedReadSession(t, h.q, other.Players[0].AccountID))
 
 	base := fmt.Sprintf("/api/tables/%d", h.tg.Game.ID)
-	for _, path := range []string{base + "/rolls/waiting", base + "/seen/rolls"} {
+	for _, path := range []string{base + "/rolls/active", base + "/seen/rolls"} {
 		code, body := h.get(outsider, path)
 		assert.Equalf(t, http.StatusForbidden, code, "%s: %v", path, body)
 	}
@@ -302,4 +314,71 @@ func TestRollSeen_TwoMarksAtOnce(t *testing.T) {
 		assert.Equal(t, http.StatusNoContent, <-done)
 	}
 	assert.Empty(t, h.unseenRolls(hostIdx))
+}
+
+// The backfill migration marks every roll already rolled as seen by everyone at its table,
+// so the deploy that ships the sheet opens none and holds no result back. A roll
+// still open then is shown when it lands.
+func TestBackfillMigration_MarksTheRollsAlreadyMadeAsSeen(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
+	plan, hostIdx := hfPrepareToSocializing(t, h)
+	g1, g2 := (hostIdx+1)%3, (hostIdx+2)%3
+	hfGuestRoll(t, h, plan.ID, g1, "mar", "accept_duels", nil)
+	old := h.unseenRolls(hostIdx)
+	require.Len(t, old, 1)
+	require.Equal(t, http.StatusNoContent, h.markRoll(g1, old[0]), "one seat saw it before the deploy")
+	open := hfStartRoll(t, h, plan.ID, g2)
+
+	// A second table's roll is its own players' to have seen.
+	other := newTestGame(t, h.q, 2)
+	elsewhere, err := h.q.CreatePlan(ctx, dbgen.CreatePlanParams{
+		GameID: other.Game.ID, PreparerID: other.Players[0].ID,
+		PlanType: model.PlanMakeIntroductions, Category: model.CategoryEsteem,
+	})
+	require.NoError(t, err)
+	theirs, err := h.q.CreateDiceRoll(ctx, dbgen.CreateDiceRollParams{
+		GameID:     other.Game.ID,
+		PlanID:     &elsewhere.ID,
+		ActorID:    elsewhere.PreparerID,
+		Difficulty: 1,
+		Stage:      stageLeverage,
+	})
+	require.NoError(t, err)
+	h.forceRollRow(theirs.ID)
+
+	category := "esteem"
+	shakeUp, err := h.q.CreateShakeUpDiceRoll(ctx, dbgen.CreateShakeUpDiceRollParams{
+		GameID: h.tg.Game.ID, ActorID: h.tg.Players[hostIdx].ID, ShakeUpCategory: &category,
+	})
+	require.NoError(t, err)
+	h.forceRollRow(shakeUp.ID)
+
+	// Down and up again, since a down that does nothing is new here.
+	for _, direction := range []string{"up", "down", "up"} {
+		sql, readErr := os.ReadFile("../db/migrations/096_rolls_seen_backfill." + direction + ".sql")
+		require.NoError(t, readErr)
+		_, err = h.pool.Exec(ctx, string(sql))
+		require.NoError(t, err, direction)
+	}
+
+	for seat := range 3 {
+		assert.Zerof(t, h.waitingRoll(seat), "seat %d", seat)
+		assert.Emptyf(t, h.unseenRolls(seat), "seat %d", seat)
+	}
+	var seenBy []int64
+	require.NoError(t, h.pool.QueryRow(ctx,
+		`SELECT array_agg(player_id ORDER BY player_id) FROM player_roll_seen WHERE roll_id = $1`, theirs.ID,
+	).Scan(&seenBy))
+	assert.Equal(t, []int64{other.Players[0].ID, other.Players[1].ID}, seenBy)
+
+	var shakeUpMarks int
+	require.NoError(t, h.pool.QueryRow(ctx,
+		`SELECT count(*) FROM player_roll_seen WHERE roll_id = $1`, shakeUp.ID).Scan(&shakeUpMarks))
+	assert.Zero(t, shakeUpMarks, "the Shake-Up's rolls get their own backfill when they get a sheet")
+
+	h.forceRoll(open, "mar", 0)
+	for seat := range 3 {
+		assert.Equalf(t, []int64{open}, h.unseenRolls(seat), "seat %d: rolled after the deploy", seat)
+	}
 }

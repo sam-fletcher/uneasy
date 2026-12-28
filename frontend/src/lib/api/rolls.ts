@@ -6,6 +6,17 @@ export interface ActiveRollPayload {
 	dice: DiceRollDie[];
 	votes: VoteView[];
 	participants: RollParticipant[];
+	/** The roll whose dice this player is still owed (the roll's sheet), or null when none is. Absent
+	 *  when the server couldn't say, so the page keeps what it holds. */
+	waiting?: RollPayload | null;
+}
+
+/** A roll with its dice, votes and participants. */
+export interface RollPayload {
+	roll: DiceRoll;
+	dice: DiceRollDie[];
+	votes: VoteView[];
+	participants: RollParticipant[];
 }
 
 /** Get the active (unresolved) dice roll for a game, if any. */
@@ -14,12 +25,7 @@ export function getActiveRollForGame(gameID: string | number): Promise<ActiveRol
 }
 
 /** Get full roll state — roll, dice, redacted votes, participants. */
-export function getRoll(rollID: number): Promise<{
-	roll: DiceRoll;
-	dice: DiceRollDie[];
-	votes: VoteView[];
-	participants: RollParticipant[];
-}> {
+export function getRoll(rollID: number): Promise<RollPayload> {
 	return apiFetch(`/rolls/${rollID}`);
 }
 

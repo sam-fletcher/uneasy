@@ -247,6 +247,12 @@ test('propose duel: setup → staking → bouts → final roll → settles itsel
 	// The duel panel is gone for both players — nothing is left to click.
 	await expectDuelOver(alice);
 	await expectDuelOver(bob);
+	// A duel's dice are the duel's to show: its rolls open no roll's sheet.
+	for (const page of [alice, bob]) {
+		await expect(
+			page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: /\broll · / }) }),
+		).toHaveCount(0);
+	}
 
 	// The claim really moved the asset: a make is the preparer's win, a mar the
 	// target's, and the loser's lone staked peer changes hands.

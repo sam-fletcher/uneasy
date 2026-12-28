@@ -19,8 +19,17 @@ all on `/dev/styleguide` under "Play steps":
 | `plans/shared/stepFrame.ts` | the context `PlanPanel` gives the plan's card, so the roll slots in between the finished steps and the open one |
 | `plans/shared/CompleteButton.svelte` | **the** press that completes a plan (the preparer's Complete, or a Chronicle Histories actor's `Wrap the scene`): one busy flag (the label reads `…` while the call is out), and a failure lands in the panel's error line. Takes `label` and `disabled`; nothing else copies the busy-and-error wrapper |
 | `plans/shared/headingSlot.ts` | who draws the heading. The page draws it at the top by default, so no state is left without one; a card, the preparation step or an open roll **claims** it while it draws it in its own open step |
+| `roll/RollSheet.svelte`, `roll/RollSheetCard.svelte`, `roll/RollDice.svelte` | the roll's sheet: a resolved plan roll's dice fall over Play, once for each player ([The roll's sheet](../../decisions/screen-anatomy/the-rolls-sheet.md)). `lib/rollSheet.svelte.ts` decides which roll it holds and when it shows |
 | `lib/rollDraft.svelte.ts` | the side and the dice a player has picked on the open roll but not sent, keyed by roll, so they survive the roll moving between the page and a plan's card |
 | `plans/ResolvingCard.svelte` | the plan's frame. All twelve panels wrap their body in it |
+
+**Play is covered while a roll's dice haven't fallen**: the column is `inert` and not painted
+(`.phase-column.covered`), so neither a look nor a screen reader gets the result before the dice.
+It is covered only while something is really in front of it (the roll's sheet, or another sheet
+over Play) or Play is away, so a sheet that never opens or crashes leaves Play as it was. Someone
+typing on Play keeps the page as it is, and the sheet waits for them to leave the field. A new way
+a result can reach the page has to go through the roll setter in the table page's `wsCtx`, which is
+where a roll is held.
 
 **The order is decided once**, in `ResolvingCard`: who prepared the plan, what
 they wrote, the roll (open it is the open step and carries the heading; resolved

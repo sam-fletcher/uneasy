@@ -1,6 +1,9 @@
 import { test, expect, type Locator, type Page } from './fixtures';
 import * as H from './helpers/make_demands';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // The red demand hand (owner, 2026-12-19, docs/decisions/screen-anatomy/a-demand-on-someone-elses-plan.md):
 // beside each pick that gives the preparer an asset a "keep assets" winner now receives, and in front of
 // the who-line's "demanded from" words. Every hand opens the same card (the Make Demands winner's name and

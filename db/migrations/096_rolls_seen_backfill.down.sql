@@ -1,0 +1,3 @@
+-- One-way door: this does nothing. A mark the up migration made looks the same
+-- as one a player made by closing a sheet, so there is nothing safe to delete.
+-- Code from before this migration runs unchanged with the marks in place.

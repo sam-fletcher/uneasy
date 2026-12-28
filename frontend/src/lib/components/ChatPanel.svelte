@@ -66,6 +66,7 @@
 		reportReadMarker,
 		holdOwnPost,
 		postsToDraw,
+		withoutHeld,
 		replacePost,
 		deleteOwnPost,
 		returnToNow,
@@ -185,6 +186,10 @@
 		rollsSeen?: Pick<RollsSeen, 'state' | 'ask'>;
 		/** Opens a roll's sheet. */
 		openRoll?: (rollID: number) => void;
+		/** A roll's dice are falling on this page: draw nothing of other people's after this post. */
+		holdAfter?: number | null;
+		/** The reader is going to a line that was being held. */
+		onReleaseHold?: () => void;
 		/**
 		 * Jump request from the Public Record. When this changes to a non-null
 		 * value, the panel scrolls to the post with the given ID. The `key`
@@ -232,6 +237,8 @@
 		plans = [],
 		rollsSeen,
 		openRoll,
+		holdAfter = null,
+		onReleaseHold,
 		jumpRequest = null,
 		composeRequest = null,
 		visible = true,
@@ -241,7 +248,11 @@
 		onOpenTones = () => {},
 	}: Props = $props();
 
-	const posts = $derived(feed.posts);
+	// While a roll's dice fall on this page, the lines after its own wait (lib/rollSheet `chatAfter`).
+	// This decides it for the whole panel: folds, dividers, counts and what is read all go by these two.
+	// A history window is left as it is.
+	const heldAfter = $derived(feed.mode === 'live' ? holdAfter : null);
+	const posts = $derived(withoutHeld(feed.posts, heldAfter, currentPlayerID));
 
 	const peekLayer = useAssetPeekLayer();
 	// Which assets the table holds. The ids are joined first so that an edit to an asset,
@@ -469,10 +480,11 @@
 	});
 
 	// ── Unread state (server-side marker; adr/CHAT_OVERHAUL_PLAN.md Phase 1c/2a) ─
-	const unreadCount = $derived(countUnread(posts, feed.lastReadPostID, currentPlayerID));
+	// Both count every post, held ones too, as the tab's dot does.
+	const unreadCount = $derived(countUnread(feed.posts, feed.lastReadPostID, currentPlayerID));
 	// An unread post that pings me: the column name's dot is red, as the tab's is
 	// (the page computes the tab's the same way).
-	const unreadMention = $derived(hasUnreadMention(posts, feed.lastReadPostID, currentPlayerID));
+	const unreadMention = $derived(hasUnreadMention(feed.posts, feed.lastReadPostID, currentPlayerID));
 
 	// ── "Hide edits" switch (Phase 3) ──────────────────────────────────────────
 	// Player messages (author_id != null) are always shown; the switch only
@@ -558,7 +570,11 @@
 	// marker (`feed.lastReadPostID`) advances underneath it.
 	// What the feed draws is the list and, last, the poster's own post the list lacks (ADR-010). Only the
 	// drawing sees it: what counts as read, as new, or as the newest seen is the list's.
-	const drawnPosts = $derived(postsToDraw(feed).filter((p) => p.author_id != null || p.severity >= severityThreshold));
+	const drawnPosts = $derived(
+		withoutHeld(postsToDraw(feed), heldAfter, currentPlayerID).filter(
+			(p) => p.author_id != null || p.severity >= severityThreshold,
+		),
+	);
 	// The unsent are drawn in the live window only; while history is up they sit above the box.
 	const shownUnsent = $derived(feed.mode === 'live' ? standIns : []);
 	const feedItems = $derived(
@@ -781,6 +797,18 @@
 	function nearFoot(): boolean {
 		return !!feedEl && isNearBottom(feedEl.scrollTop, feedEl.scrollHeight, feedEl.clientHeight, NEAR_BOTTOM_PX);
 	}
+
+	// Lines released from a roll's hold have not been on screen, whatever was read below them.
+	let heldWas: number | null = null;
+	$effect.pre(() => {
+		const now = heldAfter;
+		if (heldWas != null && now == null)
+			seenUpTo = Math.min(
+				untrack(() => seenUpTo),
+				heldWas,
+			);
+		heldWas = now;
+	});
 
 	// Every scroll the APP makes goes through here: following the tail as a post
 	// arrives, landing on the divider, restoring the place after older posts load, a
@@ -1090,7 +1118,8 @@
 		if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
 		if (!nearFoot()) return;
 		if (readReportTimer) clearTimeout(readReportTimer);
-		readReportUpTo = seenUpTo;
+		// Your own message can be read below lines still held, which have not been.
+		readReportUpTo = heldAfter == null ? seenUpTo : Math.min(seenUpTo, heldAfter);
 		readReportTimer = setTimeout(() => {
 			readReportTimer = null;
 			void reportReadMarker(feed, readReportUpTo);
@@ -1127,6 +1156,7 @@
 		if (!jumpRequest) return;
 		const targetID = jumpRequest.postID;
 		untrack(() => {
+			if (heldAfter != null && targetID > heldAfter) onReleaseHold?.();
 			// A jump from the Public Record is the reader going somewhere: new reading.
 			readHold = false;
 			// It replaced the window, or at least got through: an older failure to
