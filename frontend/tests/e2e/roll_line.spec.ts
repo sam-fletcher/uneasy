@@ -169,21 +169,27 @@ test('a reader keeps their place as a roll’s words change height', async ({ br
 	expect((await lineBox(bob.page)).height).toBe(before);
 
 	// Bob reads talk below the line, which leaves it above his view; Carol has the line itself at the top
-	// of hers, its first words just out of sight. Both are far enough from the foot that nothing carries
-	// them to it.
+	// of hers, its words just out of sight above and its button still showing. Both are far enough from
+	// the foot that nothing carries them to it.
 	const reading = feedOf(bob.page)
 		.locator('.message')
 		.filter({ hasText: /After\s+5\b/ });
 	await scrollTo(feedOf(bob.page), reading, 20);
-	await scrollTo(feedOf(carol.page), rollLine(carol.page), -5);
+	await scrollTo(feedOf(carol.page), seeButton(carol.page), 4);
 	for (const page of [bob.page, carol.page]) {
 		const fromFoot = await feedOf(page).evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
 		expect(fromFoot).toBeGreaterThan(200);
 	}
 	const above = await lineBox(bob.page);
 	expect(above.y + above.height).toBeLessThan((await feedOf(bob.page).boundingBox())!.y);
+	const words = (await rollLine(carol.page).locator('.log-body').boundingBox())!;
+	expect(words.y + words.height).toBeLessThan((await feedOf(carol.page).boundingBox())!.y);
+	const next = feedOf(carol.page)
+		.locator('.message')
+		.filter({ hasText: /After\s+1\b/ });
 	const readingAt = (await reading.boundingBox())!.y;
-	const lineAt = (await lineBox(carol.page)).y;
+	const buttonAt = (await seeButton(carol.page).boundingBox())!.y;
+	const nextAt = (await next.boundingBox())!.y;
 
 	// Both see the roll on another device: the result takes a line less.
 	for (const player of [bob, carol]) {
@@ -195,7 +201,8 @@ test('a reader keeps their place as a roll’s words change height', async ({ br
 		expect((await lineBox(player.page)).height).toBeLessThan(before - 10);
 	}
 	expect((await reading.boundingBox())!.y).toBeCloseTo(readingAt, 0);
-	expect((await lineBox(carol.page)).y).toBeCloseTo(lineAt, 0);
+	expect((await seeButton(carol.page).boundingBox())!.y).toBeCloseTo(buttonAt, 0);
+	expect((await next.boundingBox())!.y).toBeCloseTo(nextAt, 0);
 });
 
 test('a jump from the Public Record lands though a roll’s line changes on the way', async ({ browser }) => {

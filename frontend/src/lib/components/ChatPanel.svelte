@@ -951,10 +951,11 @@
 
 	// Posts filled in among the ones drawn (a catch-up reaching a gap, lib/chatFeed `filledIn`), or a
 	// roll's line changing height, would move what a scrolled-up reader is on, since the feed turns the
-	// browser's own anchoring off: the post at the top of their view is held where it was. By its foot for
-	// posts filled in, which stays put if the post above takes its byline; by its head for a roll's line,
-	// which may itself be that post. A reader following the tail stays at the foot instead. A jump under
-	// way is left alone by a roll's line: a write and a second scroll can stop it short.
+	// browser's own anchoring off: the post at the top of their view is held where it was. By its foot,
+	// which stays put if the post filled in above takes its byline. And where that post is the roll's line
+	// itself, its button and everything under it stay still, and only its own words move. A reader following
+	// the tail stays at the foot instead. A jump under way is left alone by a roll's line: a write and a
+	// second scroll can stop it short.
 	let drawnBefore: ChatPost[] = [];
 	let rollShapeBefore = '';
 	$effect.pre(() => {
@@ -969,12 +970,11 @@
 		const held = [...feedEl.querySelectorAll('[data-post-id]')].find((el) => el.getBoundingClientRect().bottom > top);
 		if (!held) return;
 		const id = held.getAttribute('data-post-id');
-		const edge = turned ? 'top' : 'bottom';
-		const was = held.getBoundingClientRect()[edge];
+		const was = held.getBoundingClientRect().bottom;
 		void tick().then(() => {
 			const el = feedEl?.querySelector(`[data-post-id="${id}"]`);
 			if (!feedEl || !el) return;
-			holdPlace(el.getBoundingClientRect()[edge] - was);
+			holdPlace(el.getBoundingClientRect().bottom - was);
 		});
 	});
 
