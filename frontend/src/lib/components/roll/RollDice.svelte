@@ -139,7 +139,7 @@
 		});
 	}
 
-	// The dice go back to shaking or the stage goes: a card opened from one goes with it.
+	// The stage goes: a card opened from a die on it goes with it.
 	$effect(() => {
 		const el = stage;
 		if (!el) return;

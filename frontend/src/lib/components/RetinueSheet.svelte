@@ -18,8 +18,8 @@
   that for everything in it (`provideAssetPeekLayer` and `<PeekLayer>`); a dialog built any
   other way must do the same, or its names' cards open under it, outside the dialog.
 
-  THE ROLL'S SHEET asks for more than the others (DECISIONS "The roll's sheet"): `tall` (90% of the
-  column whatever it holds), a `foot` that stays put under the scrolling body, and its own answer to a
+  THE ROLL'S SHEET asks for more than the others (DECISIONS "The roll's sheet"): `tall` (all the
+  height a sheet may take, whatever it holds), a `foot` that stays put under the scrolling body, and its own answer to a
   tap on the backdrop and to Escape, which skip the dice before they close anything.
 
   WHERE IT OPENS. On the table page a sheet opens over the column that launched

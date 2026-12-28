@@ -2239,6 +2239,7 @@
 					{assets}
 					{plans}
 					{rollsSeen}
+					openRoll={rollSheet.open}
 					jumpRequest={chatJumpRequest}
 					composeRequest={chatComposeRequest}
 					visible={paneShown.chat}
