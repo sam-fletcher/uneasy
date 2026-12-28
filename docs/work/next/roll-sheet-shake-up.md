@@ -20,9 +20,8 @@ Ruled in [The roll's sheet](../../decisions/screen-anatomy/the-rolls-sheet.md), 
 - `currentRoll` returns only the open roll in the Shake-Up, so the sheet reads its own by id.
 - The chat's line for these rolls is its own (`EmitShakeUpRolled`: "… rolled 4 dice → 3 distinct faces → …") and
   carries no roll id. To hide its result and open the sheet from it, as for a plan's roll, new posts need the id.
-  Older ones stay plain. Add these rolls to the list of rolls a player hasn't seen
-  ([roll-who-has-seen-it](roll-who-has-seen-it.md) leaves them out), with a migration that marks every one resolved by
-  then as seen.
+  Older ones stay plain. Add these rolls to the list of rolls a player hasn't seen (`db/queries/roll_seen.sql` leaves
+  them out: it joins `plans`, and they have none), with a migration that marks every one resolved by then as seen.
 
 **Drawn only from the roller's seat.** The ruling lets anyone looking at Play watch the dice land, and rolls come
 quickly here. Look at a whole Shake-Up as a watcher before building, and ask the owner if a sheet for each roll is too

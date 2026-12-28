@@ -15,8 +15,11 @@ result away while the dice fall, and the button here opens that sheet.
 so it comes after that.
 
 **Today** the line reads "alice rolled 4 vs difficulty 4 → Make" (`EmitRollResolved`) and a tap on it shows the time
-it was posted, as on every log line. Its data already carries `roll_id`; which rolls this player hasn't seen, and the
-number of dice, come from [roll-who-has-seen-it](roll-who-has-seen-it.md).
+it was posted, as on every log line. Its data carries `roll_id`, and `dice_for` and `dice_against` (older posts have
+neither: the sheet's migration marks their rolls seen). `GET /api/tables/{id}/seen/rolls` gives the rolls this player
+hasn't seen, `{"unseen_roll_ids": [12, 14]}`, and `PUT /api/tables/{id}/seen/rolls/{rollId}` marks one
+(`handler/roll_seen.go`). No event carries the list: a newly resolved roll is in it until marked, and a mark made on
+another device is heard of only by asking again.
 
 - **A roll you haven't seen:** "alice rolled five dice against difficulty 4." and under it a small secondary button,
   "See the roll", which opens the sheet. The five are the dice for the roll, the aid included and the dice against it
