@@ -142,7 +142,8 @@
 	// ── On screen ─────────────────────────────────────────────────────────
 	let body = $state<HTMLElement>();
 
-	/** The tap that starts the roll also brings every die into view. */
+	/** The tap that starts the roll also brings every die into view, as does the answer arriving:
+	 *  a long "Next, …" makes the foot taller. */
 	function showEveryDie() {
 		const scroller = body?.closest('.sheet-body');
 		const stage = body?.querySelector('.stage');
@@ -169,6 +170,11 @@
 	}
 
 	onDestroy(stopClock);
+
+	const buttonShown = $derived(fall != null && now >= fall.buttonAt);
+	$effect(() => {
+		if (buttonShown) void tick().then(showEveryDie);
+	});
 
 	// ── After ─────────────────────────────────────────────────────────────
 	const answered = $derived(fall != null && now >= fall.verdictAt);
@@ -226,7 +232,7 @@
 
 	{#snippet foot()}
 		{#if fall}
-			<div class="foot">
+			<div class="foot" class:rolling={now >= 0}>
 				{#if now < 0}
 					{#if !held.live}
 						<button type="button" class="action-btn primary not-a-move" onclick={see}>See the roll</button>
@@ -280,17 +286,19 @@
 		color: var(--color-text-secondary);
 	}
 
-	/* As tall before as after, so the dice don't move under a finger as the answer arrives. */
 	.foot {
 		display: flex;
 		flex-direction: column;
 		justify-content: flex-end;
 		align-items: center;
 		gap: var(--space-2);
-		min-height: 8rem;
 		max-height: 50dvh;
 		overflow-y: auto;
 		text-align: center;
+	}
+	/* The answer's height from the moment the dice start, so they don't move as it arrives. */
+	.foot.rolling {
+		min-height: 11rem;
 	}
 	.foot .action-btn {
 		align-self: center;
