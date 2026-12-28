@@ -2,7 +2,7 @@
 
 // handler/posts_anchor_integration_test.go — the two ways GET /posts/anchor is asked by the
 // Public Record's pips (owner, 2026-12-27, DECISIONS "The Prologue's chat"): a Prologue round
-// and a Shake-Up act.
+// and a Shake-Up act; and window=1, which answers with the window around the post too.
 
 package handler
 
@@ -200,6 +200,56 @@ func TestPostAnchor_ShakeUpActs(t *testing.T) {
 	}
 }
 
+// window=1 answers with the post and what ?around= gives for it, so a jump asks once. Without it
+// the answer is the id alone, which a tab still on older code reads.
+func TestPostAnchor_WithItsWindow(t *testing.T) {
+	const n = 2
+	h := newRoundsHarness(t, n)
+	token := sessionFor(t, h.q, h.players[0].AccountID)
+	talk := func() {
+		for range defaultPageLimit {
+			_, err := h.q.CreatePlayerMessage(t.Context(), dbgen.CreatePlayerMessageParams{
+				GameID: h.game.ID, AuthorID: &h.players[1].ID, Body: "talk", MentionedPlayerIds: []int64{},
+			})
+			require.NoError(t, err)
+		}
+	}
+	// More than half a window on each side of round 2's opening line.
+	talk()
+	claimRound(t, h, 1, n)
+	claimRound(t, h, 2, n)
+	talk()
+
+	get := func(path string) (int, map[string]any) {
+		req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/tables/%d/%s", h.game.ID, path), nil)
+		req.AddCookie(&http.Cookie{Name: "player_token", Value: token})
+		rec := httptest.NewRecorder()
+		serveGuarded(t, h.router, rec, req)
+		var out map[string]any
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		return rec.Code, out
+	}
+
+	code, alone := get("posts/anchor?prologue_round=2")
+	require.Equal(t, http.StatusOK, code)
+	id := postOf(t, h, roundStartedCode, "round", "2")
+	assert.Equal(t, map[string]any{"post_id": float64(id)}, alone, "the id alone")
+
+	code, window := get(fmt.Sprintf("posts?around=%d", id))
+	require.Equal(t, http.StatusOK, code)
+	require.Len(t, window["posts"], defaultPageLimit, "a full window, so both ends are cut")
+	assert.Equal(t, true, window["has_more_before"])
+	assert.Equal(t, true, window["has_more_after"])
+
+	code, both := get("posts/anchor?prologue_round=2&window=1")
+	require.Equal(t, http.StatusOK, code)
+	window["post_id"] = float64(id)
+	assert.Equal(t, window, both)
+
+	code, _ = get("posts/anchor?shake_up_act=esteem&window=1")
+	assert.Equal(t, http.StatusNotFound, code, "nothing to land on is still a 404")
+}
+
 func TestPostAnchor_PipRefusals(t *testing.T) {
 	h := newRoundsHarness(t, 2)
 	token := sessionFor(t, h.q, h.players[0].AccountID)
@@ -207,7 +257,7 @@ func TestPostAnchor_PipRefusals(t *testing.T) {
 	outsider := sessionFor(t, h.q, outsiders[0].AccountID)
 	claimRound(t, h, 1, 2)
 
-	for _, query := range []string{"prologue_round=1", "shake_up_act=esteem"} {
+	for _, query := range []string{"prologue_round=1", "prologue_round=1&window=1", "shake_up_act=esteem"} {
 		code, _ := anchor(t, h.router, outsider, h.game.ID, query)
 		assert.Equal(t, http.StatusForbidden, code, "%s: not at this table", query)
 	}

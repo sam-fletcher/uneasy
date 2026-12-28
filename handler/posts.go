@@ -128,24 +128,12 @@ func ListGamePosts(s *db.Store) http.HandlerFunc {
 				respondErr(w, http.StatusBadRequest, err.Error())
 				return
 			}
-			half := int32(limit / 2)
-			before, err := s.Q.ListGamePostsBefore(ctx, dbgen.ListGamePostsBeforeParams{
-				GameID: gameID, ID: aroundID + 1, Limit: half,
-			})
+			posts, err := postsAround(ctx, s.Q, gameID, aroundID, limit)
 			if err != nil {
 				respondInternalErr(w, r, "could not load posts", err)
 				return
 			}
-			reversePosts(before)
-			after, err := s.Q.ListGamePostsAfterLimited(ctx, dbgen.ListGamePostsAfterLimitedParams{
-				GameID: gameID, ID: aroundID, Limit: half,
-			})
-			if err != nil {
-				respondInternalErr(w, r, "could not load posts", err)
-				return
-			}
-			before = append(before, after...)
-			writePostWindow(w, r, ctx, s.Q, gameID, player, before, nil)
+			writePostWindow(w, r, ctx, s.Q, gameID, player, posts, nil)
 
 		default:
 			serverTime, err := s.Q.DatabaseNow(ctx)
@@ -161,6 +149,28 @@ func ListGamePosts(s *db.Store) http.HandlerFunc {
 			writePostWindow(w, r, ctx, s.Q, gameID, player, posts, nil, map[string]any{"server_time": serverTime.Time})
 		}
 	}
+}
+
+// postsAround is the window centred on anchorID, oldest first: up to half of limit
+// ending at it, and half after it.
+func postsAround(
+	ctx context.Context, q *dbgen.Queries, gameID, anchorID int64, limit int,
+) ([]dbgen.ScenePost, error) {
+	half := int32(limit / 2)
+	before, err := q.ListGamePostsBefore(ctx, dbgen.ListGamePostsBeforeParams{
+		GameID: gameID, ID: anchorID + 1, Limit: half,
+	})
+	if err != nil {
+		return nil, err
+	}
+	reversePosts(before)
+	after, err := q.ListGamePostsAfterLimited(ctx, dbgen.ListGamePostsAfterLimitedParams{
+		GameID: gameID, ID: anchorID, Limit: half,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return append(before, after...), nil
 }
 
 // writeCatchUp answers ?after=<id>: the posts newer than it, and, when the client
@@ -393,9 +403,14 @@ func UpdateReadMarker(s *db.Store) http.HandlerFunc {
 //     code, since which line a round opens on is the server's to know.
 //
 // Nothing to land on is a 404 in both.
+//
+// The answer is {post_id}. With window=1 it is also the window ?around=<post_id>
+// gives (the same fields, at the default size), so a jump makes one trip to the
+// server instead of two (owner, 2026-12-27, DECISIONS "The Prologue's chat"). A
+// tab still on older code sends no window and asks ?around= itself.
 func GetPostAnchor(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		gameID, _, ok := parseGamePlayer(w, r, s.Q)
+		gameID, player, ok := parseGamePlayer(w, r, s.Q)
 		if !ok {
 			return
 		}
@@ -409,7 +424,17 @@ func GetPostAnchor(s *db.Store) http.HandlerFunc {
 			respondLookup(r.Context(), w, err, http.StatusNotFound, "no matching post")
 			return
 		}
-		respond(w, http.StatusOK, map[string]any{"post_id": postID})
+		found := map[string]any{"post_id": postID}
+		if r.URL.Query().Get("window") != "1" {
+			respond(w, http.StatusOK, found)
+			return
+		}
+		posts, err := postsAround(r.Context(), s.Q, gameID, postID, defaultPageLimit)
+		if err != nil {
+			respondInternalErr(w, r, "could not load posts", err)
+			return
+		}
+		writePostWindow(w, r, r.Context(), s.Q, gameID, player, posts, nil, found)
 	}
 }
 
