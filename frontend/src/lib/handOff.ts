@@ -344,8 +344,6 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 	/** Goes up each time the queue is emptied: an answer to a read of an earlier one lets nothing go. */
 	let round = 0;
 	const idlers: Array<() => void> = [];
-	/** Whether a run is being applied: a read's answer that comes from inside one goes straight in. */
-	let running = false;
 	let destroyed = false;
 	/** The claim the row was held on before the last run moved it. */
 	let claimLeft: number | undefined;
@@ -378,8 +376,6 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 	 *  that was on screen has gone. */
 	function applyRun(run: Held[]) {
 		const before = deps.view();
-		const outer = running;
-		running = true;
 		for (const held of run) {
 			// A handler that throws must not cost what is behind it, the row state among it.
 			try {
@@ -388,7 +384,6 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 				console.error('[uneasy] could not apply', held.msg?.type ?? 'a read', e);
 			}
 		}
-		running = outer;
 		// Anyone still choosing their main character keeps their place in the same form when another's is
 		// conscripted: decided by the step that was on screen, not by the first message of the frame (Make
 		// Introductions' last arrival, Propose Decree and others open with `asset.created` too).
@@ -476,7 +471,7 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 			hold({ left, awaits: !row || names(row, left), apply: read.apply, keepsPlace: read.keepsPlace });
 			return;
 		}
-		if (read.war && !running && reading > 0) {
+		if (read.war && reading > 0) {
 			hold({ apply: () => landRead(read) });
 			return;
 		}

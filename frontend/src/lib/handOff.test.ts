@@ -575,6 +575,8 @@ describe('createHandOff: a row state read ahead', () => {
 	function page(wanted: (rs: RowState) => boolean = (rs) => rs.kind === 'await_battle_cost') {
 		const applied: string[] = [];
 		const asked: RowState[] = [];
+		/** The messages each read ahead was asked with. */
+		const told: string[][] = [];
 		const answers: Array<(write: AheadWrite | null) => void> = [];
 		const failures: Array<() => void> = [];
 		let cap: (() => void) | null = null;
@@ -587,16 +589,17 @@ describe('createHandOff: a row state read ahead', () => {
 				cap = fn;
 				return () => (cap = null);
 			},
-			readAhead: (rs) => {
+			readAhead: (rs, frame) => {
 				if (!wanted(rs)) return null;
 				asked.push(rs);
+				told.push((frame ?? []).map((m) => m.type));
 				return new Promise((resolve, reject) => {
 					answers.push(resolve);
 					failures.push(() => reject(new Error('down')));
 				});
 			},
 		});
-		return { handOff, applied, asked, answers, failures, cap: () => cap, timed: () => timed };
+		return { handOff, applied, asked, told, answers, failures, cap: () => cap, timed: () => timed };
 	}
 	const settled = () => new Promise<void>((r) => setTimeout(r, 0));
 
@@ -652,6 +655,16 @@ describe('createHandOff: a row state read ahead', () => {
 		expect(p.cap(), 'no new wait').toBeNull();
 		p.handOff.receive([calm]);
 		expect(p.applied).toHaveLength(3);
+	});
+
+	// A move with no row state of its own waits behind a read, and its news must be read for by the row state
+	// that follows: the page is told of every message not yet drawn, not only the last frame's.
+	it('what a later row state is read ahead for includes the messages still held', () => {
+		const p = page();
+		p.handOff.receive([hold]);
+		p.handOff.receive([msg('war.peace_proposed')]);
+		p.handOff.receive([msg(EventTypes.RowStateChanged, { row_state: row('await_battle_cost', { war_id: 3 }) })]);
+		expect(p.told.at(-1)).toEqual([EventTypes.RowStateChanged, 'war.peace_proposed', EventTypes.RowStateChanged]);
 	});
 
 	// However often moves arrive, no step waits longer than the cap: it is timed from the first frame held.
