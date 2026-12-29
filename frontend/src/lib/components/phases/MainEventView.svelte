@@ -233,16 +233,27 @@
 	// gate holds the move's frame until this has read the wars (and the panel's chunk, which a first war panel
 	// would otherwise fetch on screen, under "Loading…"), and puts them on the page in the same frame. A cost
 	// or a claim is read for when its frame says a war changed, or the list doesn't draw it, and on every
-	// resync (no `frame`), which may have missed any move. A read that fails lets the gate go, and the step is
-	// drawn from the list as it is.
+	// resync (no `frame`), which may have missed any move; a delay vote, as it opens (a Liaise's needs only
+	// its panel). A read that fails lets the gate go, and the step is drawn from the list as it is.
 	let warsReadAhead = $state(0);
 	useReadAhead((next, frame) => {
-		if (!warGateActive(next)) return null;
-		const needsWars = !frame || frame.some((m) => m.type.startsWith('war.')) || !warsDraw(next, wars);
-		const needsPanel = loadedPanel('make_war') === undefined;
+		const held = warGateActive(next);
+		const opening =
+			next.kind === 'await_delay_reveal' && !(rowState?.kind === next.kind && rowState.plan_id === next.plan_id);
+		// The plan whose vote is opening is new to the page: it is in the frame.
+		const voting = opening
+			? (frame?.map((m) => m.payload.plan as Plan | undefined).find((p) => p?.id === next.plan_id) ??
+				plans.find((p) => p.id === next.plan_id))
+			: undefined;
+		if (!held && !voting) return null;
+		const type = voting?.plan_type ?? 'make_war';
+		const needsWars = held
+			? !frame || frame.some((m) => m.type.startsWith('war.')) || !warsDraw(next, wars)
+			: type === 'make_war';
+		const needsPanel = loadedPanel(type) === undefined;
 		if (!needsWars && !needsPanel) return null;
 		const landRead = warReads();
-		const panel = needsPanel ? loadPanel('make_war').catch(() => null) : null;
+		const panel = needsPanel ? loadPanel(type).catch(() => null) : null;
 		const read = needsWars ? listWars(game.id) : null;
 		return Promise.all([read, panel]).then(
 			([data]) => {

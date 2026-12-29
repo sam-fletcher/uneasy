@@ -15,6 +15,7 @@ import * as demand from './helpers/make_demands';
 import * as duel from './helpers/propose_duel';
 import * as chron from './helpers/chronicle_histories';
 import * as seek from './helpers/seek_answers';
+import * as liaise from './helpers/clandestinely_liaise';
 import { E2E } from './baseUrl';
 import {
 	seedECGame,
@@ -55,6 +56,7 @@ const track = cleanupGameAfterEach();
 closeContextsAfterEach();
 closeWarContexts();
 chron.closeContextsAfterEach();
+liaise.closeContextsAfterEach();
 demand.cleanupAfterEach();
 duel.cleanupDuelsAfterEach();
 
@@ -1160,5 +1162,62 @@ test('peace terms proposed: the terms and their vote arrive with the heading, at
 
 	for (const n of ['alice', 'carol'] as const) {
 		expect.soft(await costs(pages[n]), n).toEqual(["2 bob's cost of battle: Pay cost", '2 no form + Accept']);
+	}
+});
+
+// A declaration opens the delay vote, which draws the war's panel: the page reads the wars and the panel's code
+// before it opens. The reveal is the widget's own read, after.
+test('a war declared: the preparing, then the sides, then the vote, at every seat', async ({ browser }) => {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	await runWarScene(g);
+	const pages = {} as Record<Seat, Page>;
+	for (const n of SEATS) {
+		pages[n] = await g.ctx[n].newPage();
+		await visitTable(pages[n], g.gameID);
+	}
+	const { alice } = pages;
+	await alice.getByText('Make War', { exact: true }).click();
+	await alice.getByRole('button', { name: 'bob', exact: true }).click();
+	await alice.getByPlaceholder('Casus belli, opening move, rally cry, et cetera').fill('Insulted.');
+	for (const n of SEATS) {
+		await slowWarReads(pages[n]);
+		await pages[n].route(/\/(_app\/immutable|api\/reveals)\//, async (route) => {
+			await new Promise((r) => setTimeout(r, 600));
+			await route.fallback().catch(() => {});
+		});
+	}
+	for (const n of SEATS) await animationsDone(pages[n]);
+	for (const n of SEATS) await recordFrames(pages[n]);
+	await alice.getByRole('button', { name: 'Prepare Make War' }).click();
+	for (const n of SEATS) await expect(pages[n].locator('.war-area .face-row')).toBeVisible({ timeout: 15_000 });
+
+	for (const n of SEATS) {
+		const steps = changes(await framesOf(pages[n]), (f) => `${f.step}${f.war ? ` ${f.war}` : ''}`);
+		expect.soft(steps, `${n}: the step on screen`).toEqual(['prep', 'card sides+loading', 'card vote+sides']);
+		await pages[n].unrouteAll({ behavior: 'ignoreErrors' });
+	}
+});
+
+test('a Liaise declared: its delay vote opens with its panel in, at every seat', async ({ browser }) => {
+	const g = await liaise.seedLiaise(browser, 'none');
+	track(g.gameID);
+	const pages = {} as Record<Seat, Page>;
+	for (const n of SEATS) {
+		pages[n] = await g.ctx[n].newPage();
+		await visitTable(pages[n], g.gameID);
+		await pages[n].route(/\/_app\/immutable\//, async (route) => {
+			await new Promise((r) => setTimeout(r, 600));
+			await route.fallback().catch(() => {});
+		});
+	}
+	for (const n of SEATS) await recordFrames(pages[n]);
+	await liaise.prepareLiaison(g);
+	for (const n of SEATS) await expect(pages[n].locator('.face-row')).toBeVisible({ timeout: 15_000 });
+
+	for (const n of SEATS) {
+		const frames = await framesOf(pages[n]);
+		expect.soft(frames.filter((f) => f.loading).length, `${n}: frames with “Loading…”`).toBe(0);
+		await pages[n].unrouteAll({ behavior: 'ignoreErrors' });
 	}
 });

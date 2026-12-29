@@ -112,6 +112,8 @@ export interface Frame {
 	 *  button reads, as "2 bob's cost of battle: Pay cost", with ' + Accept' where peace terms can be voted
 	 *  on. '' with no takeover. */
 	cost: string;
+	/** A panel's code or a plan's step is still 'Loading…'. */
+	loading: boolean;
 }
 
 /** Records, for every painted frame from now on, what the play column shows. */
@@ -155,6 +157,7 @@ export async function recordFrames(page: Page) {
 				war: area ? war.join('+') || 'bare' : '',
 				card: text(column.querySelector('.plan-panel.resolving')),
 				cost: area ? costOf(area) : '',
+				loading: text(column).includes('Loading…'),
 			});
 			requestAnimationFrame(tick);
 		};
