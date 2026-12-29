@@ -403,6 +403,49 @@ describe('single-plan refetch ordering', () => {
 		expect(getPlanMock).toHaveBeenCalledWith(42);
 		expect(ctx.plans.find((p) => p.id === 42)?.preparation_notes).toBe('fresh');
 	});
+
+	// A frame sends a move's own message first, which starts a read, and plan.updated after it with the row.
+	it('plan.updated’s own row is on the page at once, and a read still out for the plan is dropped', async () => {
+		const ctx = makeCtx({ plans: [makePlan({ id: 42, status: 'resolving' })] });
+		let landOlder!: (d: Awaited<ReturnType<typeof getPlan>>) => void;
+		getPlanMock.mockImplementationOnce(
+			() =>
+				new Promise((res) => {
+					landOlder = res;
+				}),
+		);
+		const carried = makePlan({ id: 42, status: 'resolving', preparation_notes: 'carried' });
+
+		handleWSMessage(ctx, { type: EventTypes.DuelBoutDeclared, payload: { plan_id: 42 } });
+		handleWSMessage(ctx, { type: EventTypes.PlanUpdated, payload: { plan_id: 42, plan: carried } });
+		expect(ctx.plans).toEqual([carried]);
+		expect(getPlanMock).toHaveBeenCalledTimes(1);
+		landOlder(detail(makePlan({ id: 42, status: 'resolving', preparation_notes: 'older' })));
+		await flush();
+
+		expect(ctx.plans).toEqual([carried]);
+	});
+
+	it('a failed read that something newer has spoken for does not reload the plans', async () => {
+		const ctx = makeCtx({ plans: [makePlan({ id: 42, status: 'resolving' })] });
+		let fail!: (e: Error) => void;
+		getPlanMock.mockImplementationOnce(
+			() =>
+				new Promise((_res, rej) => {
+					fail = rej;
+				}),
+		);
+
+		handleWSMessage(ctx, { type: EventTypes.DuelBoutDeclared, payload: { plan_id: 42 } });
+		handleWSMessage(ctx, {
+			type: EventTypes.PlanUpdated,
+			payload: { plan_id: 42, plan: makePlan({ id: 42, status: 'resolving' }) },
+		});
+		fail(new Error('offline'));
+		await flush();
+
+		expect(listPlansMock).not.toHaveBeenCalled();
+	});
 });
 
 // The page's reads go to the hand-off gate (lib/handOff), which may hold one until the row state

@@ -722,6 +722,32 @@ func rowPlanIDs(t *testing.T, h *planLifecycle, row int16) (ids []int64) {
 	return ids
 }
 
+// assertCopiesCarried checks that plan.updated carried each moved plan as GET /api/plans/:id serves it, at
+// its new place. Noting them is what gives this request a ticket for each (hub/plan_order.go): without it
+// another request's older copy could land after and put the old row order back.
+func assertCopiesCarried(t *testing.T, h *planLifecycle, frames []string, ids ...int64) {
+	t.Helper()
+	carried := map[int64]any{}
+	for _, f := range frames {
+		var msg struct {
+			Type    string `json:"type"`
+			Payload struct {
+				PlanID int64 `json:"plan_id"`
+				Plan   any   `json:"plan"`
+			} `json:"payload"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(f), &msg))
+		if msg.Type == model.EventPlanUpdated {
+			carried[msg.Payload.PlanID] = msg.Payload.Plan
+		}
+	}
+	for _, id := range ids {
+		code, body := h.get(0, planPath(id, ""))
+		require.Equalf(t, http.StatusOK, code, "get plan %d: %v", id, body)
+		assert.Equalf(t, body["plan"], carried[id], "plan %d as plan.updated carried it", id)
+	}
+}
+
 // A counter-demand placed at once takes its target's place on the row, moving the target
 // and every later plan down one. Each is sent again, the last on the row first: a page
 // told only of the counter holds two plans at one place and lists the counter after its
@@ -748,6 +774,7 @@ func TestCounterDemandPlaced_SendsEveryPlanItMovesDown(t *testing.T) {
 		{counterID, int64(target.RowOrder)},
 	}, preparedSent(t, frames()[before:]))
 	assert.Equal(t, []int64{earlier.ID, counterID, target.ID, later.ID}, rowPlanIDs(t, h, row))
+	assertCopiesCarried(t, h, frames()[before:], later.ID, target.ID)
 }
 
 // Preparing a Make Demands moves its target, and every later plan on the row, down the
@@ -776,4 +803,5 @@ func TestDemandPrepared_SendsEveryPlanItMovesDown(t *testing.T) {
 		{demand.ID, int64(target.RowOrder)},
 	}, preparedSent(t, frames()[before:]))
 	assert.Equal(t, []int64{earlier.ID, demand.ID, target.ID, later.ID}, rowPlanIDs(t, h, row))
+	assertCopiesCarried(t, h, frames()[before:], later.ID, target.ID)
 }

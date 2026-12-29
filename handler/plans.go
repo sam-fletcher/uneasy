@@ -648,6 +648,10 @@ func takeRowOrder(
 // first: a page places each as it arrives, so sent from the top, a plan not yet heard
 // of would for a moment sort ahead of one that had moved into its place.
 //
+// Each is noted as changed as well, so this request reads it again after the commit and
+// takes a ticket for it (hub/plan_order.go): another request's older copy of it can then
+// not put the old order back.
+//
 // The held counter-demand (answerPendingCounterDemand) does not need it: the one plan it
 // moves is the plan being prepared, whose own plan.prepared carries the new place.
 func announceMovedDown(ctx context.Context, tx *PlanDeps, demand dbgen.Plan) error {
@@ -663,6 +667,7 @@ func announceMovedDown(ctx context.Context, tx *PlanDeps, demand dbgen.Plan) err
 	for _, p := range slices.Backward(onRow) {
 		if p.RowOrder > demand.RowOrder {
 			broadcastEvent(ctx, tx.Manager, p.GameID, model.EventPlanPrepared, model.PlanPayload{Plan: p})
+			notePlanChanged(ctx, p.ID)
 		}
 	}
 	return nil

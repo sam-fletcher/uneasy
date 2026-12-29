@@ -69,6 +69,9 @@ type heldRoute struct {
 	changed func(t *testing.T)
 	// plan: the route is a plan route, so the plan-change announcer follows it.
 	plan bool
+	// movedPlans is how many plans besides its own the request notes as changed:
+	// those a Make Demands moves down its row (announceMovedDown).
+	movedPlans int
 }
 
 type heldRouteCase struct {
@@ -79,22 +82,25 @@ type heldRouteCase struct {
 }
 
 // The table's routes are served through the deployed route table, so a plan route's
-// request ends with the plan-change announcer (plan_announce.go): "plan N changed", which
-// carries no plan data, then the row state if the handler did not send it, each client
-// then refetching through the viewer-aware endpoint. Those frames belong to the announcer,
-// not to the route's effects, and they come last, after the handler has returned.
+// request ends with the plan-change announcer (plan_announce.go): "plan N changed" for each
+// plan it noted, with that row as now stored, then the row state if the handler did not send
+// it. Those frames belong to the announcer, not to the route's effects, and they come last,
+// after the handler has returned.
 //
 // On a commit, plan.updated is set aside and every other frame is compared with `want`
 // (the handler's own row_state.changed included). On a rollback nothing the route's effects
-// made may have gone out, so the frames must be none at all or exactly the announcer's two,
+// made may have gone out, so the frames must be none at all or exactly the announcer's own,
 // in its order: a row_state.changed on its own, or ahead of plan.updated, is the handler
 // sending it through the outer Manager and fails.
 func withoutPlanUpdated(got []string) []string {
 	return slices.DeleteFunc(slices.Clone(got), func(e string) bool { return e == model.EventPlanUpdated })
 }
 
-// announcerAfterRollback is the whole of what a rolled-back plan request may send.
-var announcerAfterRollback = []string{model.EventPlanUpdated, model.EventRowStateChanged}
+// announcerAfterRollback is the whole of what a rolled-back plan request may send. A plan
+// is noted inside the transaction, so a rolled-back request still sends it, as it stands.
+func announcerAfterRollback(movedPlans int) []string {
+	return append(slices.Repeat([]string{model.EventPlanUpdated}, 1+movedPlans), model.EventRowStateChanged)
+}
 
 // handlerSitesOnStack is the "file:function" of every handler-package function on the
 // calling goroutine's stack, in the form held_routes_guard_test.go keys its sites by
@@ -156,8 +162,8 @@ func runHeldRouteCase(t *testing.T, c heldRouteCase) {
 				"this case drives: the case no longer exercises that transaction", site)
 		}
 		announced := since(mark)
-		if r.plan && slices.Equal(announced, announcerAfterRollback) {
-			announced = nil // only the announcer's own two frames, sent after the handler returned
+		if r.plan && slices.Equal(announced, announcerAfterRollback(r.movedPlans)) {
+			announced = nil // only the announcer's own frames, sent after the handler returned
 		}
 		require.Empty(t, announced, "a rolled-back request announced its effects")
 		r.unchanged(t)
@@ -1444,8 +1450,8 @@ func makeDemandsHeldCases() []heldRouteCase {
 			setup: func(t *testing.T, h *planLifecycle) heldRoute {
 				demand, x := seedMarredOn(t, h)
 				return heldRoute{
-					plan: true,
-					idx:  1, path: planPath(demand.ID, "counter-demand"), okCode: http.StatusOK,
+					plan: true, movedPlans: 1,
+					idx: 1, path: planPath(demand.ID, "counter-demand"), okCode: http.StatusOK,
 					body: map[string]any{"target_plan_id": x.ID},
 					unchanged: func(t *testing.T) {
 						stillResolving(t, h, demand.ID)

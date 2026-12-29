@@ -769,8 +769,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// PlanPrepared does, so the festivity panel can read the duel's status once
 			// it resolves. This fixes only the list. The counter's missing record line
 			// was the fault that lasted: the record is fed by the plan.resolving event.
-			const idx = ctx.plans.findIndex((p) => p.id === resolving.id);
-			ctx.plans = idx >= 0 ? ctx.plans.map((p) => (p.id === resolving.id ? resolving : p)) : [...ctx.plans, resolving];
+			ctx.plans = withPlan(ctx.plans, resolving);
 			upsertPlanIntoRecord(ctx, resolving);
 			break;
 		}
@@ -813,12 +812,21 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		}
 		case EventTypes.PlanUpdated: {
 			// The server's catch-all: this plan's stored state changed in a
-			// request, whichever route made it. The payload is only the id, so
-			// this refetches through the viewer-aware endpoint (per-viewer masking
-			// applies). Latest-wins in refreshPlan makes the overlap with a route's
-			// own specific event harmless.
-			const { plan_id } = msg.payload as { plan_id: number };
-			refreshPlan(ctx, plan_id);
+			// request, whichever route made it. It carries the plan's row (every
+			// player at the table may read one whole), so the new step is drawn in
+			// the frame that brings its row state. Without a row, a newer read of
+			// this plan was started on the server, so this page reads it itself.
+			const { plan_id, plan } = msg.payload as { plan_id: number; plan?: Plan };
+			if (!plan) {
+				refreshPlan(ctx, plan_id);
+				break;
+			}
+			// Written here and not through `landRead`: this runs inside the frame's apply, where a write
+			// held for the row state is not let go by the one later in the same frame (lib/handOff). It would
+			// wait out the cap, with every later frame behind it. The new sequence number drops the reads
+			// still out for this plan, which the messages before this one in the frame started.
+			nextPlanSeq(plan_id);
+			ctx.plans = withPlan(ctx.plans, plan);
 			break;
 		}
 		case EventTypes.ArrivalScheduled:
@@ -1036,6 +1044,11 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 	}
 }
 
+/** The list with `plan` in its place, or added: a plan born resolving has no plan.prepared on this page. */
+function withPlan(plans: Plan[], plan: Plan): Plan[] {
+	return plans.some((p) => p.id === plan.id) ? plans.map((p) => (p.id === plan.id ? plan : p)) : [...plans, plan];
+}
+
 /**
  * Mirror a plan onto the public record's per-row plan list so its chip
  * appears/updates without a full reload. `row_number` is null while a
@@ -1117,11 +1130,7 @@ function refreshPlan(ctx: WSContext, planID: number) {
 	getPlan(planID)
 		.then((detail) => {
 			if (planSeq.get(planID) !== seq) return;
-			const next = detail.plan;
-			const patched = () =>
-				ctx.plans.some((p) => p.id === planID)
-					? ctx.plans.map((p) => (p.id === planID ? next : p))
-					: [...ctx.plans, next];
+			const patched = () => withPlan(ctx.plans, detail.plan);
 			ctx.landRead({
 				plans: patched(),
 				// Asked again: it may have waited, and something newer spoken for the plan since.
@@ -1131,6 +1140,8 @@ function refreshPlan(ctx: WSContext, planID: number) {
 			});
 		})
 		.catch(() => {
+			// Nothing waits on a read that something newer has spoken for.
+			if (planSeq.get(planID) !== seq) return;
 			// A dropped single-plan refetch would otherwise leave this client stuck
 			// on stale plan state — e.g. a resolved take-consent that never advances
 			// to "hide source" until a manual page refresh. Fall back to a full

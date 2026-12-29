@@ -70,8 +70,10 @@ func serveAnnounced(t *testing.T, outboxOutside bool) []string {
 	t.Helper()
 	_, h, c := batchedTable(t)
 	announcer := announcePlanChanges(planAnnouncerSink{
-		gameOf:       func(context.Context, int64) (int64, error) { return 7, nil },
-		planUpdated:  func(ctx context.Context, _, _ int64) { h.SendEvent(ctx, "plan.updated", nil) },
+		planUpdated: func(ctx context.Context, _ int64) (int64, error) {
+			h.SendEvent(ctx, "plan.updated", nil)
+			return 7, nil
+		},
 		sendRowState: func(ctx context.Context, _ int64) { h.SendEvent(ctx, "row_state.changed", nil) },
 	})
 	r := chi.NewRouter()
