@@ -243,6 +243,22 @@ describe('"While you wait": a viewer\'s own optional moves below a copy', () => 
 	});
 });
 
+// The guest list's "(you)" marks the READER (design principle 10, owner 2026-12-24): nobody in a copy,
+// where the watched guest is drawn and the watcher is not them. The copy names carol, not "you".
+describe('the guest list\'s "(you)" marks the reader, so a watcher\'s copy marks nobody', () => {
+	it("a copy of carol's screen marks no guest (you), and keeps the host's (host)", () => {
+		const copy = textOf(draw({ viewer: BOB, copyOf: CAROL }));
+		expect(copy).not.toContain('(you)');
+		expect(copy).toContain('(host)');
+	});
+
+	it("carol's own screen marks her once, beside her own name", () => {
+		const own = textOf(draw({ viewer: CAROL }));
+		expect(own.match(/\(you\)/g)).toHaveLength(1);
+		expect(own).toContain('carol (you)');
+	});
+});
+
 describe("End the event's own click guard", () => {
 	it('does nothing inside a copy, behind copyGuard (every panel keeps its own guard too)', () => {
 		const src = readFileSync(join(__dirname, 'HostFestivityPanel.svelte'), 'utf8');

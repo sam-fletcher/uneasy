@@ -638,7 +638,8 @@ describe('the festivity guest list', () => {
 	const html = (f: unknown, viewer = BOB) =>
 		strip(
 			render(GuestList, {
-				props: { plan: festPlan, fest: f as never, players, currentPlayerID: viewer },
+				context: screenContext(viewer),
+				props: { plan: festPlan, fest: f as never, players },
 			}).body,
 		);
 
