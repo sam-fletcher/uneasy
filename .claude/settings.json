@@ -1,5 +1,12 @@
 {
   "permissions": {
+    "deny": [
+      "Bash(pkill *)",
+      "Bash(killall *)",
+      "Bash(docker compose *down *-v*)",
+      "Bash(docker volume rm *uneasy_postgres_data*)",
+      "Read(//**/.env)"
+    ],
     "allow": [
       "Bash(make:*)",
       "Bash(go test:*)",

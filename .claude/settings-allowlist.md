@@ -19,5 +19,13 @@ allowlist needs them.
   `main`, or a merge smuggled in through `rebase --exec` or
   `--upload-pack`), branch protection backs it up, and the owner still
   merges.
+- **`permissions.deny` is for what can't be taken back,** or hurts another session: no
+  allow entry gets past it. `pkill` and `killall` stop every session's server,
+  `docker compose down -v` and removing the `uneasy_postgres_data` volume erase the local
+  databases, and `.env` holds real keys. These catch slips, not every route: a rule
+  matches a command's text, also inside `&&`, a loop or `$(…)`, but not inside a script,
+  `sh -c '…'` or behind a full path (`/usr/bin/pkill`), and `grep -r` or
+  `docker compose config` can still show what's in `.env`.
+- Deny rules use `Bash(cmd *)`, which can also hold a `*` in the middle.
 - Per-machine entries go in `.claude/settings.local.json`, which is
   gitignored.
