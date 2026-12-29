@@ -467,8 +467,9 @@ test('bouts: each viewer sees only their own dice — over the API, the DOM and 
 
 	// The call is public — on the wire and on the log — but no die travels with it.
 	// Every frame each page has received so far (duel.*, plan.*, roll.*, row state,
-	// including alice's own) is searched for a die-bearing key.
-	const DIE_KEYS = /"(declarer_die|responder_die|hidden_die)"/;
+	// including alice's own) is searched for a die with a value: the duel's events carry
+	// the public view of it, which names each die and leaves it null.
+	const DIE_KEYS = /"(declarer_die|responder_die|hidden_die)":(?!null)/;
 	for (const w of ['alice', 'bob', 'carol'] as Who[]) {
 		expect(
 			frames[w].some((f) => f.includes('duel.bout_declared')),

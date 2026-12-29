@@ -607,8 +607,14 @@ type DuelStakesRevealedPayload struct {
 }
 
 // DuelStakesSelectedPayload is for EventDuelStakesSelected.
+//
+// View, here and on the two bout events, is the duel as GET /api/plans/:id/duel-state shows it to a viewer
+// who is nobody (handler duelStateFor with viewer 0), so a page draws the move in the frame that brings its
+// row state. IT GOES TO THE WHOLE TABLE: build it only through that filter, which leaves out every
+// unresolved die. Absent when it couldn't be read.
 type DuelStakesSelectedPayload struct {
 	PlanID int64 `json:"plan_id"`
+	View   any   `json:"view,omitempty"`
 }
 
 // DuelBoutDeclaredPayload is for EventDuelBoutDeclared.
@@ -616,7 +622,7 @@ type DuelStakesSelectedPayload struct {
 // The declaration is public — it is the call the responder has to answer — so
 // the payload names the stake it was made with and whether the declarer called
 // high or low. The declarer's hidden die is NOT here, and must not be: it stays
-// masked until the bout resolves (see duelBoutView).
+// masked until the bout resolves (see duelBoutView), in View too.
 type DuelBoutDeclaredPayload struct {
 	PlanID          int64  `json:"plan_id"`
 	BoutNumber      int16  `json:"bout_number"`
@@ -624,6 +630,7 @@ type DuelBoutDeclaredPayload struct {
 	DeclarerStakeID int64  `json:"declarer_stake_id"`
 	Declaration     string `json:"declaration"`
 	ResponderID     int64  `json:"responder_id"`
+	View            any    `json:"view,omitempty"` // as DuelStakesSelectedPayload.View
 }
 
 // DuelBoutResolvedPayload is for EventDuelBoutResolved.
@@ -636,6 +643,7 @@ type DuelBoutResolvedPayload struct {
 	ResponderDie int16 `json:"responder_die"`
 	WinnerID     int64 `json:"winner_id,omitempty"` // 0 if match
 	IsMatch      bool  `json:"is_match"`
+	View         any   `json:"view,omitempty"` // as DuelStakesSelectedPayload.View
 }
 
 // DuelBoutsCompletePayload is for EventDuelBoutsComplete.
