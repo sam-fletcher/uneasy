@@ -311,16 +311,16 @@ func saBreakResourceLocked(
 // Request body: {"asset_id": N}
 func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		plan, player, ok := saRequireActor(w, r, deps.Q)
-		if !ok {
-			return
-		}
 		// Revealing an asset's underside is the preparer's make resolution step, so a
 		// Make Demands perform_steps winner may drive it in their stead. The
 		// visibility is granted to the preparer's character, not to the winner who
 		// directed the step: what a step uncovers goes to the preparer (owner,
 		// 2026-12-06, principle 9 "What the demander knows"). breakerFor makes that
 		// the preparer for a stand-in and the caller for anyone else.
+		plan, player, ok := saRequireActor(w, r, deps.Q)
+		if !ok {
+			return
+		}
 		var body struct {
 			AssetID int64 `json:"asset_id"`
 			Step    *int  `json:"step"`

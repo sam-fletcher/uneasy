@@ -546,3 +546,82 @@ func TestRepeatPlanMove_TheSameDieForTheSecondSeat(t *testing.T) {
 	assert.Equal(t, true, body["is_complete"])
 	quiet()
 }
+
+// The seat a face names is one of the sender's own: neither partner can fill the other's.
+func TestRepeatPlanMove_AFaceFillsOnlyTheSendersSeat(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	_, revealID := clDriveToRedelay(t, h)
+	path := "/api/reveals/" + strconv.FormatInt(revealID, 10) + "/submit"
+	const preparerIdx, partnerIdx = 0, 1
+
+	for sender, other := range map[int]int{preparerIdx: partnerIdx, partnerIdx: preparerIdx} {
+		code, body := h.post(sender, path, map[string]any{"face": 3, "seat": h.tg.Players[other].ID})
+
+		assert.Equalf(t, http.StatusForbidden, code, "seat %d naming seat %d: %v", sender, other, body)
+	}
+	assert.Zero(t, h.countWhere(
+		`SELECT count(*) FROM simultaneous_reveal_entries WHERE reveal_id=$1 AND revealed_at IS NOT NULL`, revealID))
+}
+
+// A question is a repeat only of the same words to the same player, out or answered.
+func TestRepeatPlanMove_OnlyTheSameQuestionIsARepeat(t *testing.T) {
+	for _, answered := range []bool{false, true} {
+		t.Run(fmt.Sprintf("answered=%t", answered), func(t *testing.T) {
+			h := newPlanLifecycle(t, 3)
+			s := stepAsk(t, h)
+			target, other := (s.idx+1)%3, (s.idx+2)%3
+			code, body := h.sendStep(s, s.json(t))
+			require.Equalf(t, http.StatusOK, code, "%v", body)
+			if answered {
+				code, body = h.post(target, saPath(s.planID, "answer-question"), map[string]any{"answer": "No."})
+				require.Equalf(t, http.StatusOK, code, "%v", body)
+			}
+			asked := s.body["target_id"]
+
+			s.body["question"] = "Who else?"
+			code, body = h.sendStep(s, s.json(t))
+			assert.Equalf(t, http.StatusConflict, code, "other words: %v", body)
+			s.body["question"], s.body["target_id"] = "Who paid?", h.tg.Players[other].ID
+			code, body = h.sendStep(s, s.json(t))
+			assert.Equalf(t, http.StatusConflict, code, "another player: %v", body)
+			assert.Equal(t, 1, s.landed())
+
+			s.body["target_id"] = asked
+			code, body = h.sendStep(s, s.json(t))
+			assert.Equalf(t, http.StatusOK, code, "the same again: %v", body)
+		})
+	}
+}
+
+// An answer is a repeat only from the player who gave it.
+func TestRepeatPlanMove_OnlyTheAnswerersAnswerIsARepeat(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	s := stepAnswer(t, h)
+	code, body := h.sendStep(s, s.json(t))
+	require.Equalf(t, http.StatusOK, code, "%v", body)
+
+	s.idx = 3 - s.idx - h.preparerIdxFor(s.planID)
+	code, body = h.sendStep(s, s.json(t))
+
+	assert.Equalf(t, http.StatusConflict, code, "%v", body)
+}
+
+// An answer to a question vetoed before it arrived does not answer the one asked in its place.
+func TestRepeatPlanMove_AnAnswerToAVetoedQuestionStaysOffItsReplacement(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	s := stepAnswer(t, h)
+	asker := h.preparerIdxFor(s.planID)
+	code, body := h.post(s.idx, saPath(s.planID, "veto-question"), nil)
+	require.Equalf(t, http.StatusOK, code, "%v", body)
+	code, body = h.post(asker, saPath(s.planID, "ask-question"),
+		map[string]any{"target_id": h.tg.Players[s.idx].ID, "question": "Who paid the watch?"})
+	require.Equalf(t, http.StatusOK, code, "%v", body)
+
+	code, body = h.sendStep(s, s.json(t))
+
+	assert.Equalf(t, http.StatusConflict, code, "%v", body)
+	assert.Equal(t, 0, s.landed())
+	s.body["vetoed"] = true
+	code, body = h.sendStep(s, s.json(t))
+	assert.Equalf(t, http.StatusOK, code, "%v", body)
+}
