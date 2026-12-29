@@ -13,7 +13,7 @@ take the war's panel away under a row state that still names it. If the newer re
 `inSendOrder` drops the old one. Reads that answer before the cap are not affected: their writes wait for each
 other.
 
-The cap is within reach: one war's list is 24 database round trips and two wars' is 56 (measured 2026-12-29),
+The cap is within reach: one war's list is 24 to 29 database round trips and two wars' is 56 (measured 2026-12-29),
 against about 25ms a trip on the live site.
 
 Likely fix: have a late write wait behind a held frame, as `refreshWars`'s does. The hand-off already tells the
