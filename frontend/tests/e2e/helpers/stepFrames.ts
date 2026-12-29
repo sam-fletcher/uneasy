@@ -106,6 +106,8 @@ export interface Frame {
 	 *  'sides' (the war itself) and 'loading', joined by '+'; 'bare' with none of them, and '' with no
 	 *  takeover. */
 	war: string;
+	/** The words of a resolving plan's card, for a step that passes on inside one plan. */
+	card: string;
 }
 
 /** Records, for every painted frame from now on, what the play column shows. */
@@ -141,6 +143,7 @@ export async function recordFrames(page: Page) {
 				copy: column.querySelector('[data-watching="true"]') !== null,
 				ping: column.querySelector('a[href="/profile#notifications"]') !== null,
 				war: area ? war.join('+') || 'bare' : '',
+				card: text(column.querySelector('.plan-panel.resolving')),
 			});
 			requestAnimationFrame(tick);
 		};
