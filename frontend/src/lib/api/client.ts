@@ -90,7 +90,7 @@ function requestDone() {
 }
 
 /** Told of a request as it goes out; answers with what to tell how it ended, or null if it need not be told. */
-type WriteWatcher = (method: string, path: string) => ((accepted: boolean) => void) | null;
+type WriteWatcher = (method: string, path: string, saysMove: boolean) => ((accepted: boolean) => void) | null;
 let writeWatcher: WriteWatcher | null = null;
 
 /** For lib/motion/ownMove.ts, which tells this tab's own moves from everyone else's. */
@@ -98,8 +98,9 @@ export function watchWrites(watcher: WriteWatcher) {
 	writeWatcher = watcher;
 }
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-	const ended = writeWatcher?.(init?.method ?? 'GET', path);
+/** `move`: this write moves the game on, though its route's others don't (lib/motion/ownMove.ts). */
+export async function apiFetch<T>(path: string, init?: RequestInit, opts?: { move: true }): Promise<T> {
+	const ended = writeWatcher?.(init?.method ?? 'GET', path, opts?.move ?? false);
 	if (!ended) return send<T>(path, init);
 	try {
 		const body = await send<T>(path, init);

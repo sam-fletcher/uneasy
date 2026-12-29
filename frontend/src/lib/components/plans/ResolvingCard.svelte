@@ -144,7 +144,7 @@
 
 	<!-- The panel's own body: a column of groups, with the group gap between them. An open roll is
 	     the step, so no body takes another's place while it is out. -->
-	<StepCell {watching} step={f?.rollOpen ? '' : step} class="step-groups">
+	<StepCell {watching} step={f?.rollOpen ? '' : step} mountsStill={f?.rollOpen} class="step-groups">
 		<!-- Keyed on whose copy it is (null for a live step): a viewer who becomes a waitee mid-step, or
 		     whose copy moves on to the next waitee, gets the step fresh. A copy's components hold the
 		     first waitee's seeds (an amend box seeded with the law as it stood at their turn), and

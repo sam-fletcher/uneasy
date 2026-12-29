@@ -21,7 +21,7 @@
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/statusText.css';
 	import type { Asset, Player } from '#lib/api/index.js';
-	import { updateAsset, replaceMainCharacter } from '#lib/api/index.js';
+	import { chooseMainCharacter, replaceMainCharacter } from '#lib/api/index.js';
 	import CardPicker from '#lib/components/plans/CardPicker.svelte';
 	import AssetCreationForm from '#lib/components/AssetCreationForm.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
@@ -66,7 +66,7 @@
 			// No current main character → a clean flip, no tear required.
 			// Anything typed for a conscript is moot once this lands.
 			const sent = sendingAll(newName, newMarginalia);
-			await updateAsset(selectedPeerID, { is_main_character: true });
+			await chooseMainCharacter(selectedPeerID);
 			sent();
 			// The row-state broadcast clears the gate for everyone.
 		} catch (e) {

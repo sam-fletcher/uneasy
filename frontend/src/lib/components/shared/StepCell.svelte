@@ -4,6 +4,9 @@
   yours fades out (100ms, ease-in) and the next rises 8px into its place as it fades in (220ms,
   ease-out, from 80ms). Someone else's arrives faded. Under reduced motion, 120ms fades.
 
+  A cell that mounts as a new panel's body rises too, with no old one to fade (lib/motion/stepRise.ts,
+  which has the rule and the rise).
+
   `step` names the body drawn inside (lib/motion/stepSettle.ts), from the same data as the body,
   so the two change in one update: the old one is copied before the page is redrawn. The new one
   is the live component, usable from its first frame; the copy over it takes no taps.
@@ -17,6 +20,7 @@
 	import { ownMove } from '#lib/motion/ownMove.js';
 	import { useTableMotion } from '#lib/motion/tableMotion.js';
 	import { leavingCopy, settles } from '#lib/motion/stepSettle.js';
+	import { animationsOver, playRise, riseIn, useStepRise } from '#lib/motion/stepRise.js';
 
 	interface Props {
 		watching: boolean;
@@ -27,11 +31,21 @@
 		 *  (the Shake-Up's tokens panel leaves as a spend opens). A browser anchors the scroll to
 		 *  a box that outlives a change, so this one would be held in place and the page jump. */
 		releaseScroll?: boolean;
+		/** Set where the body as it mounts is not a step to rise: the dice are already out. */
+		mountsStill?: boolean;
 		children: Snippet;
 	}
-	const { watching, step = '', class: extra = '', releaseScroll = false, children }: Props = $props();
+	const {
+		watching,
+		step = '',
+		class: extra = '',
+		releaseScroll = false,
+		mountsStill = false,
+		children,
+	}: Props = $props();
 
 	const gate = useTableMotion();
+	const rise = useStepRise();
 	let cell = $state<HTMLElement | null>(null);
 	let live = $state<HTMLElement | null>(null);
 
@@ -85,24 +99,16 @@
 		grid.append(picture);
 		// The body's own dim, if the row got here first, gives way to its arrival.
 		delete body.parentElement!.dataset.dimming;
-		body.classList.remove('step-rising');
-		void body.offsetWidth; // so the class added next starts the animation over
-		body.classList.add('step-rising');
-		void over(picture).then(() => picture.remove());
-		void over(body).then(() => {
-			if (ghost === picture) body.classList.remove('step-rising');
-		});
-	}
-
-	/** Resolves when an element's own animations have ended or been dropped. */
-	function over(el: HTMLElement): Promise<unknown> {
-		return Promise.allSettled(el.getAnimations().map((a) => a.finished));
+		playRise(body, true);
+		void animationsOver(picture).then(() => picture.remove());
 	}
 </script>
 
 <div class="step-cell" bind:this={cell}>
 	<div data-watching={watching} use:copyGuard={watching}>
-		<div class="step-live {extra}" bind:this={live}>{@render children()}</div>
+		<div class="step-live {extra}" bind:this={live} use:riseIn={() => rise.due() && !mountsStill}>
+			{@render children()}
+		</div>
 	</div>
 </div>
 
@@ -116,11 +122,6 @@
 		grid-area: 1 / 1;
 		min-width: 0;
 	}
-	/* `backwards`: nothing is left on the body afterwards, where a transform or an opacity would keep
-	   a sheet opened from inside it from covering the screen. */
-	.step-cell :global(.step-rising) {
-		animation: step-rise 220ms ease-out 80ms backwards;
-	}
 	.step-cell > :global(.step-ghost) {
 		align-self: start;
 		pointer-events: none;
@@ -130,28 +131,14 @@
 		filter: grayscale(var(--watching-grayscale));
 		opacity: var(--watching-opacity);
 	}
-	@keyframes step-rise {
-		from {
-			translate: 0 8px;
-			opacity: 0;
-		}
-	}
 	@keyframes step-leave {
 		to {
 			opacity: 0;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.step-cell :global(.step-rising) {
-			animation: step-fade-in 120ms linear backwards;
-		}
 		.step-cell > :global(.step-ghost) {
 			animation: step-leave 120ms linear forwards;
-		}
-	}
-	@keyframes step-fade-in {
-		from {
-			opacity: 0;
 		}
 	}
 </style>

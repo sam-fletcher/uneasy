@@ -16,6 +16,16 @@ export function updateAsset(
 	});
 }
 
+// Promote a peer while the table waits on that choice. The route is any asset edit's, but this one
+// ends the step, so it says it is a move (lib/motion/ownMove.ts).
+export function chooseMainCharacter(assetID: number): Promise<{ asset: Asset }> {
+	return apiFetch(
+		`/assets/${assetID}`,
+		{ method: 'PUT', body: JSON.stringify({ is_main_character: true }) },
+		{ move: true },
+	);
+}
+
 // Conscript a brand new peer as your main character — the "no peers left"
 // escape hatch when your main character was taken/destroyed and you have no
 // peer to promote. Costs all your assets becoming leveraged (server-enforced).

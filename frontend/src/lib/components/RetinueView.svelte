@@ -539,6 +539,7 @@
 		if (!old || untorn.length === 0) {
 			mcSwapSaving = true;
 			try {
+				// Not marked as a move, on purpose, though it can end the choice step: this is a sheet over Play.
 				await updateAsset(target.id, { is_main_character: true });
 				cancelMcSwap();
 			} catch (e) {

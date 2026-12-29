@@ -25,8 +25,9 @@ export const OWN_MOVE_MAX_MS = 3000;
 export const OWN_MOVE_HANG_MS = 10_000;
 
 /** Writes that change nothing about whose step it is. Every other POST, PUT, PATCH and DELETE is a
- *  move; a test holds every write the client makes to be one or the other. Paths are apiFetch's
- *  own, without "/api"; `[^/]+` stands for an id. */
+ *  move; a test holds every write the client makes to be one or the other. A write on one of
+ *  these that does end a step says so where it is sent (`apiFetch`'s third argument). Paths are
+ *  apiFetch's own, without "/api"; `[^/]+` stands for an id. */
 export const NOT_A_MOVE: RegExp[] = [
 	// Accounts, sign-in and the push subscription.
 	/^\/accounts(\/.*)?$/,
@@ -55,8 +56,9 @@ export const NOT_A_MOVE: RegExp[] = [
 	/^\/(laws|rumors|truths)\/[^/]+$/,
 ];
 
-export function isMove(method: string, path: string): boolean {
+export function isMove(method: string, path: string, saysMove = false): boolean {
 	if (method.toUpperCase() === 'GET') return false;
+	if (saysMove) return true;
 	const bare = path.split('?')[0];
 	return !NOT_A_MOVE.some((pattern) => pattern.test(bare));
 }
@@ -134,4 +136,4 @@ export function createOwnMove(deps: OwnMoveDeps): OwnMove {
 /** The tab's own. */
 export const ownMove: OwnMove = createOwnMove({ busy: apiBusy, now: () => performance.now() });
 
-watchWrites((method, path) => (isMove(method, path) ? ownMove.send() : null));
+watchWrites((method, path, saysMove) => (isMove(method, path, saysMove) ? ownMove.send() : null));

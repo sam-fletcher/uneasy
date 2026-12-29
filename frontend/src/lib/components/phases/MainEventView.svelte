@@ -85,6 +85,7 @@
 	import { copyGuard } from '#lib/copyGuard.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import { provideHeadingSlot } from '#lib/components/plans/shared/headingSlot.js';
+	import { provideStepRise, riseIn } from '#lib/motion/stepRise.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	interface Props {
@@ -449,6 +450,12 @@
 	const takeoverCopy = $derived((delayRevealActive || warGateTakeover || lateArrival != null) && !!heading?.watching);
 	const stepCopy = $derived(sceneCopy || mcCopy || takeoverCopy);
 
+	// ── The next step's panel rising in ──────────────────────────────────────
+	// Each panel below that takes another's place rises as it mounts (`use:riseIn`, and a plan's card
+	// in its StepCell). Whether the step on screen is the viewer's is noted here as their move goes
+	// out: a turn scene answers with its own copy rule, everything else with the heading's.
+	const stepRise = provideStepRise(() => (activeScene?.kind === 'turn' ? playCopy : !!heading?.watching));
+
 	// ── Who draws the heading ─────────────────────────────────────────────────
 	// The heading belongs at the top of the open step. This view draws it at the
 	// top of the play surface BY DEFAULT, so no state is ever left without one (a
@@ -703,17 +710,21 @@
 				identity; non-participants watch.
 			-->
 			{#if endgameVoteActive}
-				<EndgameVotePanel gameID={game.id} {players} {currentPlayerID} facilitatorID={game.facilitator_id} />
+				<div class="step-arrives" use:riseIn={stepRise.due}>
+					<EndgameVotePanel gameID={game.id} {players} {currentPlayerID} facilitatorID={game.facilitator_id} />
+				</div>
 			{:else if mcChoiceActive}
 				<div data-watching={mcCopy} use:copyGuard={mcCopy}>
-					<MainCharacterChoicePanel
-						gameID={game.id}
-						{assets}
-						{players}
-						currentPlayerID={mcCopy ? (heading?.copyOf ?? currentPlayerID) : currentPlayerID}
-						actingPlayerIDs={mcActingIDs}
-						copy={mcCopy}
-					/>
+					<div class="step-arrives" use:riseIn={stepRise.due}>
+						<MainCharacterChoicePanel
+							gameID={game.id}
+							{assets}
+							{players}
+							currentPlayerID={mcCopy ? (heading?.copyOf ?? currentPlayerID) : currentPlayerID}
+							actingPlayerIDs={mcActingIDs}
+							copy={mcCopy}
+						/>
+					</div>
 				</div>
 			{:else if warGateTakeover}
 				<!-- ── War-gate takeover ─────────────────────────────────────
@@ -724,89 +735,99 @@
 					whole play area, not a card under one.
 				-->
 				<div data-watching={takeoverCopy} use:copyGuard={takeoverCopy}>
-					<!-- Not keyed on whose copy it is: when the first payer pays and the copy moves to the next, the
-				     panel draws its copy fresh itself and leaves the viewer's own move (the Join pick) alone
-				     (MakeWarPanel's copyOfKey). -->
-					{#each warGateWarPlans as p (p.id)}
-						<div class="war-area">
-							<!-- One band above one panel already names the war. Name it here
-						     when two owe at once, or when its band is gone (a war that
-						     has just ended and left a surrender claim). -->
-							{#if nameWarInTakeover(p.id, takeoverPlanIDs, bandPlanIDs)}
-								<WarName plan={p} {players} />
-							{/if}
-							<LazyPlanPanel planType="make_war" ctx={takeoverCtx} plan={p} mode="resolve" />
-						</div>
-					{/each}
+					<div class="step-arrives" use:riseIn={stepRise.due}>
+						<!-- Not keyed on whose copy it is: when the first payer pays and the copy moves to the next, the
+					     panel draws its copy fresh itself and leaves the viewer's own move (the Join pick) alone
+					     (MakeWarPanel's copyOfKey). -->
+						{#each warGateWarPlans as p (p.id)}
+							<div class="war-area">
+								<!-- One band above one panel already names the war. Name it here
+							     when two owe at once, or when its band is gone (a war that
+							     has just ended and left a surrender claim). -->
+								{#if nameWarInTakeover(p.id, takeoverPlanIDs, bandPlanIDs)}
+									<WarName plan={p} {players} />
+								{/if}
+								<LazyPlanPanel planType="make_war" ctx={takeoverCtx} plan={p} mode="resolve" />
+							</div>
+						{/each}
+					</div>
 				</div>
 			{:else if delayRevealActive && delayRevealPlan}
 				<div data-watching={takeoverCopy} use:copyGuard={takeoverCopy}>
-					{#if delayRevealPlan.plan_type === 'make_war'}
-						<!-- Not keyed: the war's panel draws its copy fresh itself and leaves the viewer's own move
-						     (the Join pick) alone when whose copy it is changes (MakeWarPanel's copyOfKey). -->
-						<div class="war-area">
-							<!-- No band yet: the war has no row until this vote closes. -->
-							<WarName plan={delayRevealPlan} {players} />
-							<LazyPlanPanel planType="make_war" ctx={takeoverCtx} plan={delayRevealPlan} mode="delayReveal" />
-						</div>
-					{:else if delayRevealPlan.plan_type === 'clandestinely_liaise'}
-						<!-- Keyed on whose copy it is, so when the first voter votes and the copy moves to the next,
-						     the step is drawn fresh (as ResolvingCard does). -->
-						{#key takeoverCopyOf}
-							<LazyPlanPanel
-								planType="clandestinely_liaise"
-								ctx={takeoverCtx}
-								plan={delayRevealPlan}
-								mode="delayReveal"
-							/>
-						{/key}
-					{/if}
+					<div class="step-arrives" use:riseIn={stepRise.due}>
+						{#if delayRevealPlan.plan_type === 'make_war'}
+							<!-- Not keyed: the war's panel draws its copy fresh itself and leaves the viewer's own move
+							     (the Join pick) alone when whose copy it is changes (MakeWarPanel's copyOfKey). -->
+							<div class="war-area">
+								<!-- No band yet: the war has no row until this vote closes. -->
+								<WarName plan={delayRevealPlan} {players} />
+								<LazyPlanPanel planType="make_war" ctx={takeoverCtx} plan={delayRevealPlan} mode="delayReveal" />
+							</div>
+						{:else if delayRevealPlan.plan_type === 'clandestinely_liaise'}
+							<!-- Keyed on whose copy it is, so when the first voter votes and the copy moves to the next,
+							     the step is drawn fresh (as ResolvingCard does). -->
+							{#key takeoverCopyOf}
+								<LazyPlanPanel
+									planType="clandestinely_liaise"
+									ctx={takeoverCtx}
+									plan={delayRevealPlan}
+									mode="delayReveal"
+								/>
+							{/key}
+						{/if}
+					</div>
 				</div>
 			{:else if lateArrival}
 				<div data-watching={takeoverCopy} use:copyGuard={takeoverCopy}>
 					<!-- Keyed: two can be due on one row, and the second is another player's step. -->
 					{#key lateArrival.id}
-						<LateArrivalStep
-							gameID={game.id}
-							row={game.current_row}
-							arrival={lateArrival}
-							{plans}
-							{players}
-							copy={takeoverCopy}
-						/>
+						<div class="step-arrives" use:riseIn={stepRise.due}>
+							<LateArrivalStep
+								gameID={game.id}
+								row={game.current_row}
+								arrival={lateArrival}
+								{plans}
+								{players}
+								copy={takeoverCopy}
+							/>
+						</div>
 					{/key}
 				</div>
 			{:else if activeScene && activeScene.kind === 'turn'}
 				<div data-watching={playCopy} use:copyGuard={playCopy}>
-					<SceneDetailsPanel
-						gameID={game.id}
-						scene={activeScene}
-						peers={activeScenePeers}
-						{assets}
-						{players}
-						{currentPlayerID}
-						{isFocusPlayer}
-						copy={playCopy}
-						turn={sceneTurn}
-						actingIDs={rowState?.acting_player_ids ?? []}
-						{onOpenChat}
-						onSceneEnded={onSceneRefresh}
-					/>
+					<div class="step-arrives" use:riseIn={stepRise.due}>
+						<SceneDetailsPanel
+							gameID={game.id}
+							scene={activeScene}
+							peers={activeScenePeers}
+							{assets}
+							{players}
+							{currentPlayerID}
+							{isFocusPlayer}
+							copy={playCopy}
+							turn={sceneTurn}
+							actingIDs={rowState?.acting_player_ids ?? []}
+							{onOpenChat}
+							onSceneEnded={onSceneRefresh}
+						/>
+					</div>
 				</div>
 			{:else if rowState?.kind === 'scene_setting' && game.focus_player_id != null}
 				{#key sceneFormKey}
 					<div data-watching={sceneCopy} use:copyGuard={sceneCopy}>
-						<SceneSetupForm
-							gameID={game.id}
-							{assets}
-							{players}
-							currentPlayerID={sceneScreenPlayer}
-							onSceneStarted={onSceneRefresh}
-							readOnly={!isFocusPlayer}
-							draft={sceneSetupDraft}
-							isFirstScene={sceneRow === 1}
-							row={sceneRow}
-						/>
+						<div class="step-arrives" use:riseIn={stepRise.due}>
+							<SceneSetupForm
+								gameID={game.id}
+								{assets}
+								{players}
+								currentPlayerID={sceneScreenPlayer}
+								onSceneStarted={onSceneRefresh}
+								readOnly={!isFocusPlayer}
+								draft={sceneSetupDraft}
+								isFirstScene={sceneRow === 1}
+								row={sceneRow}
+							/>
+						</div>
 					</div>
 				{/key}
 			{/if}

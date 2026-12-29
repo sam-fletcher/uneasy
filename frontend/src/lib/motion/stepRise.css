@@ -1,0 +1,39 @@
+/* A step rising into its place (lib/motion/stepRise.ts). `backwards`: nothing is left on it
+   afterwards, where a transform or an opacity would keep a sheet opened from inside it from covering
+   the screen. No `to` keyframe, so a watcher's copy fades up to its own grey and no further. */
+.step-rising {
+	animation: step-rise 220ms ease-out backwards;
+}
+
+/* Over an old body that is fading out (shared/StepCell.svelte). */
+.step-rising.step-after-old {
+	animation-delay: 80ms;
+}
+
+/* A panel's box while it arrives, standing where its content stood in the column. */
+.step-arrives {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	min-width: 0;
+}
+
+@keyframes step-rise {
+	from {
+		translate: 0 8px;
+		opacity: 0;
+	}
+}
+
+@keyframes step-fade-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.step-rising,
+	.step-rising.step-after-old {
+		animation: step-fade-in 120ms linear backwards;
+	}
+}

@@ -244,6 +244,12 @@ test('the last claim ranks by points: straight to the closing, whose board draws
 	await Promise.all([visitTable(alice.page, gameID), visitTable(bob.page, gameID)]);
 	await expect(tableTitle(alice.page)).toHaveText('Prologue · Round 3');
 
+	// bob has a category open and is scrolled to its foot as the closing takes the choosing's place.
+	const view = bob.page.locator('.prologue-view');
+	await bob.page.locator('.sheet-header').last().click();
+	await view.evaluate((el) => (el.scrollTop = el.scrollHeight));
+	expect(await view.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+
 	// No declare, no spend: the claim ranks all three tracks and the game is at the closing.
 	const sheets = await (await alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
 	const last = Object.values(seats).find((s) => s.id === sheets.current_player_id)!;
@@ -253,6 +259,8 @@ test('the last claim ranks by points: straight to the closing, whose board draws
 	await expect(stepHeading(bob.page)).toContainText('Get ready for the Main Event');
 	await expect(headings(bob.page)).toHaveCount(1);
 	await expect(bob.page.getByText(/Spend\s+ANY|ranking$/)).toHaveCount(0);
+	// A new step opens at its top.
+	expect(await view.evaluate((el) => el.scrollTop)).toBe(0);
 
 	// The kept scores come from the server, never from this screen's guess: the same nine numbers as the
 	// closing state, each drawn from 100.

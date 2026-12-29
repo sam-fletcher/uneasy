@@ -100,7 +100,11 @@ function draw(viewer: number, sceneSetupDraft: SceneSetupDraft | null = null): s
 /** The form and the switch around it. */
 function form(html: string): { on: string | undefined; markup: string } {
 	const at = html.indexOf('<section class="scene-setup');
-	const on = html.slice(0, at).match(/<div data-watching="(true|false)">\s*(?:<!--[\s\S]*?-->\s*)*$/)?.[1];
+	// The box the form arrives in (lib/motion/stepRise.ts) stands between the switch and the form.
+	const on = html
+		.slice(0, at)
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.match(/<div data-watching="(true|false)">\s*<div class="step-arrives">\s*$/)?.[1];
 	return {
 		on,
 		markup: html.slice(at, html.indexOf('</section>', html.indexOf('Begin Scene', at)) + '</section>'.length),

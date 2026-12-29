@@ -146,6 +146,9 @@ const MOVES: Record<string, string> = {
 	'/': 'late-arrivals/1/arrive reveals/1/submit',
 };
 
+/** The writes on a route that is otherwise no move, which say so where they are sent. */
+const SAID = ['PUT /assets/1'];
+
 /** Where the bracket opened just before `from` closes, skipping over nested ones. */
 function closing(source: string, from: number): number {
 	let depth = 1;
@@ -179,8 +182,8 @@ const mentions = (source: string) =>
 		.match(/\bapiFetch\b/g)?.length ?? 0;
 
 /** Each `apiFetch` call in a source, with its path and method. */
-function calls(source: string): { method: string; path: string }[] {
-	const found: { method: string; path: string }[] = [];
+function calls(source: string): { method: string; path: string; saysMove: boolean }[] {
+	const found: { method: string; path: string; saysMove: boolean }[] = [];
 	const call = /\bapiFetch(<[^()]*>)?\(/g;
 	for (let m = call.exec(source); m; m = call.exec(source)) {
 		if (/function\s+$/.test(source.slice(0, m.index))) continue; // the helper itself
@@ -198,7 +201,7 @@ function calls(source: string): { method: string; path: string }[] {
 		if (method == null && init.replace(/[\s,{}]|signal(:\s*[\w.?]+)?/g, '') !== '') {
 			throw new Error(`a method this test cannot read: ${args}`);
 		}
-		found.push({ method: method ?? 'GET', path: filled(args.slice(1, end)) });
+		found.push({ method: method ?? 'GET', path: filled(args.slice(1, end)), saysMove: /\bmove:\s*true\b/.test(init) });
 	}
 	return found;
 }
@@ -232,11 +235,16 @@ describe("every write the client makes is a move or isn't", () => {
 	});
 
 	it('lists every move', () => {
-		const moves = writes.filter((c) => isMove(c.method, c.path)).map((c) => `${c.method} ${c.path}`);
-		const listed = Object.entries(MOVES).flatMap(([prefix, names]) =>
-			names.split(' ').map((n) => `POST ${prefix}${n}`),
-		);
+		const moves = writes.filter((c) => isMove(c.method, c.path, c.saysMove)).map((c) => `${c.method} ${c.path}`);
+		const listed = Object.entries(MOVES)
+			.flatMap(([prefix, names]) => names.split(' ').map((n) => `POST ${prefix}${n}`))
+			.concat(SAID);
 		expect([...new Set(moves)].sort()).toEqual(listed.sort());
+	});
+
+	it('counts the choice panel’s promote, and no other edit of an asset', () => {
+		const edits = writes.filter((c) => c.method === 'PUT' && c.path === '/assets/1');
+		expect(edits.map((c) => isMove(c.method, c.path, c.saysMove)).sort()).toEqual([false, true]);
 	});
 
 	it('has no pattern that matches nothing', () => {

@@ -74,6 +74,7 @@
 	import { provideActiveRoll } from './plans/demand/activeRollContext';
 	import { rollDrawnOn, rollOwnedBy } from '#lib/plans/rollOwnership.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { riseIn, useStepRise } from '#lib/motion/stepRise.js';
 	import DieMark from '#lib/components/shared/DieMark.svelte';
 
 	const TRACKS: RankingCategory[] = ['power', 'knowledge', 'esteem'];
@@ -421,6 +422,16 @@
 		return untrack(() => headingSlot?.claim());
 	});
 
+	// The plan rows land after the step does (eligibility is read as it arrives), and they are what
+	// rises, with the help row above them: the heading, the wait and Refresh stay still. Not if
+	// Refresh has been opened meanwhile, which the rows would push down under the player's thumb.
+	const stepRise = useStepRise();
+	let rowsArrive = () => false;
+	$effect.pre(() => {
+		if (prepShown) untrack(() => (rowsArrive = stepRise.later()));
+	});
+	const rowsRise = () => openRow !== 'refresh' && !readerOpen.has('refresh') && rowsArrive();
+
 	provideStepFrame(() => ({
 		plans,
 		roll,
@@ -543,36 +554,38 @@
 			{:else if planCells.size === 0}
 				<p class="muted">No plans available to prepare this turn.</p>
 			{:else}
-				<!-- The help row for the whole stage, shut, above the plans. It shows while an
-			     update is ahead: the same rows the rank marks are drawn on. -->
-				{#if updateAhead}
-					<HelpDisclosure title="How preparing a plan works" id="prep-help-body">
-						<PrepareHelp />
-					</HelpDisclosure>
-				{/if}
+				<div class="step-arrives prep-rows" use:riseIn={rowsRise}>
+					<!-- The help row for the whole stage, shut, above the plans. It shows while an
+				     update is ahead: the same rows the rank marks are drawn on. -->
+					{#if updateAhead}
+						<HelpDisclosure title="How preparing a plan works" id="prep-help-body">
+							<PrepareHelp />
+						</HelpDisclosure>
+					{/if}
 
-				<!-- Twelve disclosure rows in three tracks, in the order the rankings update
-			     them and the plans in the order the book's sheets print them. The
-			     headings share Power's line: RANK at the left over the marks, DELAY at
-			     the right over the delay words. -->
-				{#each TRACKS as track, trackIdx (track)}
-					<div class="plan-track">
-						<div class="track-line">
-							<span class="column-word">{trackIdx === 0 ? 'Rank' : ''}</span>
-							<span class="track-name">
-								<span class="rule"></span>
-								<h3 class="sub-heading">{TRACK_LABEL[track]}</h3>
-								<span class="rule"></span>
-							</span>
-							<span class="column-word end">{trackIdx === 0 ? 'Delay' : ''}</span><span class="caret-slot"></span>
+					<!-- Twelve disclosure rows in three tracks, in the order the rankings update
+				     them and the plans in the order the book's sheets print them. The
+				     headings share Power's line: RANK at the left over the marks, DELAY at
+				     the right over the delay words. -->
+					{#each TRACKS as track, trackIdx (track)}
+						<div class="plan-track">
+							<div class="track-line">
+								<span class="column-word">{trackIdx === 0 ? 'Rank' : ''}</span>
+								<span class="track-name">
+									<span class="rule"></span>
+									<h3 class="sub-heading">{TRACK_LABEL[track]}</h3>
+									<span class="rule"></span>
+								</span>
+								<span class="column-word end">{trackIdx === 0 ? 'Delay' : ''}</span><span class="caret-slot"></span>
+							</div>
+							<div>
+								{#each TRACK_ORDER[track] as pt (pt)}
+									{@render planRow(pt, track)}
+								{/each}
+							</div>
 						</div>
-						<div>
-							{#each TRACK_ORDER[track] as pt (pt)}
-								{@render planRow(pt, track)}
-							{/each}
-						</div>
-					</div>
-				{/each}
+					{/each}
+				</div>
 			{/if}
 
 			<!-- Refresh is its own section, and never waits on eligibility: it is the
