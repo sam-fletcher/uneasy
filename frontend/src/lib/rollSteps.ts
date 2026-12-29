@@ -15,19 +15,19 @@ export const FIRST_STOP_MS = 700;
 export const REVEAL_GAP_MS = 380;
 export const REVEAL_SPAN_MS = 2800;
 /** Every number showing, nothing moving, before the sorting. */
-export const BEAT_MS = 900;
+export const BEAT_MS = 1200;
 /** Between the dice that move in the sorting: this far apart, then sharing the span. */
-export const SORT_GAP_MS = 340;
-export const SORT_SPAN_MS = 2400;
+export const SORT_GAP_MS = 460;
+export const SORT_SPAN_MS = 3250;
 
 /** How long a die takes to move: up to a space or a stack (fast, then settling), or down to the die
  *  that took it (gathering speed). */
-export const UP_MS = 240;
-export const DOWN_MS = 200;
+export const UP_MS = 400;
+export const DOWN_MS = 333;
 /** A struck pair shrinking into one place. */
-export const SHRINK_MS = 180;
+export const SHRINK_MS = 300;
 /** The word comes this long after the last die has settled. */
-export const WORD_AFTER_MS = 200;
+export const WORD_AFTER_MS = 300;
 /** The button comes this long after the word. */
 export const BUTTON_AFTER_MS = 500;
 

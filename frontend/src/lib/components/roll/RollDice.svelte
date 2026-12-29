@@ -27,7 +27,7 @@
 	} from '#lib/assetPeek.svelte.js';
 	import { playerColorByID } from '#lib/playerColor.js';
 	import { dieLabel, repeatDieIds, sharedPlaceWords } from '#lib/rollDice.js';
-	import type { RollFall } from '#lib/rollSteps.js';
+	import { DOWN_MS, SHRINK_MS, UP_MS, type RollFall } from '#lib/rollSteps.js';
 	import {
 		ROW_PX,
 		STAGE_PX,
@@ -165,7 +165,16 @@
 		tops ? `translate(${fitX(spot.x, width)}px, ${tops[spot.zone] + spot.y}px)` : '';
 </script>
 
-<div class="stage" class:running class:measured={tops != null} bind:this={stage} style:width="min({STAGE_PX}px, 100%)">
+<div
+	class="stage"
+	class:running
+	class:measured={tops != null}
+	bind:this={stage}
+	style:width="min({STAGE_PX}px, 100%)"
+	style:--up-ms="{UP_MS}ms"
+	style:--down-ms="{DOWN_MS}ms"
+	style:--shrink-ms="{SHRINK_MS}ms"
+>
 	{#if tokenRoll}
 		<p class="head">Tokens</p>
 		<p class="rule">One for each different face</p>
@@ -408,19 +417,20 @@
 	}
 
 	/* ── The fall ──────────────────────────────────────────────────────────
-	   Only while it runs: a skip to the end, and a second look, arrive still. The times are rollSteps':
-	   up and along 240ms, down 200ms, a struck pair shrinking 180ms. */
+	   Only while it runs: a skip to the end, and a second look, arrive still. The times are rollSteps'
+	   (UP_MS, DOWN_MS and SHRINK_MS, passed in on .stage as --up-ms, --down-ms and --shrink-ms, so the
+	   clock and these can't disagree): up and along, down, a struck pair shrinking. */
 	@media (prefers-reduced-motion: no-preference) {
 		.running .die,
 		.running .space {
-			transition: transform 240ms cubic-bezier(0.2, 0.8, 0.3, 1);
+			transition: transform var(--up-ms) cubic-bezier(0.2, 0.8, 0.3, 1);
 		}
 		.running .die.in-against {
-			transition: transform 200ms ease-in;
+			transition: transform var(--down-ms) ease-in;
 		}
 		.running .tile,
 		.running .glyph {
-			transition: transform 180ms ease-out;
+			transition: transform var(--shrink-ms) ease-out;
 		}
 
 		.running .tile.blank {

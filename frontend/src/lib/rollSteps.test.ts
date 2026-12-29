@@ -139,16 +139,28 @@ describe('the end', () => {
 		}
 	});
 
-	// The longest: every die for the roll moves in the sorting. Where fewer do, it ends sooner.
-	it('takes under seven seconds for seven dice and about eight at most for thirteen', () => {
-		for (const [n, against, least, most] of [
-			[5, 2, 6000, 7000],
-			[9, 4, 6000, 8000],
-			[13, 0, 6000, 8200],
+	// The longest: every die for the roll moves in the sorting, and none is struck. Fewer that move end
+	// sooner. Measured: 8.14 s for seven dice and 9.14 s for thirteen, so the limits are 8.2 s and 9.2 s.
+	it('takes about eight seconds at most for seven dice, and about nine for thirteen', () => {
+		for (const [n, against, most] of [
+			[7, 0, 8200],
+			[9, 4, 9200],
+			[13, 0, 9200],
 		] as const) {
 			const f = rollFall(dice(new Array(n).fill(3), new Array(against).fill(5)), 6);
-			expect(f.buttonAt).toBeGreaterThan(least);
 			expect(f.buttonAt).toBeLessThan(most);
+		}
+	});
+
+	// The shortest: one die for the roll moves, the rest stay against. Measured: 5.38 s for seven dice
+	// and 5.90 s for thirteen, so the limits are 5.0 s and 5.5 s.
+	it('takes about five seconds at least for seven dice, and about five and a half for thirteen', () => {
+		for (const [against, least] of [
+			[6, 5000],
+			[12, 5500],
+		] as const) {
+			const f = rollFall(dice([3], new Array(against).fill(5)), 1);
+			expect(f.buttonAt).toBeGreaterThan(least);
 		}
 	});
 
