@@ -1,5 +1,5 @@
 ---
-title: "For the owner: four checks only a real phone can do"
+title: "For the owner: five checks only a real phone can do"
 order: 95
 ---
 
@@ -12,3 +12,6 @@ and delete this file (or edit what's left) in the coordinator's next setup PR.
   handles, no magnifier and no system callout, and lifting the finger doesn't also show the
   message's time; a tap still shows it, and a scroll over the feed doesn't open the sheet.
 - [ ] A redeploy mid-game with two clients open: both reconnect without a manual refresh.
+- [ ] An iPhone's keyboard at the table, in Safari and from the Home Screen: in Chat during a
+  festivity, the message box sits just above the keyboard with the history over it; closing the
+  keyboard leaves the table filling the whole screen.
