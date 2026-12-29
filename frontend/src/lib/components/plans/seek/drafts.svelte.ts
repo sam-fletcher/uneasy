@@ -78,6 +78,7 @@ export class SeekDrafts {
 		reveal: new UnansweredMove(),
 		truth: new UnansweredMove(),
 		ask: new UnansweredMove(),
+		answer: new UnansweredMove(),
 	};
 
 	/** The panel passes the server's counts on as they change. */

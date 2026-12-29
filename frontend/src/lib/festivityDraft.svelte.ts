@@ -69,6 +69,15 @@ class HostMakeDraft {
 	 *  time the count of makes taken moves (#lib/plans/unansweredMove). */
 	readonly unanswered = new UnansweredMove();
 
+	/** The box a make's step is saved beside (lib/plans/unansweredMove): the first it types in. Taking a
+	 *  centered peer types nothing. */
+	wordsOf(choice: string): SavedText | undefined {
+		if (choice === 'spread_rumor') return this.#rumor;
+		if (choice === 'introduce_peer') return this.#peerName;
+		if (choice === 'challenge_duel') return this.#duelPlace;
+		return undefined;
+	}
+
 	/** Start (or keep) the draft for this plan. The same plan keeps what was picked. */
 	begin(planId: number, owner: SavedTextOwner | null): void {
 		this.#owner = owner;

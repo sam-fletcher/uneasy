@@ -2,7 +2,7 @@ import { test, expect, request as pwRequest, type Browser, type BrowserContext, 
 import { E2E } from './baseUrl';
 import { cleanupGameAfterEach, expectWaitingOn, visitTable } from './helpers';
 import { holdReads } from './helpers/sockets';
-import { answerNext, dropNext, flakyAnswers, loseNext, OFFLINE } from './helpers/lost_answer';
+import { answerNext, dropNext, flakyAnswers, loseNext, OFFLINE, relayedStatus, relayNext } from './helpers/lost_answer';
 import { playTurnScene } from './helpers/turn_scene';
 import * as SA from './helpers/seek_answers';
 import * as CH from './helpers/chronicle_histories';
@@ -139,6 +139,38 @@ test('a second truth that never arrived keeps its words when the first turns out
 
 	await expect(page.getByText('1 remaining.')).toBeVisible();
 	await expect(truthBox(page)).toHaveValue(second);
+});
+
+test('a truth tapped again before the load is declared once, and can still be declared twice on purpose', async ({
+	browser,
+}) => {
+	const t = await twoTruthsOwed(browser);
+	const page = await t.alice.ctx.newPage();
+	await flakyAnswers(page, '.');
+	const state = await holdReads(page, /\/api\/tables\/\d+\/state/);
+	await visitTable(page, t.gameID);
+	const words = 'The wells are salted.';
+	const declared = async () =>
+		(await SA.getPlan(t.alice.ctx.request, t.planID)).resolution_data?.seek_answers?.declared_truths;
+	await truthBox(page).fill(words);
+	state.arm(true);
+	await loseNext(page, /declare-truth/);
+	await declare(page).click();
+	await expect.poll(() => state.held()).toBeGreaterThan(0);
+	await expect(declare(page)).toBeEnabled({ timeout: 10_000 });
+
+	// The same tap again, over the old form: answered as the first was, so the box clears.
+	await declare(page).click();
+	await expect(truthBox(page)).toHaveValue('');
+	expect(await declared()).toEqual([words]);
+	state.arm(false);
+	while (state.held() > 0) state.release();
+	await expect(page.getByText('1 remaining.')).toBeVisible();
+
+	// The player has seen the first land: the same words again are a second truth.
+	await truthBox(page).fill(words);
+	await declare(page).click();
+	await expect.poll(declared).toEqual([words, words]);
 });
 
 test("a truth's late load is not taken for the next one, which never arrived", async ({ browser }) => {
@@ -282,6 +314,42 @@ test("a host's Make that landed with its answer lost is not left picked to be ta
 	await expect(words).toHaveCount(0);
 	await expect(alice.getByRole('button', { name: 'Take this Make (1 left)' })).toBeDisabled();
 	await expectNoOfflineLine(alice);
+});
+
+test("a host's Make tapped again before the load is taken once", async ({ browser }) => {
+	const g = await HF.seedHFGame(browser);
+	track(g.gameID);
+	const planID = await HF.startFestivity(g);
+	await HF.optOut(g, 'bob', planID);
+	const alice = await g.ctx.alice.newPage();
+	await flakyAnswers(alice, '.');
+	const state = await holdReads(alice, /\/api\/tables\/\d+\/state/);
+	await visitTable(alice, g.gameID);
+	const chip = alice.getByRole('button', { name: 'Spread a new rumor' });
+	const words = alice.getByRole('textbox', { name: 'Rumor text' });
+	const take = alice.getByRole('button', { name: 'Take this Make (2 left)' });
+	await chip.click();
+	await words.fill('The host waters the wine.');
+	state.arm(true);
+	await loseNext(alice, /host-choice/);
+	await take.click();
+	await expect.poll(() => state.held()).toBeGreaterThan(0);
+	await expect(take).toBeEnabled({ timeout: 10_000 });
+
+	// The server doesn't keep a Make's words, so it can only say that one is recorded.
+	await relayNext(alice, /host-choice/);
+	await take.click();
+	await expect.poll(() => relayedStatus(alice)).toBe(409);
+	const refusal = alice.getByText('that choice is already recorded');
+	await expect(refusal).toBeVisible();
+	state.arm(false);
+	while (state.held() > 0) state.release();
+
+	await expect(alice.getByText('1 of 2 taken')).toBeVisible();
+	await expect(chip).toHaveAttribute('aria-pressed', 'false');
+	await expect(words).toHaveCount(0);
+	await expect(refusal).toHaveCount(0);
+	expect((await HF.festivity(g, planID)).host_makes_taken).toEqual(['spread_rumor']);
 });
 
 test("a host's second rumor that never arrived keeps its words when the first turns out to have landed", async ({

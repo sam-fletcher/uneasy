@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sentUnlessEdited, UnansweredMove } from './unansweredMove.svelte';
 import { SavedText } from '#lib/savedText.svelte.js';
 import { ApiError } from '#lib/api/index.js';
@@ -82,20 +82,19 @@ describe('a move whose answer was lost', () => {
 	});
 
 	it('still waits for a thing refused on its second send: the first may have landed', () => {
-		const { move, landed } = two('A');
+		const { move, next } = two('A');
 		move.failed(refused);
 		move.seen(2);
-		expect(landed).toHaveBeenCalledTimes(1);
+		expect(next).toHaveBeenCalledTimes(1);
 	});
 
-	it('two rises after A, A and C prove an A landed, and may both be As: C waits', () => {
-		const { move, landed, next } = two('A');
+	it('two copies of one thing carry one step, so two rises after A, A and C are an A and a C', () => {
+		const { move, next } = two('A');
 		const last = vi.fn();
 		move.sent(1, 'C', last);
 		move.seen(3);
 		expect(next).toHaveBeenCalledTimes(1);
-		expect(landed).not.toHaveBeenCalled();
-		expect(last).not.toHaveBeenCalled();
+		expect(last).toHaveBeenCalledTimes(1);
 	});
 
 	it("an answered send keeps its place until the count shows it, so its rise isn't taken for the next", () => {
@@ -119,14 +118,14 @@ describe('a move whose answer was lost', () => {
 		expect(next).not.toHaveBeenCalled();
 	});
 
-	it("leaves an answered send's own form to the success path", () => {
+	it("leaves an answered retry's form to the success path, the first copy's with it", () => {
 		const { move, landed } = held();
 		const retry = vi.fn();
 		move.sent(1, 'A', retry);
-		move.answered();
+		move.answered(2);
 		move.seen(3);
 		expect(retry).not.toHaveBeenCalled();
-		expect(landed).toHaveBeenCalledTimes(1);
+		expect(landed).not.toHaveBeenCalled();
 	});
 
 	it('starts over once the count has covered every send', () => {
@@ -150,7 +149,6 @@ describe('a move whose answer was lost', () => {
 	it.each([
 		['no answer', new ApiError('no network', 0)],
 		['a failed server', new ApiError('broke', 500)],
-		['an already-done refusal', new ApiError('already done', 409)],
 	])('still waits after %s', (_, err) => {
 		const { move, landed } = held();
 		move.failed(err);
@@ -159,13 +157,112 @@ describe('a move whose answer was lost', () => {
 	});
 });
 
+// The server's half: handler/move_step.go.
+describe('the step a move goes with', () => {
+	const noAnswer = new ApiError('no network', 0);
+	const stale = new ApiError('that choice is already recorded', 409);
+	const none = () => {};
+
+	it('is the done-count, held while the same move has no answer', () => {
+		const move = new UnansweredMove();
+		expect(move.sent(1, 'A', none)).toBe(1);
+		move.failed(noAnswer);
+		// The count has risen, but with B out too it may be B's.
+		move.sent(1, 'B', none);
+		move.failed(noAnswer);
+		expect(move.sent(2, 'A', none)).toBe(1);
+	});
+
+	it('is a new one once the page shows the first landed', () => {
+		const move = new UnansweredMove();
+		move.sent(1, 'A', none);
+		move.failed(noAnswer);
+		move.seen(2);
+		expect(move.sent(2, 'A', none)).toBe(2);
+	});
+
+	it('is a new one once the server has answered, though the page has not read the count', () => {
+		const move = new UnansweredMove();
+		move.sent(1, 'A', none);
+		move.answered(2);
+		expect(move.sent(1, 'A', none)).toBe(2);
+	});
+
+	it.each([
+		['compared', true],
+		['not compared', false],
+	])('is a new one after a refusal, when %s', (_, compared) => {
+		const move = new UnansweredMove();
+		move.sent(1, 'A', none, { compared });
+		move.failed(noAnswer);
+		move.sent(1, 'A', none, { compared });
+		move.failed(stale);
+		expect(move.sent(2, 'A', none, { compared })).toBe(2);
+	});
+
+	describe('through a reload', () => {
+		const box = () => new SavedText(() => 'uneasy:text:1:2:plan:3:truth');
+		const typed = (words = 'The wells are salted.') => {
+			const draft = box();
+			draft.value = words;
+			return draft;
+		};
+		const send = (draft: SavedText, done: number, picked = 'A', landed = none) =>
+			new UnansweredMove().sent(done, [picked, draft.value], landed, { draft });
+
+		beforeEach(() => {
+			const map = new Map<string, string>();
+			vi.stubGlobal('window', {
+				localStorage: {
+					getItem: (k: string) => map.get(k) ?? null,
+					setItem: (k: string, v: string) => map.set(k, v),
+					removeItem: (k: string) => map.delete(k),
+				},
+			});
+		});
+		afterEach(() => vi.unstubAllGlobals());
+
+		it('is the one the draft was first sent on', () => {
+			send(typed(), 0);
+			expect(send(box(), 1)).toBe(0);
+		});
+
+		it('is a new one for other words, or other picks under the same ones', () => {
+			send(typed(), 0);
+			expect(send(box(), 1, 'B')).toBe(1);
+			expect(send(typed('The bridge is down.'), 2)).toBe(2);
+		});
+
+		it('is a new one once a send was turned down', () => {
+			const move = new UnansweredMove();
+			const draft = typed();
+			move.sent(0, ['A', draft.value], none, { draft });
+			move.failed(stale);
+			expect(send(box(), 1)).toBe(1);
+		});
+
+		it('clears the form when a repeat of a send that landed is refused', () => {
+			send(typed(), 0);
+			const move = new UnansweredMove();
+			const landed = vi.fn();
+			const draft = box();
+			move.sent(1, ['A', draft.value], landed, { draft });
+			move.failed(stale);
+			expect(landed).toHaveBeenCalledTimes(1);
+		});
+	});
+});
+
 describe('every order of up to four sends and the loads between them', () => {
-	// What becomes of a send. 'late' landed, but not until after everything else; 'dropped' never reached the
-	// server. Both, like 'lost', look the same to the page: no answer.
+	// What becomes of a send. 'late' arrives after everything else; 'dropped' never does. Both, like 'lost',
+	// look the same to the page: no answer. 'refused' is one the server turns down for what is in it.
 	const OUTCOMES = ['answered', 'lost', 'late', 'dropped', 'refused'] as const;
 	type Outcome = (typeof OUTCOMES)[number];
 	const noAnswer = new ApiError('no network', 0);
 	const refused = new ApiError('not that one', 422);
+	// The server's three ways with a second copy (handler/move_step.go): a step, and the same words at it are
+	// answered as taken; a step, and any passed one is refused; no step, the thing it names being spent.
+	type Server = 'compared' | 'counted' | 'once';
 
 	/** Every way the sends can repeat one another's words: 'A', 'AA' 'AB', 'AAA' 'AAB' 'ABA' … */
 	const wordings = (n: number): string[] =>
@@ -175,61 +272,95 @@ describe('every order of up to four sends and the loads between them', () => {
 
 	/** Plays one order. A load may arrive while each send is out, the server done with it, and after its
 	 *  answer or failure (bits of `loads`), and one always comes at the end. */
-	function play(words: string, ends: Outcome[], loads: number) {
+	function play(server: Server, words: string, ends: Outcome[], loads: number) {
 		const move = new UnansweredMove();
-		let server = 0;
+		const kept: string[] = [];
 		let page = 0;
-		const landed = new Set<string>();
 		const cleared = new Set<string>();
+		/** Words the player has been told are in: by an answer, a cleared form, or a refusal of a copy. */
+		const told = new Set<string>();
+		const acknowledged = new Set<string>();
 		let wrong = false;
+		let doubled = false;
 		const load = () => {
-			page = server;
+			page = kept.length;
 			move.seen(page);
 		};
-		const land = (w: string) => {
-			server++;
-			landed.add(w);
+		/** The server has this copy's move already: it says so rather than look at what is in it. */
+		const has = (w: string, step: number) => (server === 'once' ? kept.includes(w) : step !== kept.length);
+		/** Whether the server answers a copy as taken. */
+		const arrive = (w: string, step: number, knew: boolean) => {
+			if (has(w, step)) {
+				if (server === 'compared' && kept[step] === w) return true;
+				if (kept.includes(w)) told.add(w);
+				return false;
+			}
+			doubled ||= kept.includes(w) && !knew;
+			kept.push(w);
+			return true;
 		};
+		let late: { w: string; arrives: () => void }[] = [];
 		ends.forEach((end, i) => {
 			const w = words[i]!;
-			move.sent(page, w, () => {
+			const knew = told.has(w);
+			const landed = () => {
 				cleared.add(w);
-				wrong ||= !landed.has(w);
-			});
-			if (end === 'answered' || end === 'lost') land(w);
+				told.add(w);
+				wrong ||= !kept.includes(w);
+			};
+			const step = move.sent(page, w, landed, { compared: server === 'compared' });
+			// One the server would turn down for what is in it, it answers as above if it has the move.
+			const arrives = end === 'answered' || end === 'lost' || (end === 'refused' && has(w, step));
+			const took = arrives && arrive(w, step, knew);
+			if (end === 'late') late.push({ w, arrives: () => arrive(w, step, knew) });
+			// What is turned down is turned down for a copy still on its way too.
+			if (end === 'refused' && !took) late = late.filter((copy) => copy.w !== w);
 			if (loads & (1 << (2 * i))) load();
-			if (end === 'answered') move.answered();
-			else move.failed(end === 'refused' ? refused : noAnswer);
+			if ((end === 'answered' || end === 'refused') && took) {
+				acknowledged.add(w);
+				told.add(w);
+				move.answered(server === 'once' ? undefined : kept.length);
+			} else {
+				move.failed(end === 'refused' || end === 'answered' ? refused : noAnswer);
+			}
 			if (loads & (1 << (2 * i + 1))) load();
 		});
-		ends.forEach((end, i) => end === 'late' && land(words[i]!));
+		late.forEach((copy) => copy.arrives());
 		load();
-		return { wrong, cleared };
+		return { wrong, doubled, kept, cleared, acknowledged };
 	}
 
-	it('never clears words that did not land, and always clears a single lost send that did', () => {
-		let orders = 0;
-		const failures = new Set<string>();
-		for (let n = 1; n <= 4; n++) {
-			for (const words of wordings(n)) {
-				for (const ends of outcomes(n)) {
-					const unanswered = ends.flatMap((end, i) => (end === 'answered' || end === 'refused' ? [] : [i]));
-					const single = unanswered.length === 1 && ends[unanswered[0]!] !== 'dropped' ? unanswered[0]! : null;
-					for (let loads = 0; loads < 1 << (2 * n); loads++) {
-						orders++;
-						const { wrong, cleared } = play(words, ends, loads);
-						if (wrong) failures.add(`cleared words that did not land: ${words} ${ends.join()}`);
-						if (single != null && !cleared.has(words[single]!)) {
-							failures.add(`kept a single lost send that landed: ${words} ${ends.join()}`);
+	it.each<Server>(['compared', 'counted', 'once'])(
+		'a %s move never lands twice unawares, and only what landed is cleared',
+		(server) => {
+			let orders = 0;
+			const failures = new Set<string>();
+			for (let n = 1; n <= 4; n++) {
+				for (const words of wordings(n)) {
+					for (const ends of outcomes(n)) {
+						// The words of the sends that went without an answer and may have arrived.
+						const unanswered = new Set(ends.flatMap((end, i) => (end === 'lost' || end === 'late' ? [words[i]!] : [])));
+						const dropped = ends.some((end, i) => end === 'dropped' && !unanswered.has(words[i]!));
+						const only = unanswered.size === 1 && !dropped ? [...unanswered][0]! : null;
+						for (let loads = 0; loads < 1 << (2 * n); loads++) {
+							orders++;
+							const { wrong, doubled, kept, cleared, acknowledged } = play(server, words, ends, loads);
+							const order = `${words} ${ends.join()}`;
+							if (wrong) failures.add(`cleared words that did not land: ${order}`);
+							if (doubled) failures.add(`landed twice unawares: ${order}`);
+							if (only != null && kept.includes(only) && !acknowledged.has(only) && !cleared.has(only)) {
+								failures.add(`kept a single lost send that landed: ${order}`);
+							}
 						}
 					}
 				}
 			}
-		}
-		expect(orders).toBeGreaterThan(2_000_000);
-		expect([...failures].slice(0, 8)).toEqual([]);
-		// Over two million orders take 2 to 4 s on CI, too near the usual 5 s limit on a slow machine.
-	}, 30_000);
+			expect(orders).toBeGreaterThan(2_000_000);
+			expect([...failures].slice(0, 8)).toEqual([]);
+			// Over two million orders take 2 to 4 s on CI, too near the usual 5 s limit on a slow machine.
+		},
+		30_000,
+	);
 });
 
 describe("a lost send's draft", () => {

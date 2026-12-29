@@ -54,11 +54,18 @@
 			const picked = drafts.aqPickedID;
 			const [target, question] = [aqTargetID, drafts.aqQuestion.trim()];
 			const drop = sentUnlessEdited(drafts.texts.ask);
-			drafts.owed.ask.sent(scene.done.ask, [target, question], () => {
-				// An edited question keeps who it is for.
-				if (drop() && drafts.aqPickedID === picked) drafts.aqPickedID = null;
-			});
-			await askQuestion(p.id, target, question);
+			const vetoed = askVetoedTargetID != null;
+			const step = drafts.owed.ask.sent(
+				scene.done.ask,
+				[target, question, vetoed],
+				() => {
+					// An edited question keeps who it is for.
+					if (drop() && drafts.aqPickedID === picked) drafts.aqPickedID = null;
+				},
+				// A question that is out counts as done to the form, not yet to the step.
+				{ step: scene.done.answer, draft: drafts.texts.ask, compared: true },
+			);
+			await askQuestion(p.id, target, question, { step, vetoed });
 			drafts.owed.ask.answered();
 			sent();
 			drafts.aqPickedID = null;

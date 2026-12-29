@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, expect, type Browser, type Page } from './fixtures';
 import {
 	cleanupGameAfterEach,
 	expectHeading,
@@ -261,39 +261,59 @@ test('make: the same option can be chosen again, through the UI', async ({ brows
 	await expect(alice.getByRole('button', { name: 'Wrap the scene' })).toBeVisible();
 });
 
-// The pick lands, the answer is lost, and the event refreshes the page under a form that still
-// holds the pick (its request failed). The same tap again is that pick, not the next one.
-test('make: a choice whose answer was lost, tapped again, is not a second choice', async ({ browser }) => {
+/** Alice's first of two picks, landed with its answer lost and the page's load of it held. */
+async function lostFirstPick(browser: Browser) {
 	const g = await seedCHGame(browser, PHONE);
 	track(g.gameID);
 	const { planID, roll } = await rolledCH(g, ['bob', 'carol'], 'make');
 	expect(roll.result).toBe(2);
 	const alice = await g.ctx.alice.newPage();
-	await flakyAnswers(alice, '(?!)'); // she hears every live event: the refresh is the point
+	await flakyAnswers(alice, '.'); // no live event reaches her
+	const state = await holdReads(alice, /\/api\/tables\/\d+\/state/);
 	await visitTable(alice, g.gameID);
-
+	const submit = alice.getByRole('button', { name: 'Submit choice' });
+	const words = alice.getByPlaceholder('Describe this beat of the scene');
 	await chooseOption(alice, OPT.echo);
-	await alice.getByPlaceholder('Describe this beat of the scene').fill('The ledger is ripped.');
+	await words.fill('The ledger is ripped.');
+	state.arm(true);
 	await loseNext(alice, /\/make-step$/);
-	await alice.getByRole('button', { name: 'Submit choice' }).click();
+	await submit.click();
+	await expect.poll(() => state.held()).toBeGreaterThan(0);
+	await expect(submit).toBeEnabled({ timeout: 10_000 });
+	await expect(alice.getByText(OFFLINE)).toBeVisible();
+	return { g, planID, alice, submit, words, state };
+}
 
-	// The pick landed: the page has moved on to the second, and the lost answer's line with it.
-	await expect(alice.getByText('1 of 2 choices remaining')).toBeVisible();
-	await expect(alice.getByRole('button', { name: 'Submit choice' })).toBeEnabled();
-	await expect(alice.getByText(OFFLINE)).toHaveCount(0);
-	await alice.getByRole('button', { name: 'Submit choice' }).click();
-
-	await expect(alice.getByPlaceholder('Describe this beat of the scene')).toHaveValue('');
-	await expect(alice.getByText(OFFLINE)).toHaveCount(0);
-	await expect(alice.getByText('1 of 2 choices remaining')).toBeVisible();
+// The pick lands, the answer is lost, and she taps again before the page has read that it landed. The same
+// tap again is that pick, not the next one.
+test('make: a choice whose answer was lost, tapped again, is not a second choice', async ({ browser }) => {
+	const { g, planID, alice, submit, words, state } = await lostFirstPick(browser);
+	await submit.click();
+	await expect(words).toHaveValue('');
 	const after = await chronicleData(g, planID);
 	expect(after.make_choices_done).toBe(1);
 	expect(after.steps).toHaveLength(1);
+	state.arm(false);
+	while (state.held() > 0) state.release();
+	await expect(alice.getByText('1 of 2 choices remaining')).toBeVisible();
+	await expect(alice.getByText(OFFLINE)).toHaveCount(0);
 
 	// The next pick is a pick.
 	await chooseOption(alice, OPT.echo);
-	await alice.getByRole('button', { name: 'Submit choice' }).click();
+	await submit.click();
 	await expect.poll(async () => (await chronicleData(g, planID)).make_choices_done).toBe(2);
+});
+
+test('make: a choice whose answer was lost is gone from the form once the page shows it landed', async ({
+	browser,
+}) => {
+	const { alice, submit, words, state } = await lostFirstPick(browser);
+	state.arm(false);
+	while (state.held() > 0) state.release();
+	await expect(alice.getByText('1 of 2 choices remaining')).toBeVisible();
+	await expect(words).toHaveValue('');
+	await expect(submit).toBeDisabled();
+	await expect(alice.getByText(OFFLINE)).toHaveCount(0);
 });
 
 // The page counts the picks from a plan it may not have read again yet. A pick sent on that older
@@ -324,34 +344,18 @@ test('make: a second choice sent before the page has read the first is a second 
 	while (reads.held() > 0) reads.release();
 });
 
-// The answer is lost and no live event tells the page the pick landed: the page reads the table for itself.
-// Her words are still in the box, and she rewords them; the pick she means is refused once, and the next tap
-// is taken.
+// She rewords before the page has read that her pick landed: the pick she now means is refused once, and the
+// next tap is taken.
 test('make: a refused reworded choice refreshes the count, and the next tap is taken', async ({ browser }) => {
-	const g = await seedCHGame(browser, PHONE);
-	track(g.gameID);
-	const { planID, roll } = await rolledCH(g, ['bob', 'carol'], 'make');
-	expect(roll.result).toBe(2);
-	const alice = await g.ctx.alice.newPage();
-	await flakyAnswers(alice, '.');
-	await visitTable(alice, g.gameID);
-
-	const submit = alice.getByRole('button', { name: 'Submit choice' });
-	const words = alice.getByPlaceholder('Describe this beat of the scene');
-	await chooseOption(alice, OPT.echo);
-	await words.fill('The ledger is ripped.');
-	await loseNext(alice, /\/make-step$/);
-	await submit.click();
-	await expect(alice.getByText('1 of 2 choices remaining')).toBeVisible();
-	await expect(submit).toBeEnabled();
-	await expect(alice.getByText(OFFLINE)).toHaveCount(0); // it spoke of the first pick, which landed
-	await expect(words).toHaveValue('The ledger is ripped.');
-
+	const { g, planID, alice, submit, words, state } = await lostFirstPick(browser);
 	await words.fill('The ledger is burned.');
 	await relayNext(alice, /\/make-step$/);
 	await submit.click();
 	await expect(alice.getByText('that choice is already recorded')).toBeVisible();
+	state.arm(false);
+	while (state.held() > 0) state.release();
 	await expect(alice.getByText('1 of 2 choices remaining')).toBeVisible();
+	await expect(words).toHaveValue('The ledger is burned.');
 
 	await submit.click();
 	await expect.poll(async () => (await chronicleData(g, planID)).make_choices_done).toBe(2);

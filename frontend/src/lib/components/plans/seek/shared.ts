@@ -244,6 +244,7 @@ export function seekScene(ctx: PlanContext, plan: Plan, known: (assetID: number)
 			reveal: revealDone,
 			truth: declareTruthDone,
 			ask: askQuestionDone + (pendingQuestion != null ? 1 : 0),
+			answer: askQuestionDone,
 		},
 		preRollDone,
 		existingChoices,

@@ -40,9 +40,12 @@
 		try {
 			const sent = drafts.texts.truth.sending();
 			const text = drafts.dtText.trim();
-			drafts.owed.truth.sent(scene.done.truth, text, sentUnlessEdited(drafts.texts.truth));
-			await declareTruth(p.id, text);
-			drafts.owed.truth.answered();
+			const step = drafts.owed.truth.sent(scene.done.truth, text, sentUnlessEdited(drafts.texts.truth), {
+				draft: drafts.texts.truth,
+				compared: true,
+			});
+			const { done } = await declareTruth(p.id, text, step);
+			drafts.owed.truth.answered(done);
 			sent();
 			onPlansChanged();
 		} catch (e) {

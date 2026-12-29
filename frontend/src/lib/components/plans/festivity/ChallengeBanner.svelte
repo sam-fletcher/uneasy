@@ -43,7 +43,7 @@
 		respondBusy = true;
 		line.text = '';
 		try {
-			await respondChallenge(planID, accept);
+			await respondChallenge(planID, accept, challenge.challenger_id);
 			onPlansChanged();
 		} catch (e) {
 			line.text = e instanceof Error ? e.message : 'Could not respond.';

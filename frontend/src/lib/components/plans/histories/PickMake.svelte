@@ -20,7 +20,8 @@
 	import { OPTIONS, BREAK_HINT, type ChronicleScene } from './shared';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import { useSavedPlanText } from '#lib/savedText.svelte.js';
-	import { afterFailedMove, isRefusal } from '#lib/plans/stepError.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
+	import { sentUnlessEdited, useUnansweredMove } from '#lib/plans/unansweredMove.svelte.js';
 
 	let {
 		ctx,
@@ -66,14 +67,9 @@
 	);
 	const makeBreakWarn = $derived(destructionWarning(scene.invokedArtifacts.find((a) => a.id === makeAssetID)));
 
-	// How many choices had landed when this pick was first sent (make-step's `step`). Held
-	// while no answer comes, so the same tap after a lost answer is that pick and not the next
-	// one: the board may have refreshed by then, and the count with it. An answer from the
-	// server, or a different pick, starts afresh.
-	let sentStep: number | null = null;
-	// The count the last answer gave. The page's own comes from a plan it may not have read
-	// again yet, and a next pick sent on that older count reads to the server as the one landed.
-	let answeredDone = 0;
+	// make-step's `step`, and the clearing of a pick whose answer was lost (#lib/plans/unansweredMove).
+	const makeDone = $derived(scene.makeBudget - scene.makeRemaining);
+	const unanswered = useUnansweredMove(() => makeDone);
 
 	// A different plan starts with nothing picked and nothing counted.
 	let lastPlanID = $state<number | null>(null);
@@ -83,14 +79,8 @@
 			makeOption = '';
 			makeAssetID = null;
 			makeMargID = null;
-			sentStep = null;
-			answeredDone = 0;
+			unanswered.reset();
 		}
-	});
-
-	$effect(() => {
-		void [makeOption, makeAssetID, makeMargID];
-		sentStep = null;
 	});
 
 	async function submitMakeStep(p: Plan) {
@@ -99,15 +89,27 @@
 		error = '';
 		try {
 			const sent = narration.sending();
-			sentStep ??= Math.max(scene.makeBudget - scene.makeRemaining, answeredDone);
-			const answer = await makeStep(p.id, makeOption, {
+			const drop = sentUnlessEdited(narration);
+			const [option, assetID, margID] = [makeOption, makeAssetID, makeMargID];
+			const opts = {
 				narration: narration.value.trim() || undefined,
-				assetID: makeNeedsAsset ? (makeAssetID ?? undefined) : undefined,
-				marginaliaID: makeNeedsMarg ? (makeMargID ?? undefined) : undefined,
-				step: sentStep,
-			});
-			answeredDone = answer.choices_done;
-			sentStep = null;
+				assetID: makeNeedsAsset ? (assetID ?? undefined) : undefined,
+				marginaliaID: makeNeedsMarg ? (margID ?? undefined) : undefined,
+			};
+			const step = unanswered.sent(
+				makeDone,
+				[option, opts],
+				() => {
+					// Edited words keep what they were picked with.
+					if (!drop() || makeOption !== option || makeAssetID !== assetID || makeMargID !== margID) return;
+					makeOption = '';
+					makeAssetID = null;
+					makeMargID = null;
+				},
+				{ draft: narration, compared: true },
+			);
+			const answer = await makeStep(p.id, option, { ...opts, step });
+			unanswered.answered(answer.choices_done);
 			makeOption = '';
 			sent();
 			makeAssetID = null;
@@ -115,10 +117,9 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not submit choice.';
-			// Refused: an answer. No answer (offline) or a server failure may have landed.
-			if (isRefusal(e)) sentStep = null;
-			// Either way the page may be behind (a pick that landed): without reading it, every tap
-			// after a refusal would send the same count and be refused the same way.
+			unanswered.failed(e);
+			// The page may be behind (a pick that landed): without reading it, every tap after a
+			// refusal would send the same count and be refused the same way.
 			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			makeBusy = false;

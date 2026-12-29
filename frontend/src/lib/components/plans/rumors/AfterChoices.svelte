@@ -146,12 +146,17 @@
 			const assetID = hsPicked;
 			const text = hideSourceSendText(hsText, hsPrefill);
 			const drop = sentUnlessEdited(hsDraft);
-			hsUnanswered.sent(hsDone, [assetID, text], () => {
-				// Edited words keep the asset picked for them.
-				if (drop() && hsAssetID === assetID) hsAssetID = null;
-			});
-			await hideSource(p.id, assetID, text);
-			hsUnanswered.answered();
+			const step = hsUnanswered.sent(
+				hsDone,
+				[assetID, text],
+				() => {
+					// Edited words keep the asset picked for them.
+					if (drop() && hsAssetID === assetID) hsAssetID = null;
+				},
+				{ draft: hsDraft },
+			);
+			const { done } = await hideSource(p.id, assetID, text, step);
+			hsUnanswered.answered(done);
 			hsAssetID = null;
 			// The next hide starts from the full sentence again.
 			sent();
