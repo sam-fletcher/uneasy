@@ -208,10 +208,11 @@ will be testing `main`'s code against your branch's specs, which either passes
 for the wrong reason or fails for one. The Go integration tests have no such
 problem: they exercise the handlers in-process, so they do test your branch.
 
-To run e2e against a worktree, serve it yourself from its own binary and a
-scratch database (never `uneasy_test`); every spec and `playwright.config.ts` read
+To run e2e against a worktree, use `make private-e2e SPEC=x.spec.ts`: it builds the
+worktree and serves it with a database of its own while the specs run. Every spec and `playwright.config.ts` read
 `E2E_BASE_URL` (default `http://localhost:8090`, set in
-`frontend/tests/e2e/baseUrl.ts`). The step-by-step recipe lives in one place, the
+`frontend/tests/e2e/baseUrl.ts`). The details, and how to serve
+it by hand, live in one place, the
 `test-worktree` skill (`.claude/skills/test-worktree/SKILL.md`).
 
 ## Keeping it quick
@@ -286,11 +287,14 @@ forwarder on the container's own `localhost`: `host.docker.internal` is not a
 secure origin, so the passkey specs fail there.
 
 **Reproducing it locally.** Check out the commit named in the issue in a
-worktree and follow the `test-worktree` recipe (private database, `make
-build`, your own server, `E2E_BASE_URL`), running just the failing spec.
+worktree and run just the failing spec with `make private-e2e SPEC=x.spec.ts`.
 That is the same server, binary and browser the nightly used, minus the
-runner. Add `CI=true` to get the same reporters. `--shard=1/2` (or `2/2`) runs
-the same files as that half, in the same order.
+runner. Put `CI=true` in front to get the same reporters. To run the same files as one
+half (`1/2` or `2/2`), in the same order:
+
+```bash
+python3 scripts/private_e2e.py -- sh -c 'cd frontend && npx playwright test --shard=1/2'
+```
 
 **Running it by hand.** Actions tab → *e2e-nightly* → *Run workflow* (pick a
 branch), or `gh workflow run e2e-nightly.yml --ref <branch>`. Editing the

@@ -20,7 +20,8 @@ Exit status:
   1  TEST passed on both: the test does not bite;
   2  the broken run never happened: bad arguments, FILE unreadable, FROM not
      found exactly once, or TEST failed on the unbroken file; or the broken
-     run could not be judged: TEST was ended by a signal, or its processes
+     run could not be judged: TEST was ended by a signal or exited 125 (it could
+     not run its check: private_e2e.py's build failed, say), or its processes
      could not be stopped (they may still be running).
 The file is restored on every path, including an interrupt (SIGINT, SIGTERM,
 SIGHUP), a TEST that cannot start and one that cannot be stopped. TEST runs in a shell, from the current
@@ -34,6 +35,8 @@ import subprocess
 import sys
 
 BITES, DOES_NOT_BITE, REFUSED = 0, 1, 2
+# What TEST exits with to say it never ran its check (git bisect's "skip" code).
+NOT_RUN = 125
 
 
 class Refused(Exception):
@@ -52,7 +55,7 @@ def break_file(original, old, new):
     return original.replace(old, new)
 
 
-def _ended_by_signal(code):
+def ended_by_signal(code):
     """Whether TEST's exit status says a signal ended it, rather than a failed check:
     negative when the shell itself was killed, 128 + the signal number (up to 159)
     when the shell reports a command that was (a `kill -9`, the OOM killer, a crash).
@@ -175,9 +178,13 @@ def bite(path, old, new, command):
         if child is not None:
             stop(child)
 
-    if _ended_by_signal(code):
+    if ended_by_signal(code):
         print(f"bite: TEST was ended by a signal (exit {code}) with the file broken, not by "
               "failing: the result cannot be judged", file=sys.stderr, flush=True)
+        return REFUSED
+    if code == NOT_RUN:
+        print("bite: TEST could not run its check with the file broken (exit 125): the result "
+              "cannot be judged", file=sys.stderr, flush=True)
         return REFUSED
     if code == 0:
         print("bite: the test PASSED with the file broken: it does not bite", flush=True)
