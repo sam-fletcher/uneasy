@@ -89,6 +89,13 @@ describe('stepHasGone', () => {
 		expect(gone(preparing, { rowState: row('scene_setting'), plans: [] })).toBe(true);
 	});
 
+	it('scene setup left for the scene it opens, and not by a second read of the same setup', () => {
+		const setting = { rowState: row('scene_setting'), plans: [] };
+		const playing = { rowState: row('scene_active', { scene_id: 9 }), turnSceneID: 9, plans: [] };
+		expect(gone(setting, playing)).toBe(true);
+		expect(gone(setting, setting)).toBe(false);
+	});
+
 	it('a war holding the row, a claim of it, a delay vote', () => {
 		const war = { plans: [], rowState: row('await_battle_cost', { war_id: 2 }) };
 		expect(gone(war, { plans: [], rowState: row('scene_setting') })).toBe(true);
@@ -116,7 +123,7 @@ describe('stepHasGone', () => {
 	});
 
 	it('a step appearing where there was none, or an unchanged one, is no step gone', () => {
-		expect(gone({ plans: [], rowState: row('scene_setting') }, { plans: [plan(4)] })).toBe(false);
+		expect(gone({ plans: [], rowState: null }, { plans: [plan(4)] })).toBe(false);
 		expect(gone({}, {})).toBe(false);
 		expect(gone({ turnSceneID: 9, plans: [] }, { turnSceneID: 9, plans: [] })).toBe(false);
 	});

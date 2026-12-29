@@ -196,6 +196,31 @@ test('scene to preparing, then a refresh to the next scene: old step, then new, 
 	expect(await scrolled(alice), 'the new step opens at its top').toBe(0);
 });
 
+// Scene setup is long, and the scene it opens takes its place for everyone: it opens at its top.
+test('a scene opening: it starts at its top, wherever the setup was scrolled to', async ({ browser }) => {
+	const g = await seedECGame(browser, { viewport: PHONE });
+	track(g.gameID);
+	const bob = await g.ctx.bob.newPage();
+	await visitTable(bob, g.gameID);
+	const panel = bob.locator('.scene-panel');
+	await expect(bob.locator('.scene-setup')).toBeVisible();
+	await panel.evaluate((el) => (el.scrollTop = el.scrollHeight));
+	expect(await panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+
+	const set = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/scenes`, {
+		data: {
+			// Long enough that the scene's own screen scrolls too: a shorter one would pull the scroll up by itself.
+			situation: 'A quiet moment before the storm. '.repeat(12),
+			location_custom: 'The Orangery',
+			time_elapsed: 'days',
+			present_peer_ids: [],
+		},
+	});
+	expect(set.ok(), await set.text()).toBeTruthy();
+	await expect(bob.locator('.scene-details')).toBeVisible();
+	await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBe(0);
+});
+
 // Exchange Courtiers resolving with bob's offer in: alice accepts, the plan closes, bob sets the next scene.
 test('a plan resolving into the next scene: the card, then the setup, at every seat', async ({ browser }) => {
 	const name = 'resolve-to-setup';

@@ -570,6 +570,17 @@
 	type Mode = 'choosing' | 'closing';
 	const mode = $derived<Mode>(game.prologue_ranking_step ? 'closing' : 'choosing');
 
+	// The closing is a new step, and opens at its top wherever the choosing was scrolled to. The effect
+	// runs once the new mode is in the page and before it is painted.
+	let drawnMode = untrack(() => mode);
+	$effect(() => {
+		const next = mode;
+		untrack(() => {
+			if (next !== drawnMode && viewEl) viewEl.scrollTop = 0;
+			drawnMode = next;
+		});
+	});
+
 	// The live board is the server's once a read has landed: not while loading, and not after a failed first
 	// read (loadError), when `standing` is still null and the board drawn here is the all-100 stand-in.
 	const boardReady = $derived(!loading && !loadError && standing !== null);
