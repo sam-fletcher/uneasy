@@ -101,6 +101,9 @@ type closeRule struct {
 	// for closeIfDone to read: an accepted fair trade makes (closeRule{outcome: makeOutcome}),
 	// a declined counter-propaganda fizzles (no result is stored). Nothing else is tested.
 	outcome string
+	// landed, when set, is asked before the plan's status (updatePlanStep, move_step.go):
+	// true ends the move there, as a second copy of one already made.
+	landed func(tx *PlanDeps, plan *dbgen.Plan, resData *ResolutionData) (bool, error)
 }
 
 var (
@@ -127,10 +130,15 @@ func lockAndUpdatePlan(
 		if err != nil {
 			return fmt.Errorf("lock plan: %w", err)
 		}
+		resData := loadResolutionData(plan.ResolutionData)
+		if rule.landed != nil {
+			if landed, err := rule.landed(tx, &plan, &resData); err != nil || landed {
+				return err
+			}
+		}
 		if plan.Status != model.PlanResolving && (!rule.pendingToo || plan.Status != model.PlanPending) {
 			return errPlanNotResolving
 		}
-		resData := loadResolutionData(plan.ResolutionData)
 		if err := change(tx, &plan, &resData); err != nil {
 			return err
 		}

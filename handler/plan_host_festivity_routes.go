@@ -262,8 +262,9 @@ func hfResolveHostMarInTx(ctx context.Context, tx *hfTx, playerID int64, body hf
 
 func hfHostChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		plan, player, ok := requirePlanForExtraRoute(w, r, deps.Q, model.PlanHostFestivity)
-		if !ok {
+		// No status check here: hfHostChoiceInTx makes it, after the step's.
+		plan, player, ok := requirePlanAccess(w, r, deps.Q)
+		if !ok || !requirePlanType(w, plan, model.PlanHostFestivity) {
 			return
 		}
 		// Taking a host make is the host's (preparer's) resolution step, so a Make
@@ -309,6 +310,7 @@ func hfHostChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 				"target_id":       out.challenge.targetID,
 				"must_accept":     out.challenge.mustAccept,
 				"makes_remaining": out.makesRemaining,
+				"done":            out.makesTaken,
 			})
 			return
 		}
@@ -318,7 +320,7 @@ func hfHostChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id": plan.ID, "choice": body.Choice,
-			"makes_remaining": out.makesRemaining,
+			"makes_remaining": out.makesRemaining, "done": out.makesTaken,
 		})
 	}
 }
@@ -333,12 +335,14 @@ type hfHostChoiceBody struct {
 	TargetPlayerID int64    `json:"target_player_id"`
 	DuelType       string   `json:"duel_type"`
 	Notes          string   `json:"preparation_notes"`
+	Step           *int     `json:"step"`
 }
 
 // hfHostChose is what a committed host-choice leaves for the response: the makes
 // the host has left and, for a challenge_duel, the challenge to announce.
 type hfHostChose struct {
 	makesRemaining int
+	makesTaken     int
 	challenge      *hfChallengeOpened
 }
 
@@ -353,7 +357,12 @@ func hfHostChoiceInTx(ctx context.Context, tx *hfTx, playerID int64, body hfHost
 			"only the plan's preparer (or a demand's perform-steps winner) can do this",
 		)
 	}
-	if err := tx.requireResolving("the event is over"); err != nil {
+	// The festivity keeps no words of a make to compare, so a step already passed is
+	// always refused (move_step.go). Only the host's own makes are counted.
+	if _, err := stepLanded(body.Step, len(state.HostMakesTaken), nil); err != nil {
+		return hfHostChose{}, err
+	}
+	if err := tx.requireResolving(errPlanNotResolving.Msg); err != nil {
 		return hfHostChose{}, err
 	}
 	if err := hfRefusePaused(ctx, q, state); err != nil {
@@ -375,7 +384,10 @@ func hfHostChoiceInTx(ctx context.Context, tx *hfTx, playerID int64, body hfHost
 		if err != nil {
 			return hfHostChose{}, err
 		}
-		return hfHostChose{makesRemaining: state.RemainingHostMakes(roster), challenge: opened}, nil
+		return hfHostChose{
+			makesRemaining: state.RemainingHostMakes(roster), makesTaken: len(state.HostMakesTaken),
+			challenge: opened,
+		}, nil
 	}
 
 	// The make benefits the HOST: host-choice is make-only, so no marginalia
@@ -399,7 +411,7 @@ func hfHostChoiceInTx(ctx context.Context, tx *hfTx, playerID int64, body hfHost
 	if err := tx.save(ctx); err != nil {
 		return hfHostChose{}, fmt.Errorf("could not save host make: %w", err)
 	}
-	return hfHostChose{makesRemaining: state.RemainingHostMakes(roster)}, nil
+	return hfHostChose{makesRemaining: state.RemainingHostMakes(roster), makesTaken: len(state.HostMakesTaken)}, nil
 }
 
 // hfHostChallengeDuelInTx is the host spending an earned make on challenge_duel. The
@@ -683,7 +695,9 @@ type hfChallengeResponse struct {
 	duelPlan     *dbgen.Plan // nil for a decline
 }
 
-// Body: {"accept": true|false}. Only the challenge's target may call.
+// Body: {"accept": true|false, "challenger_id": N}. Only the challenge's target may call. The
+// challenger is who the page showed (absent from an older tab), so a late tap doesn't answer
+// someone else's challenge. A second one from the same player is not told apart.
 // Decline is refused if the target has the accept_duels mar.
 func hfRespondChallengeHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -692,7 +706,8 @@ func hfRespondChallengeHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		var body struct {
-			Accept bool `json:"accept"`
+			Accept       bool   `json:"accept"`
+			ChallengerID *int64 `json:"challenger_id"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
@@ -703,7 +718,7 @@ func hfRespondChallengeHandler(deps *PlanDeps) http.HandlerFunc {
 		var resp hfChallengeResponse
 		err := hfRunLocked(ctx, deps, plan.ID, func(tx *hfTx) error {
 			var inErr error
-			resp, inErr = hfRespondChallengeInTx(ctx, tx, player.ID, body.Accept)
+			resp, inErr = hfRespondChallengeInTx(ctx, tx, player.ID, body.Accept, body.ChallengerID)
 			return inErr
 		})
 		if err != nil {
@@ -743,13 +758,15 @@ func hfRespondChallengeHandler(deps *PlanDeps) http.HandlerFunc {
 // (plan row, prepared post, status, setup) in the same transaction as the
 // festivity's pause on it, so a failure can't leave a duel the festivity does not
 // know about, or a pause on a duel that does not exist.
-func hfRespondChallengeInTx(ctx context.Context, tx *hfTx, playerID int64, accept bool) (hfChallengeResponse, error) {
+func hfRespondChallengeInTx(
+	ctx context.Context, tx *hfTx, playerID int64, accept bool, shown *int64,
+) (hfChallengeResponse, error) {
 	plan, state, q := tx.plan, tx.state, tx.deps.Q
 	if err := tx.requireResolving("the festivity is over"); err != nil {
 		return hfChallengeResponse{}, err
 	}
 	pc := state.PendingChallenge
-	if pc == nil {
+	if pc == nil || (shown != nil && *shown != pc.ChallengerID) {
 		return hfChallengeResponse{}, httpErr(http.StatusConflict, "no challenge is awaiting a response")
 	}
 	if playerID != pc.TargetID {

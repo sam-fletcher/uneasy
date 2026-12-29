@@ -1387,10 +1387,6 @@ func srHideSourceHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, http.StatusBadRequest, "hide-source is only for Spread Rumors")
 			return
 		}
-		if plan.Status != model.PlanResolving {
-			respondErr(w, http.StatusConflict, "plan is not in resolving status")
-			return
-		}
 		ctx := r.Context()
 		onMar, authz := srAuthorizeActor(ctx, w, r, deps.Q, plan, player)
 		if !authz {
@@ -1409,6 +1405,7 @@ func srHideSourceHandler(deps *PlanDeps) http.HandlerFunc {
 		var body struct {
 			SecretAssetID int64  `json:"secret_asset_id"`
 			SecretText    string `json:"secret_text"`
+			Step          *int   `json:"step"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.SecretAssetID == 0 {
 			respondErr(w, http.StatusBadRequest, "secret_asset_id is required")
@@ -1421,17 +1418,22 @@ func srHideSourceHandler(deps *PlanDeps) http.HandlerFunc {
 		body.SecretText = secretTextField
 
 		// Hiding the source, storing the secret, recording the completion and the lines
-		// that announce them land together under the plan's lock (updatePlanLocked): a
+		// that announce them land together under the plan's lock (updatePlanStep): a
 		// failed save must not leave a secret behind for a retry to duplicate, a second
 		// tap waits and finds the pick spent, and an overlapping step's lines can't come
 		// out of order. The sheltering asset is read on the locked row too. The events
 		// are held until the commit.
 		var rumorID int64
 		var secretAsset dbgen.Asset
-		err := updatePlanLocked(
+		var done int
+		_, err := updatePlanStep(
 			ctx,
 			deps,
 			plan.ID,
+			// The plan keeps no words to compare, so a step already passed is always refused.
+			func(_ *PlanDeps, _ *dbgen.Plan, resData *ResolutionData) (bool, error) {
+				return stepLanded(body.Step, resData.EnsureSpreadRumors().HideSourceDone, nil)
+			},
 			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
 				var err error
 				if secretAsset, err = srShelteringAsset(
@@ -1455,6 +1457,7 @@ func srHideSourceHandler(deps *PlanDeps) http.HandlerFunc {
 					secretAsset,
 					body.SecretText,
 				)
+				done = resData.EnsureSpreadRumors().HideSourceDone
 				return err
 			},
 		)
@@ -1467,6 +1470,7 @@ func srHideSourceHandler(deps *PlanDeps) http.HandlerFunc {
 			"plan_id":         plan.ID,
 			"rumor_id":        rumorID,
 			"secret_asset_id": body.SecretAssetID,
+			"done":            done,
 		})
 	}
 }

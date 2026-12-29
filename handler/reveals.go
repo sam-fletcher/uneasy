@@ -134,16 +134,19 @@ func SubmitReveal(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		if reveal.IsComplete {
-			respondErr(w, http.StatusConflict, "reveal is already complete")
-			return
-		}
-
 		var body struct {
 			Face int16 `json:"face"`
+			// Seat is for the liaison's redelay reveal alone (clSubmitRedelay).
+			Seat *int64 `json:"seat"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
+			return
+		}
+		// A named seat may be the second copy of the face that completed the reveal.
+		namedSeat := body.Seat != nil && reveal.RevealType == revealTypeLiaiseRedelay
+		if reveal.IsComplete && !namedSeat {
+			respondErr(w, http.StatusConflict, "reveal is already complete")
 			return
 		}
 
@@ -176,7 +179,7 @@ func SubmitReveal(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// liaison, which must happen once. It has its own transaction under the plan's
 		// row lock, shared with the plan's redelay-reveal route (clSubmitRedelay).
 		if reveal.RevealType == revealTypeLiaiseRedelay {
-			submitLiaiseRedelay(w, r, s, manager, reveal, player.ID, body.Face)
+			submitLiaiseRedelay(w, r, s, manager, reveal, player.ID, body.Face, body.Seat)
 			return
 		}
 
@@ -382,12 +385,17 @@ func submitLiaiseRedelay(
 	reveal *dbgen.SimultaneousReveal,
 	callerID int64,
 	face int16,
+	seat *int64,
 ) {
 	ctx := r.Context()
 	deps := &PlanDeps{Store: s, Manager: manager}
-	res, err := clSubmitRedelay(ctx, deps, *reveal.PlanID, callerID, face, true)
+	res, err := clSubmitRedelay(ctx, deps, *reveal.PlanID, callerID, face, seat, true)
 	if err != nil {
 		respondHTTPErr(w, r, err)
+		return
+	}
+	if res.repeat {
+		respond(w, http.StatusOK, map[string]any{"reveal_id": reveal.ID, "is_complete": res.complete})
 		return
 	}
 	// A submission drops the submitter from the acting set, and the final one

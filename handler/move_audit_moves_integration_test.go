@@ -600,7 +600,9 @@ func rollMoves() []auditedMove {
 					dbgen.CreateSimultaneousRevealParams{GameID: h.tg.Game.ID, RevealType: revealTypeMakeWarDelay})
 				require.NoError(t, err)
 				return auditTry{
-					h: h, path: "/api/reveals/" + strconv.FormatInt(reveal.ID, 10) + "/submit",
+					h:    h,
+					body: map[string]any{"face": 1},
+					path: "/api/reveals/" + strconv.FormatInt(reveal.ID, 10) + "/submit",
 					really: func(model.GamePhase) {
 						auditExec(t, h, `UPDATE simultaneous_reveals SET is_complete = true WHERE id = $1`, reveal.ID)
 					},
@@ -724,6 +726,22 @@ func planMoves() []auditedMove {
 		return m
 	}
 
+	// sending is on, for a move that reads its body before its gate: the plan's status is asked
+	// under the lock, after the move's step (move_step.go), so it takes a body to get there.
+	sending := func(pt model.PlanType, route string, body func(h *planLifecycle) map[string]any) auditedMove {
+		m := on(pt, route)
+		setup := m.setup
+		m.setup = func(t *testing.T) auditTry {
+			a := setup(t)
+			a.body = body(a.h)
+			return a
+		}
+		return m
+	}
+	just := func(body map[string]any) func(*planLifecycle) map[string]any {
+		return func(*planLifecycle) map[string]any { return body }
+	}
+
 	// resolve is the one that starts a plan, so what it leans on is a pending one.
 	resolve := readingThePhase(on(model.PlanChronicleHistories, "resolve"))
 	resolve.leans, resolve.says = leftPendingPlan, "plan is not in pending status"
@@ -768,13 +786,24 @@ func planMoves() []auditedMove {
 		// The preparer may do neither, so these two come from another player.
 		from(1, on(model.PlanProposeDecree, "join-council")),
 		from(1, on(model.PlanProposeDecree, "decline-council")),
+		sending(model.PlanChronicleHistories, "make-step", just(map[string]any{"option": chChoiceEchoPresent})),
+		sending(model.PlanClandestinelyLiaise, "redelay-reveal", just(map[string]any{"face": 1})),
+		sending(model.PlanHostFestivity, "host-choice", just(map[string]any{"choice": "spread_rumor"})),
+		sending(model.PlanSeekAnswers, "reveal-secret", just(map[string]any{"asset_id": 1})),
+		sending(model.PlanSeekAnswers, "declare-truth", just(map[string]any{"text": "The wells are salted."})),
+		sending(model.PlanSeekAnswers, "ask-question", func(h *planLifecycle) map[string]any {
+			return map[string]any{"target_id": h.tg.Players[1].ID, "question": "Who?"}
+		}),
+		sending(model.PlanSeekAnswers, "answer-question", just(map[string]any{"answer": "The duke."})),
+		sending(model.PlanSpreadRumors, "hide-source",
+			just(map[string]any{"secret_asset_id": 1, "secret_text": "It was I."})),
 	}
 	for pt, routes := range map[model.PlanType][]string{
-		model.PlanChronicleHistories:  {"cast-roll", "make-step", "mar-choice"},
-		model.PlanClandestinelyLiaise: {"keep-secret", "share-choice", "redelay-reveal"},
+		model.PlanChronicleHistories:  {"cast-roll", "mar-choice"},
+		model.PlanClandestinelyLiaise: {"keep-secret", "share-choice"},
 		model.PlanExchangeCourtiers:   {"fair-trade", "messy-break", "riposte-break"},
 		model.PlanHostFestivity: {
-			"guest-roll", "guest-choice", "resolve-host-mar", "host-choice", "challenge-duel",
+			"guest-roll", "guest-choice", "resolve-host-mar", "challenge-duel",
 			"respond-challenge", "end-event",
 		},
 		model.PlanMakeDemands: {"demand-narrate"},
@@ -786,15 +815,14 @@ func planMoves() []auditedMove {
 		},
 		model.PlanProposeDuel: {"elect-champion", "select-stakes", "bout-declare", "bout-respond"},
 		model.PlanSeekAnswers: {
-			"seek-cast-roll", "break-resource", "reveal-secret", "declare-truth", "ask-question",
-			"veto-question", "answer-question", "seek-forfeit-step",
+			"seek-cast-roll", "break-resource", "veto-question", "seek-forfeit-step",
 		},
 		model.PlanSpreadPropaganda: {
 			"sp-cast-roll", "sp-decline-counter", "give-peer", "break-self", "create-artifact",
 			"sp-forfeit-step",
 		},
 		model.PlanSpreadRumors: {
-			"sr-cast-roll", "sr-counter-rumor", "break-target", "hide-source", "request-take-consent",
+			"sr-cast-roll", "sr-counter-rumor", "break-target", "request-take-consent",
 			"respond-take-consent", "sr-forfeit-step",
 		},
 	} {
