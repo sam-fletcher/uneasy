@@ -18,8 +18,9 @@
 <script lang="ts">
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import './planPanel.css';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
+	import { newestRead } from '#lib/newestRead.js';
 	import { getDuelState, type DuelStake, type DuelBout, type DuelStateResponse, type Asset } from '#lib/api/index.js';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
@@ -89,14 +90,22 @@
 	let duelStateError = $state('');
 	let lastFetchedPlanID = $state<number | null>(null);
 
-	async function refreshDuelState() {
-		if (!plan) return;
-		try {
-			duelState = await getDuelState(plan.id);
+	// A move asks for this read from its event, and again from the plan row when it changed one. With two
+	// duellists staking moments apart, an older answer can land last: only the newest-sent one is drawn, and a
+	// failed read is asked once more, keeping what is drawn (lib/newestRead). This read takes no step away, so
+	// the hand-off has nothing to hold it for.
+	const duelRead = newestRead({
+		ask: () => getDuelState(plan!.id),
+		land: (next) => {
+			duelState = next;
 			duelStateError = '';
-		} catch (e) {
-			duelStateError = e instanceof Error ? e.message : 'Could not load duel state.';
-		}
+		},
+		fail: (e) => (duelStateError = e instanceof Error ? e.message : 'Could not load duel state.'),
+		retryMs: 3000,
+	});
+	onDestroy(() => duelRead.destroy());
+	async function refreshDuelState() {
+		if (plan) await duelRead.refresh();
 	}
 
 	function onDuelEvent(e: Event) {

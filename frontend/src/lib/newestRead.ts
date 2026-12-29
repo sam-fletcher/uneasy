@@ -1,0 +1,55 @@
+// newestRead.ts — a panel's own read, asked again whenever something says its answer moved. Several can be out
+// at once, and only the newest-sent answer is kept, whatever order they land in.
+//
+// A failure does not count as an answer: it leaves an older read, still out, free to land, which would
+// otherwise be thrown away for an error and the state from before both (`inSendOrder` in lib/handOff counts a
+// failure, and MakeWarPanel reads that way). A failed read is asked once more (lib/retryOnce), and stays owed
+// until an answer newer than it lands.
+
+import { retryOnce } from './retryOnce.js';
+
+export interface NewestRead {
+	/** An outside reason to read: an event, a new plan, a move of the viewer's own. */
+	refresh(): Promise<void>;
+	/** The owner is gone: no retry runs after this. */
+	destroy(): void;
+}
+
+export function newestRead<T>(deps: {
+	ask: () => Promise<T>;
+	land: (answer: T) => void;
+	fail: (error: unknown) => void;
+	retryMs: number;
+}): NewestRead {
+	let sent = 0;
+	/** The number of the answer on screen, and of the newest read that failed. */
+	let landed = 0;
+	let lost = 0;
+	const retry = retryOnce(() => void read(), deps.retryMs);
+
+	async function read() {
+		const mine = ++sent;
+		let answer: T;
+		try {
+			answer = await deps.ask();
+		} catch (e) {
+			if (mine < landed) return;
+			lost = Math.max(lost, mine);
+			deps.fail(e);
+			retry.failed();
+			return;
+		}
+		if (mine < landed) return;
+		landed = mine;
+		deps.land(answer);
+		if (mine > lost) retry.succeeded();
+	}
+
+	return {
+		refresh() {
+			retry.fresh();
+			return read();
+		},
+		destroy: () => retry.destroy(),
+	};
+}
