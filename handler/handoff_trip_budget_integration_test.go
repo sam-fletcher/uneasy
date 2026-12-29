@@ -50,6 +50,30 @@ func tripLifecycle(t *testing.T, n int) (*planLifecycle, func(path string, body 
 // state went out.
 func tracedLifecycle(t *testing.T, n int) (*planLifecycle, func(playerIdx int, path string, body any) int) {
 	t.Helper()
+	h, traced := tracedHarness(t, n)
+	return h, func(playerIdx int, path string, body any) int {
+		t.Helper()
+		trace := traced(func() {
+			code, resp := h.post(playerIdx, path, body)
+			require.Lessf(t, code, http.StatusMultipleChoices, "%s: %v", path, resp)
+		})
+		require.Positive(t, trace.RowStateTrips, "%s sent no row state", path)
+		return trace.RowStateTrips
+	}
+}
+
+// requestTrace is a request's "db trace" line.
+type requestTrace struct {
+	Msg           string `json:"msg"`
+	Trips         int    `json:"trips"`
+	RowStateTrips int    `json:"row_state_trips"`
+}
+
+// tracedHarness is a planLifecycle whose requests are traced as the dev server's
+// are, and a function that runs one request, with connections ready for it, and
+// returns its trace.
+func tracedHarness(t *testing.T, n int) (*planLifecycle, func(request func()) requestTrace) {
+	t.Helper()
 	openTestDB(t) // migrates and truncates
 
 	cfg, err := pgxpool.ParseConfig(os.Getenv(testDBURLEnv))
@@ -67,7 +91,7 @@ func tracedLifecycle(t *testing.T, n int) (*planLifecycle, func(playerIdx int, p
 	logger := slog.New(slog.NewJSONHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	h.router = appMiddleware.QueryTraceLog(logger)(h.router)
 
-	return h, func(playerIdx int, path string, body any) int {
+	return h, func(request func()) requestTrace {
 		t.Helper()
 		var warm []*pgxpool.Conn
 		for range 8 {
@@ -80,18 +104,13 @@ func tracedLifecycle(t *testing.T, n int) (*planLifecycle, func(playerIdx int, p
 		}
 
 		logged.Reset()
-		code, resp := h.post(playerIdx, path, body)
-		require.Lessf(t, code, http.StatusMultipleChoices, "%s: %v", path, resp)
+		request()
 
 		lines := strings.Split(strings.TrimSpace(logged.String()), "\n")
-		var trace struct {
-			Msg           string `json:"msg"`
-			RowStateTrips int    `json:"row_state_trips"`
-		}
+		var trace requestTrace
 		require.NoError(t, json.Unmarshal([]byte(lines[len(lines)-1]), &trace))
 		require.Equal(t, "db trace", trace.Msg)
-		require.Positive(t, trace.RowStateTrips, "%s sent no row state", path)
-		return trace.RowStateTrips
+		return trace
 	}
 }
 

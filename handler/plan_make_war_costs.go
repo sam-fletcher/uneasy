@@ -19,9 +19,25 @@ import (
 	"uneasy/model"
 )
 
+// warReader is what the war rules read. *dbgen.Queries answers from the database, which is how the
+// moves read, inside their transactions; *dbgen.WarReads from one round trip's worth, which is how
+// the war views read (wars.go). Both decide by the same functions.
+type warReader interface {
+	GetPlanByID(ctx context.Context, id int64) (dbgen.Plan, error)
+	ListRankingsByGame(ctx context.Context, gameID int64) ([]dbgen.Ranking, error)
+	ListActiveWarsByGame(ctx context.Context, gameID int64) ([]dbgen.War, error)
+	ListWarParticipants(ctx context.Context, warID int64) ([]dbgen.WarParticipant, error)
+	ListActiveWarParticipants(ctx context.Context, warID int64) ([]dbgen.WarParticipant, error)
+	ListBattleCostsByPayerForRow(
+		ctx context.Context, arg dbgen.ListBattleCostsByPayerForRowParams,
+	) ([]dbgen.WarBattleCost, error)
+	GetOpenPeaceProposal(ctx context.Context, warID int64) (dbgen.WarPeaceProposal, error)
+	ListPeaceVotes(ctx context.Context, proposalID int64) ([]dbgen.WarPeaceVote, error)
+}
+
 // mwPowerRanks returns a player_id → power rank map for the game. Empty rank
 // slots (PlayerID == nil) are skipped. Used for reverse-power ordering.
-func mwPowerRanks(ctx context.Context, q *dbgen.Queries, gameID int64) (map[int64]int16, error) {
+func mwPowerRanks(ctx context.Context, q warReader, gameID int64) (map[int64]int16, error) {
 	rankings, err := q.ListRankingsByGame(ctx, gameID)
 	if err != nil {
 		return nil, err
@@ -47,7 +63,7 @@ type mwWarSnapshot struct {
 	Surrendered map[int64]bool
 }
 
-func mwSnapshotWar(ctx context.Context, q *dbgen.Queries, war dbgen.War) (mwWarSnapshot, error) {
+func mwSnapshotWar(ctx context.Context, q warReader, war dbgen.War) (mwWarSnapshot, error) {
 	parts, err := q.ListWarParticipants(ctx, war.ID)
 	if err != nil {
 		return mwWarSnapshot{}, err
@@ -77,7 +93,7 @@ func mwSnapshotWar(ctx context.Context, q *dbgen.Queries, war dbgen.War) (mwWarS
 // declaration scene resolves — i.e. only when row > plan.row_number.
 func mwOutstandingCostsForWar(
 	ctx context.Context,
-	q *dbgen.Queries,
+	q warReader,
 	snap mwWarSnapshot,
 	ranks map[int64]int16,
 	row int16,
@@ -112,7 +128,7 @@ func mwOutstandingCostsForWar(
 // it reads nothing — the common case on every row-state computation.
 func mwOutstandingCostsForWars(
 	ctx context.Context,
-	q *dbgen.Queries,
+	q warReader,
 	gameID int64,
 	wars []dbgen.War,
 	row int16,
@@ -160,7 +176,7 @@ func mwOutstandingCostsForWars(
 // that the table was waiting on everyone but them.
 func mwBattleCostWaitees(
 	ctx context.Context,
-	q *dbgen.Queries,
+	q warReader,
 	outstanding map[int64][]gamepkg.BattleCostKey,
 ) ([]int64, error) {
 	if len(outstanding) == 0 {
@@ -186,7 +202,7 @@ func mwBattleCostWaitees(
 // (RULINGS, Make War: the cost of battle is paid one war at a time).
 func mwEarlierWarOwesCosts(
 	ctx context.Context,
-	q *dbgen.Queries,
+	q warReader,
 	war dbgen.War,
 	row int16,
 ) (bool, error) {
@@ -210,7 +226,7 @@ func mwEarlierWarOwesCosts(
 // mwWaitsOnOlderWar reports whether `war` has something owed this row (a cost, or a
 // peace proposal left open: owes) but must wait behind an older war that owes costs.
 // A war with nothing owed waits on nobody.
-func mwWaitsOnOlderWar(ctx context.Context, q *dbgen.Queries, war dbgen.War, row int16, owes bool) (bool, error) {
+func mwWaitsOnOlderWar(ctx context.Context, q warReader, war dbgen.War, row int16, owes bool) (bool, error) {
 	if war.Status != warStatusActive || !owes {
 		return false, nil
 	}
@@ -240,7 +256,7 @@ const mwWarOverMsg = "war is no longer active"
 // mwPeaceAwaitees returns the active participants who still owe a vote on this
 // war's open peace proposal, and whether a proposal is open at all. No open
 // proposal is the common case, not an error.
-func mwPeaceAwaitees(ctx context.Context, q *dbgen.Queries, warID int64) ([]int64, bool, error) {
+func mwPeaceAwaitees(ctx context.Context, q warReader, warID int64) ([]int64, bool, error) {
 	prop, err := q.GetOpenPeaceProposal(ctx, warID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

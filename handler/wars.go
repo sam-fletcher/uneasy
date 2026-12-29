@@ -113,43 +113,26 @@ type warShortToJoin struct {
 	Reason   string `json:"reason"` // the join's refusal, word for word
 }
 
-// warRoster is the game's seats and how many live assets each owns, read once however
-// many wars a request describes. The zero value reads on first use.
+// warRoster is the game's seats and how many live assets each owns.
 type warRoster struct {
 	players []dbgen.Player
 	live    map[int64]int
 }
 
-func (ro *warRoster) load(ctx context.Context, q *dbgen.Queries, gameID int64) error {
-	if ro.live != nil {
-		return nil
-	}
-	players, err := q.GetPlayersByGame(ctx, gameID)
-	if err != nil {
-		return err
-	}
-	assets, err := q.ListAssetsByGame(ctx, gameID)
-	if err != nil {
-		return err
-	}
-	ro.players, ro.live = players, map[int64]int{}
-	for _, a := range assets {
+func rosterOf(reads *dbgen.WarReads) warRoster {
+	ro := warRoster{players: reads.Players, live: map[int64]int{}}
+	for _, a := range reads.Assets {
 		ro.live[a.OwnerID]++
 	}
-	return nil
+	return ro
 }
 
 // mwShortToJoin lists each (outsider, side) the join would refuse whatever they paid: fewer
 // live assets than the side has opponents (RULINGS, Make War, owner 2026-12-17).
-func mwShortToJoin(
-	ctx context.Context, q *dbgen.Queries, war dbgen.War, snap mwWarSnapshot, roster *warRoster,
-) ([]warShortToJoin, error) {
+func mwShortToJoin(war dbgen.War, snap mwWarSnapshot, roster warRoster) []warShortToJoin {
 	out := []warShortToJoin{} // JSON [], not null
 	if war.Status != warStatusActive {
-		return out, nil
-	}
-	if err := roster.load(ctx, q, war.GameID); err != nil {
-		return nil, err
+		return out
 	}
 	for _, p := range roster.players {
 		if _, in := snap.Sides[p.ID]; in {
@@ -161,11 +144,11 @@ func mwShortToJoin(
 			}
 		}
 	}
-	return out, nil
+	return out
 }
 
 // warOpenClaimInfos is the wire form of a war's open surrender claims.
-func warOpenClaimInfos(ctx context.Context, q *dbgen.Queries, warID int64) ([]surrenderClaimInfo, error) {
+func warOpenClaimInfos(ctx context.Context, q *dbgen.WarReads, warID int64) ([]surrenderClaimInfo, error) {
 	openClaims, err := q.ListOpenSurrenderClaimsByWar(ctx, warID)
 	if err != nil {
 		return nil, err
@@ -209,7 +192,7 @@ func GetWarState(s *db.Store) http.HandlerFunc {
 			}
 			return
 		}
-		resp, err := buildWarState(ctx, s.Q, war, &warRoster{})
+		resp, err := warState(ctx, s.Q, war)
 		if err != nil {
 			respondInternalErr(w, r, "could not build war state", err)
 			return
@@ -234,17 +217,16 @@ func ListWars(s *db.Store) http.HandlerFunc {
 			return
 		}
 		ctx := r.Context()
-		// One query, not "active" then "ended with claims": see the query's
-		// comment for the duplicate-war race the two-step read had.
-		wars, err := s.Q.ListActiveOrClaimedWarsByGame(ctx, gameID)
+		views, err := loadWarViews(ctx, s.Q, gameID)
 		if err != nil {
 			respondInternalErr(w, r, "could not load wars", err)
 			return
 		}
-		out := make([]WarStateResponse, 0, len(wars))
-		var roster warRoster
-		for _, war := range wars {
-			ws, err := buildWarState(ctx, s.Q, war, &roster)
+		// One query, not "active" then "ended with claims": see the query's
+		// comment for the duplicate-war race the two-step read had.
+		out := make([]WarStateResponse, 0, len(views.reads.Listed))
+		for _, war := range views.reads.Listed {
+			ws, err := views.state(ctx, war)
 			if err != nil {
 				respondInternalErr(w, r, "could not build war state", err)
 				return
@@ -260,23 +242,59 @@ func ListWars(s *db.Store) http.HandlerFunc {
 	}
 }
 
-// buildWarState computes the per-war snapshot used by both endpoints. Includes
+// warViews is what both endpoints build from: a game's war tables read in one round trip, and what
+// is worked out once however many wars it shows.
+type warViews struct {
+	q      *dbgen.Queries // for a gate above the cost of battle that fires, which reads more
+	reads  *dbgen.WarReads
+	roster warRoster
+	// gate is the row state as far down its chain as the cost of battle (gatesToBattleCost);
+	// nil until a war that owes asks for it.
+	gate *model.RowState
+}
+
+func loadWarViews(ctx context.Context, q *dbgen.Queries, gameID int64) (*warViews, error) {
+	reads, err := q.WarReads(ctx, gameID)
+	if err != nil {
+		return nil, err
+	}
+	return &warViews{q: q, reads: reads, roster: rosterOf(reads)}, nil
+}
+
+// joinOpen is mwJoinWindowOpen on these reads.
+func (v *warViews) joinOpen(ctx context.Context, missing []gamepkg.BattleCostKey) (bool, error) {
+	if len(missing) == 0 {
+		return false, nil
+	}
+	if v.gate == nil {
+		r := v.reads
+		rs, _, err := gatesToBattleCost(ctx, v.q, r, &r.Game, r.OpenRoll, r.Claims, r.Active)
+		if err != nil {
+			return false, err
+		}
+		v.gate = &rs
+	}
+	return mwJoinWindow(*v.gate, missing), nil
+}
+
+// warState is one war's state, read for it alone.
+func warState(ctx context.Context, q *dbgen.Queries, war dbgen.War) (WarStateResponse, error) {
+	views, err := loadWarViews(ctx, q, war.GameID)
+	if err != nil {
+		return WarStateResponse{}, err
+	}
+	return views.state(ctx, war)
+}
+
+// state computes the per-war snapshot used by both endpoints. Includes
 // outstanding cost-of-battle pairs for the *current* row (in reverse-power
 // order — first entry is whose turn it is to pay), plus any open peace
 // proposal with a tally of accept-votes and the list of participants the
 // proposal is still waiting on.
 //
 //nolint:funlen // war state assembler — many fields
-func buildWarState(
-	ctx context.Context,
-	q *dbgen.Queries,
-	war dbgen.War,
-	roster *warRoster,
-) (WarStateResponse, error) {
-	game, err := q.GetGameByID(ctx, war.GameID)
-	if err != nil {
-		return WarStateResponse{}, err
-	}
+func (v *warViews) state(ctx context.Context, war dbgen.War) (WarStateResponse, error) {
+	q, game := v.reads, v.reads.Game
 	parts, err := q.ListWarParticipants(ctx, war.ID)
 	if err != nil {
 		return WarStateResponse{}, err
@@ -382,17 +400,14 @@ func buildWarState(
 		return WarStateResponse{}, err
 	}
 
-	// Can a player outside join this war now? The join handler asks the same function.
+	// Can a player outside join this war now? The join handler decides by the same rule.
 	joinOpen := false
 	if war.Status == warStatusActive {
-		if joinOpen, err = mwJoinWindowOpen(ctx, q, game, missing); err != nil {
+		if joinOpen, err = v.joinOpen(ctx, missing); err != nil {
 			return WarStateResponse{}, err
 		}
 	}
-	shortToJoin, err := mwShortToJoin(ctx, q, war, snap, roster)
-	if err != nil {
-		return WarStateResponse{}, err
-	}
+	shortToJoin := mwShortToJoin(war, snap, v.roster)
 
 	var nextJoinRow *int16
 	switch {

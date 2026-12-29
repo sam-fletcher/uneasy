@@ -522,6 +522,45 @@ func (q *Queries) ListActiveWarsByGame(ctx context.Context, gameID int64) ([]War
 	return items, nil
 }
 
+const listBattleCostsByGame = `-- name: ListBattleCostsByGame :many
+SELECT c.id, c.war_id, c.row_number, c.payer_id, c.opponent_id, c.choice, c.asset_id_1, c.asset_id_2, c.surrendered, c.created_at, c.is_entry FROM war_battle_costs c
+JOIN wars w ON w.id = c.war_id
+WHERE w.game_id = $1
+ORDER BY c.war_id, c.created_at, c.id
+`
+
+func (q *Queries) ListBattleCostsByGame(ctx context.Context, gameID int64) ([]WarBattleCost, error) {
+	rows, err := q.db.Query(ctx, listBattleCostsByGame, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WarBattleCost{}
+	for rows.Next() {
+		var i WarBattleCost
+		if err := rows.Scan(
+			&i.ID,
+			&i.WarID,
+			&i.RowNumber,
+			&i.PayerID,
+			&i.OpponentID,
+			&i.Choice,
+			&i.AssetID1,
+			&i.AssetID2,
+			&i.Surrendered,
+			&i.CreatedAt,
+			&i.IsEntry,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBattleCostsByPayerForRow = `-- name: ListBattleCostsByPayerForRow :many
 SELECT id, war_id, row_number, payer_id, opponent_id, choice, asset_id_1, asset_id_2, surrendered, created_at, is_entry FROM war_battle_costs
 WHERE war_id = $1 AND row_number = $2 AND payer_id = $3
@@ -598,6 +637,42 @@ func (q *Queries) ListBattleCostsForRow(ctx context.Context, arg ListBattleCosts
 			&i.Surrendered,
 			&i.CreatedAt,
 			&i.IsEntry,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOpenPeaceProposalsByGame = `-- name: ListOpenPeaceProposalsByGame :many
+SELECT p.id, p.war_id, p.proposer_id, p.terms, p.status, p.created_at, p.resolved_at, p.rev FROM war_peace_proposals p
+JOIN wars w ON w.id = p.war_id
+WHERE w.game_id = $1 AND p.status = 'open'
+ORDER BY p.id DESC
+`
+
+func (q *Queries) ListOpenPeaceProposalsByGame(ctx context.Context, gameID int64) ([]WarPeaceProposal, error) {
+	rows, err := q.db.Query(ctx, listOpenPeaceProposalsByGame, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WarPeaceProposal{}
+	for rows.Next() {
+		var i WarPeaceProposal
+		if err := rows.Scan(
+			&i.ID,
+			&i.WarID,
+			&i.ProposerID,
+			&i.Terms,
+			&i.Status,
+			&i.CreatedAt,
+			&i.ResolvedAt,
+			&i.Rev,
 		); err != nil {
 			return nil, err
 		}
@@ -709,6 +784,39 @@ func (q *Queries) ListPeaceVotes(ctx context.Context, proposalID int64) ([]WarPe
 	return items, nil
 }
 
+const listPeaceVotesByGame = `-- name: ListPeaceVotesByGame :many
+SELECT v.proposal_id, v.player_id, v.accepted, v.created_at FROM war_peace_votes v
+JOIN war_peace_proposals p ON p.id = v.proposal_id
+JOIN wars w ON w.id = p.war_id
+WHERE w.game_id = $1
+ORDER BY v.proposal_id, v.player_id
+`
+
+func (q *Queries) ListPeaceVotesByGame(ctx context.Context, gameID int64) ([]WarPeaceVote, error) {
+	rows, err := q.db.Query(ctx, listPeaceVotesByGame, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WarPeaceVote{}
+	for rows.Next() {
+		var i WarPeaceVote
+		if err := rows.Scan(
+			&i.ProposalID,
+			&i.PlayerID,
+			&i.Accepted,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTreaties = `-- name: ListTreaties :many
 SELECT p.id, p.war_id, w.origin_plan_id, w.ended_at_row, p.terms, COALESCE(p.rev, 0)::BIGINT AS rev, p.resolved_at,
        COALESCE(array_agg(v.player_id ORDER BY v.player_id)
@@ -781,6 +889,44 @@ ORDER BY side, player_id
 
 func (q *Queries) ListWarParticipants(ctx context.Context, warID int64) ([]WarParticipant, error) {
 	rows, err := q.db.Query(ctx, listWarParticipants, warID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WarParticipant{}
+	for rows.Next() {
+		var i WarParticipant
+		if err := rows.Scan(
+			&i.WarID,
+			&i.PlayerID,
+			&i.Side,
+			&i.JoinedAtRow,
+			&i.SurrenderedAtRow,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWarParticipantsByGame = `-- name: ListWarParticipantsByGame :many
+
+SELECT p.war_id, p.player_id, p.side, p.joined_at_row, p.surrendered_at_row FROM war_participants p
+JOIN wars w ON w.id = p.war_id
+WHERE w.game_id = $1
+ORDER BY p.war_id, p.side, p.player_id
+`
+
+// The war views load a whole game's war tables at once (db/gen/warbatch.go). Each of these reads for
+// every war of the game what a query above reads for one, in the same order within a war (costs
+// made at the same instant now in id order): ListWarParticipants, the costs of ListBattleCostsForRow
+// on every row, GetOpenPeaceProposal and ListPeaceVotes.
+func (q *Queries) ListWarParticipantsByGame(ctx context.Context, gameID int64) ([]WarParticipant, error) {
+	rows, err := q.db.Query(ctx, listWarParticipantsByGame, gameID)
 	if err != nil {
 		return nil, err
 	}

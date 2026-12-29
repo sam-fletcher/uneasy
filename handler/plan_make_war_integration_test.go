@@ -1022,7 +1022,7 @@ func TestMakeWarHTTP_TwoWars_YoungerProposalWaits(t *testing.T) {
 	)
 	require.Equalf(t, http.StatusConflict, code, "the younger war's vote waits: %v", body)
 	assert.Contains(t, body["error"], "older war pays its cost of battle first")
-	state, err := buildWarState(ctx, h.q, f.warB, &warRoster{})
+	state, err := warState(ctx, h.q, f.warB)
 	require.NoError(t, err)
 	assert.True(t, state.WaitsOnOlderWar, "the younger war's state says it waits")
 

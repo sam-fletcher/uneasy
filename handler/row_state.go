@@ -84,8 +84,8 @@ func ComputeRowState(ctx context.Context, q *dbgen.Queries, gameID int64) (model
 // Prefer ComputeRowState everywhere else: passing a game read earlier in a
 // request is only safe because nothing between the two reads mutates it.
 func computeRowStateForGame(ctx context.Context, q *dbgen.Queries, game dbgen.Game) (model.RowState, error) {
-	if game.Phase != model.PhaseMainEvent {
-		return model.RowState{Kind: model.RowStatePhaseNotMainEvent}, nil
+	if rs, ok := phaseGate(&game); ok {
+		return rs, nil
 	}
 
 	// Every gate's first read, in one round trip. The gates below still run
@@ -109,6 +109,48 @@ func computeRowStateForGame(ctx context.Context, q *dbgen.Queries, game dbgen.Ga
 	return rs, nil
 }
 
+// phaseGate answers for a game outside the Main Event, which has no row state.
+func phaseGate(game *dbgen.Game) (model.RowState, bool) {
+	if game.Phase != model.PhaseMainEvent {
+		return model.RowState{Kind: model.RowStatePhaseNotMainEvent}, true
+	}
+	return model.RowState{}, false
+}
+
+// gatesToBattleCost is the top of the precedence chain, down to the cost of battle: the phase, an
+// open roll, the endgame vote, an open surrender claim, then a war that owes. The row state runs it
+// first. The war views run it on their own reads, to learn whether the row is held for the cost of
+// battle (mwJoinWindow) without working out the rest; a gate that fires above it reads what it
+// needs through q.
+func gatesToBattleCost(
+	ctx context.Context,
+	q *dbgen.Queries,
+	wr warReader,
+	game *dbgen.Game,
+	openRoll *dbgen.DiceRoll,
+	claims []dbgen.WarSurrenderClaim,
+	wars []dbgen.War,
+) (model.RowState, bool, error) {
+	if rs, ok := phaseGate(game); ok {
+		return rs, true, nil
+	}
+
+	// 2. Open interactive dice roll — top-of-chain gate, above everything else.
+	if rs, ok, err := diceRollGate(ctx, q, openRoll); err != nil || ok {
+		return rs, ok, err
+	}
+
+	// 2.5. Endgame vote open — the row 7 → 8 advance is paused while the table
+	// votes on how the game ends.
+	if rs, ok, err := endgameVoteGate(ctx, q, game); err != nil || ok {
+		return rs, ok, err
+	}
+
+	// 3/4. War-conflict gates (open surrender claim, then outstanding battle
+	// costs) — the highest-priority unresolved blocks, above plan resolution.
+	return warConflictGate(ctx, wr, game.ID, game.CurrentRow, claims, wars)
+}
+
 // rowStateFromReads runs the precedence chain over a snapshot of the facts it
 // reads. Split from computeRowStateForGame so the title is attached once,
 // after any of the chain's many early returns.
@@ -118,26 +160,8 @@ func rowStateFromReads(
 	game *dbgen.Game,
 	reads *rowStateReads,
 ) (model.RowState, error) {
-	gameID := game.ID
-
-	// 2. Open interactive dice roll — top-of-chain gate, above everything else.
-	if rs, ok, gErr := diceRollGate(ctx, q, reads.OpenRoll); gErr != nil {
-		return model.RowState{}, gErr
-	} else if ok {
-		return rs, nil
-	}
-
-	// 2.5. Endgame vote open — the row 7 → 8 advance is paused while the table
-	// votes on how the game ends.
-	if rs, ok, gErr := endgameVoteGate(ctx, q, game); gErr != nil {
-		return model.RowState{}, gErr
-	} else if ok {
-		return rs, nil
-	}
-
-	// 3/4. War-conflict gates (open surrender claim, then outstanding battle
-	// costs) — the highest-priority unresolved blocks, above plan resolution.
-	if rs, ok, gErr := warConflictGate(ctx, q, gameID, game.CurrentRow, reads.Claims, reads.Wars); gErr != nil {
+	// 2 to 4. The top of the chain, down to the cost of battle.
+	if rs, ok, gErr := gatesToBattleCost(ctx, q, q, game, reads.OpenRoll, reads.Claims, reads.Wars); gErr != nil {
 		return model.RowState{}, gErr
 	} else if ok {
 		return rs, nil
@@ -505,7 +529,7 @@ func isNoRows(err error) bool {
 // vote, not on a payment.
 func warConflictGate(
 	ctx context.Context,
-	q *dbgen.Queries,
+	q warReader,
 	gameID int64,
 	currentRow int16,
 	claims []dbgen.WarSurrenderClaim,
