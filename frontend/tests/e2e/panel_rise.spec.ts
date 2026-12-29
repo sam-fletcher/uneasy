@@ -277,3 +277,58 @@ test('a new phase after your own move arrives still', async ({ browser }) => {
 	await animationsDone(page);
 	expect(await rose()).toEqual([]);
 });
+
+// Choosing a main character is the one asset edit that ends a step, and its call says so
+// (lib/api/assets.ts). Conscripting, with no peer left to promote, has a route of its own.
+for (const way of ['promote a peer', 'conscript a new one'] as const) {
+	test(`a new main character, ${way}: the next panel rises`, async ({ browser }) => {
+		const fixture = await pwRequest.newContext({ baseURL: E2E });
+		const seeded = await fixture.post('/api/dev/seed', {
+			data: { phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 3 },
+		});
+		expect(seeded.ok(), await seeded.text()).toBeTruthy();
+		const seed = await seeded.json();
+		await fixture.dispose();
+		track(seed.game_id);
+		const ctx = async (name: string) => {
+			const c = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+			opened.push(c);
+			await c.request.post(`/api/dev/login?username=${name}`);
+			return c;
+		};
+		const aliceCtx = await ctx('alice');
+
+		// bob takes alice's main character, so the table waits on her choice.
+		if (way === 'promote a peer') {
+			const made = await aliceCtx.request.post(`/api/dev/tables/${seed.game_id}/assets`, {
+				data: { name: 'Captain Vell', asset_type: 'peer', marginalia: ['Keeps the harbour ledgers.'] },
+			});
+			expect(made.ok(), await made.text()).toBeTruthy();
+		}
+		const { assets } = await (await aliceCtx.request.get(`/api/tables/${seed.game_id}/assets`)).json();
+		const mc = assets.find(
+			(a: { owner_id: number; is_main_character: boolean }) => a.owner_id === seed.players[0].id && a.is_main_character,
+		);
+		const taken = await aliceCtx.request.post('/api/dev/take-asset', {
+			data: { asset_id: mc.id, player_id: seed.players[1].id },
+		});
+		expect(taken.ok(), await taken.text()).toBeTruthy();
+
+		const alice = await recorded(aliceCtx, seed.game_id);
+		const bob = await recorded(await ctx('bob'), seed.game_id);
+		const choice = alice.page.locator('.mc-choice');
+		if (way === 'promote a peer') {
+			await choice.locator('.card', { hasText: 'Captain Vell' }).getByRole('checkbox').click();
+			await choice.getByRole('button', { name: 'Make main character' }).click();
+		} else {
+			await choice.locator('.acf input[type="text"]').fill('Sergeant Orrin');
+			await choice.locator('.acf textarea').fill('Owes the harbour a favour.');
+			await choice.getByRole('button', { name: 'Conscript new main character' }).click();
+		}
+
+		await expect.poll(alice.rose).toEqual([PANEL]);
+		await expect(bob.page.locator('.scene-setup')).toBeVisible();
+		await animationsDone(bob.page);
+		expect(await bob.moved()).toEqual([]);
+	});
+}
