@@ -459,19 +459,14 @@ func chCastRollHandler(deps *PlanDeps) http.HandlerFunc {
 // ── Make Step ───────────────────────────────────────────────────────────────
 
 // chMakeStepBody is make-step's request. Step is how many picks the page had seen when it
-// was first sent: a second copy of a pick that landed (a double tap, a retry after a lost
-// answer) says the same number, so it is answered and not spent again. A page that sends
-// none (an old tab) is not checked.
+// was first sent (move_step.go).
 type chMakeStepBody struct {
 	Option       string `json:"option"`
 	Narration    string `json:"narration"`
 	AssetID      *int64 `json:"asset_id"`
 	MarginaliaID *int64 `json:"marginalia_id"`
-	Step         *int16 `json:"step"`
+	Step         *int   `json:"step"`
 }
-
-// errStepAlreadyTaken refuses a different pick at a step the plan has already filled.
-var errStepAlreadyTaken = httpErr(http.StatusConflict, "that choice is already recorded")
 
 // chStepRecorded is what a step's pick records, and what a repeat of it has to match.
 func chStepRecorded(body chMakeStepBody) ChronicleStep {
@@ -525,11 +520,6 @@ func chMakeStepHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, http.StatusBadRequest, "make-step is only for Chronicle Histories")
 			return
 		}
-		if plan.Status != model.PlanResolving {
-			respondErr(w, http.StatusConflict, "plan is not in resolving status")
-			return
-		}
-
 		ctx := r.Context()
 
 		var body chMakeStepBody
@@ -554,7 +544,20 @@ func chMakeStepHandler(deps *PlanDeps) http.HandlerFunc {
 		body.Narration = narration
 
 		var done, budget int16
-		err := updatePlanLocked(ctx, deps, plan.ID,
+		_, err := updatePlanStep(ctx, deps, plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, data *ResolutionData) (bool, error) {
+				// The preparer resolves their own plan; a perform_steps demand winner
+				// drives the make steps in their place (and locks out the preparer).
+				if err := resolutionActorErr(ctx, tx.Q, locked, player.ID); err != nil {
+					return false, err
+				}
+				ch := data.EnsureChronicleHistories()
+				done, budget = ch.MakeChoicesDone, ch.MakeBudget
+				sent := chStepRecorded(body)
+				return stepLanded(body.Step, int(done), func(at int) bool {
+					return at < len(ch.Steps) && chSamePick(ch.Steps[at], sent)
+				})
+			},
 			func(tx *PlanDeps, locked *dbgen.Plan, data *ResolutionData) error {
 				ch := data.EnsureChronicleHistories()
 				if err := chMakeStepInTx(ctx, tx, locked, ch, data, player.ID, body); err != nil {
@@ -577,18 +580,12 @@ func chMakeStepHandler(deps *PlanDeps) http.HandlerFunc {
 	}
 }
 
-// chMakeStepInTx is one make-step on the locked plan: the checks, the effect, the record
-// and the lines. A repeat of a step already taken changes nothing.
+// chMakeStepInTx is one make-step on the locked plan, its actor and step already checked:
+// the roll, the effect, the record and the lines.
 func chMakeStepInTx(
 	ctx context.Context, tx *PlanDeps, plan *dbgen.Plan,
 	ch *ChronicleHistoriesResolutionData, data *ResolutionData, playerID int64, body chMakeStepBody,
 ) error {
-	// The preparer resolves their own plan; a perform_steps demand winner
-	// drives the make steps in their place (and locks out the preparer).
-	if err := resolutionActorErr(ctx, tx.Q, plan, playerID); err != nil {
-		return err
-	}
-
 	// Make steps are only valid on a made roll; capture the result as the budget.
 	roll, rollErr := tx.Q.GetDiceRollByPlanID(ctx, &plan.ID)
 	if rollErr != nil || roll.Outcome == nil || *roll.Outcome != makeOutcome {
@@ -596,15 +593,6 @@ func chMakeStepInTx(
 	}
 	if roll.Result == nil || *roll.Result < 1 {
 		return httpErr(http.StatusConflict, "the roll has no result yet")
-	}
-
-	sent := chStepRecorded(body)
-	if body.Step != nil && *body.Step != ch.MakeChoicesDone {
-		i := int(*body.Step)
-		if i >= 0 && i < len(ch.Steps) && chSamePick(ch.Steps[i], sent) {
-			return nil // the pick landed; this is its second copy
-		}
-		return errStepAlreadyTaken
 	}
 
 	// Capture the budget once, on the first step, and announce the success.
@@ -640,7 +628,7 @@ func chMakeStepInTx(
 	data.MakeMarChoices = append(data.MakeMarChoices, Choice{Option: body.Option})
 	// …and the step's specifics alongside it, so the panel can show what was
 	// actually done rather than a bare option count (Tier-1, ADR-006).
-	ch.Steps = append(ch.Steps, sent)
+	ch.Steps = append(ch.Steps, chStepRecorded(body))
 	ch.MakeChoicesDone++
 
 	if announceSuccess {

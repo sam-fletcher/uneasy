@@ -1,8 +1,8 @@
 import { test, expect, request as pwRequest, type Browser, type BrowserContext, type Page } from './fixtures';
 import { E2E } from './baseUrl';
-import { cleanupGameAfterEach, expectWaitingOn, visitTable } from './helpers';
+import { cleanupGameAfterEach, expectWaitingOn, reloadTable, visitTable } from './helpers';
 import { holdReads } from './helpers/sockets';
-import { answerNext, dropNext, flakyAnswers, loseNext, OFFLINE } from './helpers/lost_answer';
+import { answerNext, dropNext, flakyAnswers, loseNext, OFFLINE, relayedStatus, relayNext } from './helpers/lost_answer';
 import { playTurnScene } from './helpers/turn_scene';
 import * as SA from './helpers/seek_answers';
 import * as CH from './helpers/chronicle_histories';
@@ -139,6 +139,38 @@ test('a second truth that never arrived keeps its words when the first turns out
 
 	await expect(page.getByText('1 remaining.')).toBeVisible();
 	await expect(truthBox(page)).toHaveValue(second);
+});
+
+test('a truth tapped again before the load is declared once, and can still be declared twice on purpose', async ({
+	browser,
+}) => {
+	const t = await twoTruthsOwed(browser);
+	const page = await t.alice.ctx.newPage();
+	await flakyAnswers(page, '.');
+	const state = await holdReads(page, /\/api\/tables\/\d+\/state/);
+	await visitTable(page, t.gameID);
+	const words = 'The wells are salted.';
+	const declared = async () =>
+		(await SA.getPlan(t.alice.ctx.request, t.planID)).resolution_data?.seek_answers?.declared_truths;
+	await truthBox(page).fill(words);
+	state.arm(true);
+	await loseNext(page, /declare-truth/);
+	await declare(page).click();
+	await expect.poll(() => state.held()).toBeGreaterThan(0);
+	await expect(declare(page)).toBeEnabled({ timeout: 10_000 });
+
+	// The same tap again, over the old form: answered as the first was, so the box clears.
+	await declare(page).click();
+	await expect(truthBox(page)).toHaveValue('');
+	expect(await declared()).toEqual([words]);
+	state.arm(false);
+	while (state.held() > 0) state.release();
+	await expect(page.getByText('1 remaining.')).toBeVisible();
+
+	// The player has seen the first land: the same words again are a second truth.
+	await truthBox(page).fill(words);
+	await declare(page).click();
+	await expect.poll(declared).toEqual([words, words]);
 });
 
 test("a truth's late load is not taken for the next one, which never arrived", async ({ browser }) => {
@@ -284,6 +316,42 @@ test("a host's Make that landed with its answer lost is not left picked to be ta
 	await expectNoOfflineLine(alice);
 });
 
+test("a host's Make tapped again before the load is taken once", async ({ browser }) => {
+	const g = await HF.seedHFGame(browser);
+	track(g.gameID);
+	const planID = await HF.startFestivity(g);
+	await HF.optOut(g, 'bob', planID);
+	const alice = await g.ctx.alice.newPage();
+	await flakyAnswers(alice, '.');
+	const state = await holdReads(alice, /\/api\/tables\/\d+\/state/);
+	await visitTable(alice, g.gameID);
+	const chip = alice.getByRole('button', { name: 'Spread a new rumor' });
+	const words = alice.getByRole('textbox', { name: 'Rumor text' });
+	const take = alice.getByRole('button', { name: 'Take this Make (2 left)' });
+	await chip.click();
+	await words.fill('The host waters the wine.');
+	state.arm(true);
+	await loseNext(alice, /host-choice/);
+	await take.click();
+	await expect.poll(() => state.held()).toBeGreaterThan(0);
+	await expect(take).toBeEnabled({ timeout: 10_000 });
+
+	// The server doesn't keep a Make's words, so it can only say that one is recorded.
+	await relayNext(alice, /host-choice/);
+	await take.click();
+	await expect.poll(() => relayedStatus(alice)).toBe(409);
+	const refusal = alice.getByText('that choice is already recorded');
+	await expect(refusal).toBeVisible();
+	state.arm(false);
+	while (state.held() > 0) state.release();
+
+	await expect(alice.getByText('1 of 2 taken')).toBeVisible();
+	await expect(chip).toHaveAttribute('aria-pressed', 'false');
+	await expect(words).toHaveCount(0);
+	await expect(refusal).toHaveCount(0);
+	expect((await HF.festivity(g, planID)).host_makes_taken).toEqual(['spread_rumor']);
+});
+
 test("a host's second rumor that never arrived keeps its words when the first turns out to have landed", async ({
 	browser,
 }) => {
@@ -317,6 +385,52 @@ test("a host's second rumor that never arrived keeps its words when the first tu
 	await expect(alice.getByText('1 of 2 taken')).toBeVisible();
 	await expect(words).toHaveValue(second);
 	await expect(chip).toHaveAttribute('aria-pressed', 'true');
+});
+
+// The first Make landed with its answer lost, the words changed and that send never arrived. After a reload
+// the page knows of neither send, so the count's rise must not be taken for the second.
+test("a host's words that never arrived are not wiped by a refusal after a reload", async ({ browser }) => {
+	const g = await HF.seedHFGame(browser);
+	track(g.gameID);
+	const planID = await HF.startFestivity(g);
+	await HF.optOut(g, 'bob', planID);
+	const alice = await g.ctx.alice.newPage();
+	await flakyAnswers(alice, '.');
+	const state = await holdReads(alice, /\/api\/tables\/\d+\/state/);
+	await visitTable(alice, g.gameID);
+	const chip = alice.getByRole('button', { name: 'Spread a new rumor' });
+	const words = alice.getByRole('textbox', { name: 'Rumor text' });
+	const take = alice.getByRole('button', { name: 'Take this Make (2 left)' });
+	await chip.click();
+	await words.fill('The host waters the wine.');
+	state.arm(true);
+	await loseNext(alice, /host-choice/);
+	await take.click();
+	await expect.poll(() => state.held()).toBeGreaterThan(0);
+	await expect(take).toBeEnabled({ timeout: 10_000 });
+	const second = 'The band has not been paid.';
+	await words.fill(second);
+	await dropNext(alice, /host-choice/);
+	await take.click();
+	await expect(take).toBeEnabled({ timeout: 10_000 });
+	state.arm(false);
+	while (state.held() > 0) state.release();
+
+	await reloadTable(alice);
+	await expect(alice.getByText('1 of 2 taken')).toBeVisible();
+	if ((await chip.getAttribute('aria-pressed')) !== 'true') await chip.click();
+	await expect(words).toHaveValue(second);
+	const next = alice.getByRole('button', { name: 'Take this Make (1 left)' });
+	await relayNext(alice, /host-choice/);
+	await next.click();
+	await expect.poll(() => relayedStatus(alice)).toBe(409);
+	await expect(alice.getByText('that choice is already recorded')).toBeVisible();
+	await expect(next).toBeEnabled({ timeout: 10_000 });
+	await expect(words).toHaveValue(second);
+
+	// The next tap is a Make of its own.
+	await next.click();
+	await expect.poll(async () => (await HF.festivity(g, planID)).host_makes_taken?.length).toBe(2);
 });
 
 test('a refused line is not brought back when its step comes round again', async ({ browser }) => {
@@ -431,6 +545,35 @@ test('one player at both seats: a parting face that landed unanswered is not car
 	await expect(face).toHaveAttribute('aria-pressed', 'false');
 	await expect(submit).toBeDisabled();
 	await expectNoOfflineLine(bob);
+});
+
+// One face never arrived and the next landed with its answer lost. The count has risen, but by which of
+// the two the page can't tell, so the pick stays. Tapped again, it is that face for the same seat.
+test('one player at both seats: a face left picked after it landed is not sent to the other seat', async ({
+	browser,
+}) => {
+	const f = await bothSeatsAtTheParting();
+	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	opened.push(ctx);
+	await ctx.request.post('/api/dev/login?username=bob');
+	const bob = await deafPage(ctx, f.gameID);
+	const submit = bob.getByRole('button', { name: 'Submit', exact: true });
+	await bob.getByRole('button', { name: 'Pick 3' }).click();
+	await dropNext(bob, /submit/);
+	await submit.click();
+	await expect(submit).toBeEnabled({ timeout: 10_000 });
+	const four = bob.getByRole('button', { name: 'Pick 4' });
+	await four.click();
+	await loseNext(bob, /submit/);
+	await submit.click();
+	await expect(bob.getByText('1 of 2 submitted.')).toBeVisible();
+	await expect(four).toHaveAttribute('aria-pressed', 'true');
+	await expect(submit).toBeEnabled({ timeout: 10_000 });
+
+	// Answered as the first copy was, and the form clears for the second seat.
+	await submit.click();
+	await expect(four).toHaveAttribute('aria-pressed', 'false');
+	await expect(bob.getByText('1 of 2 submitted.')).toBeVisible();
 });
 
 test("a lost battle cost's line does not stand over the same player's next payment", async ({ browser }) => {

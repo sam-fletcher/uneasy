@@ -15,6 +15,7 @@
 	import type { SeekDrafts } from './drafts.svelte';
 	import { readsAsYou } from '#lib/plans/copyContext.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import { sentUnlessEdited } from '#lib/plans/unansweredMove.svelte.js';
 
 	let {
 		ctx,
@@ -44,11 +45,23 @@
 		error = '';
 		try {
 			const sent = drafts.texts.answer.sending();
-			await answerQuestion(p.id, drafts.answerText.trim());
+			const answer = drafts.answerText.trim();
+			const vetoed = scene.askVetoedTargetID != null;
+			const answered = scene.done.answer;
+			const step = drafts.owed.answer.sent(
+				answered,
+				// The count is part of it: the same words to a later question are another answer.
+				[pendingQuestion.question, answer, vetoed, answered],
+				sentUnlessEdited(drafts.texts.answer),
+				{ draft: drafts.texts.answer, compared: true },
+			);
+			await answerQuestion(p.id, answer, { step, vetoed });
+			drafts.owed.answer.answered();
 			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not answer.';
+			drafts.owed.answer.failed(e);
 			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			answerBusy = false;

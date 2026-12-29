@@ -311,30 +311,19 @@ func saBreakResourceLocked(
 // Request body: {"asset_id": N}
 func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		plan, player, ok := requirePlanAccess(w, r, deps.Q)
-		if !ok {
-			return
-		}
-		if plan.PlanType != model.PlanSeekAnswers {
-			respondErr(w, http.StatusBadRequest, "reveal-secret is only for Seek Answers")
-			return
-		}
-		if plan.Status != model.PlanResolving {
-			respondErr(w, http.StatusConflict, "plan is not in resolving status")
-			return
-		}
 		// Revealing an asset's underside is the preparer's make resolution step, so a
 		// Make Demands perform_steps winner may drive it in their stead. The
 		// visibility is granted to the preparer's character, not to the winner who
 		// directed the step: what a step uncovers goes to the preparer (owner,
 		// 2026-12-06, principle 9 "What the demander knows"). breakerFor makes that
 		// the preparer for a stand-in and the caller for anyone else.
-		if !saRequireActorIdleOrRefuse(w, r.Context(), deps.Q, plan, player.ID) {
+		plan, player, ok := saRequireActor(w, r, deps.Q)
+		if !ok {
 			return
 		}
-
 		var body struct {
 			AssetID int64 `json:"asset_id"`
+			Step    *int  `json:"step"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.AssetID == 0 {
 			respondErr(w, http.StatusBadRequest, "asset_id is required")
@@ -343,12 +332,21 @@ func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 
 		ctx := r.Context()
 
-		// Under the plan's lock (updatePlanLocked), so a second tap finds the pick spent.
+		// Under the plan's lock (updatePlanStep), so a second tap finds the pick spent, and a
+		// repeat of one that landed is answered.
 		var learner int64
-		err := updatePlanLocked(
+		var done int16
+		_, err := updatePlanStep(
 			ctx,
 			deps,
 			plan.ID,
+			func(_ *PlanDeps, _ *dbgen.Plan, resData *ResolutionData) (bool, error) {
+				sa := resData.EnsureSeekAnswers()
+				done = sa.RevealSecretDone
+				return stepLanded(body.Step, int(done), func(at int) bool {
+					return at < len(sa.RevealedAssetIDs) && sa.RevealedAssetIDs[at] == body.AssetID
+				})
+			},
 			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
 				if err := saQuestionOutErr(resData); err != nil {
 					return err
@@ -386,6 +384,7 @@ func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 				}
 
 				sa.RevealSecretDone++
+				done = sa.RevealSecretDone
 				sa.RevealedAssetIDs = append(sa.RevealedAssetIDs, asset.ID)
 
 				// Log the fact (not the content) so the action log records what happened —
@@ -406,6 +405,7 @@ func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":  plan.ID,
 			"asset_id": body.AssetID,
+			"done":     done,
 		})
 	}
 }
@@ -609,12 +609,13 @@ func saEligibleRevealTargetCount(ctx context.Context, deps *PlanDeps, plan *dbge
 // Request body: {"text": "..."}
 func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		plan, player, ok := saRequireActorIdle(w, r, deps.Q)
+		plan, player, ok := saRequireActor(w, r, deps.Q)
 		if !ok {
 			return
 		}
 		var body struct {
 			Text string `json:"text"`
+			Step *int   `json:"step"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
@@ -631,7 +632,16 @@ func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 
 		ctx := r.Context()
 		var truth dbgen.Truth
-		err := updatePlanLocked(ctx, deps, plan.ID, func(tx *PlanDeps, _ *dbgen.Plan, resData *ResolutionData) error {
+		var done int16
+		_, err := updatePlanStep(ctx, deps, plan.ID, func(
+			_ *PlanDeps, _ *dbgen.Plan, resData *ResolutionData,
+		) (bool, error) {
+			sa := resData.EnsureSeekAnswers()
+			done = sa.DeclareTruthDone
+			return stepLanded(body.Step, int(done), func(at int) bool {
+				return at < len(sa.DeclaredTruths) && sa.DeclaredTruths[at] == text
+			})
+		}, func(tx *PlanDeps, _ *dbgen.Plan, resData *ResolutionData) error {
 			sa := resData.EnsureSeekAnswers()
 			if sa.PendingQuestion != nil {
 				return httpErr(http.StatusConflict, saQuestionOutMsg)
@@ -651,6 +661,7 @@ func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 				return fmt.Errorf("could not record declared truth: %w", err)
 			}
 			sa.DeclareTruthDone++
+			done = sa.DeclareTruthDone
 			sa.DeclaredTruths = append(sa.DeclaredTruths, text)
 			// The line and the event are part of the move: the truth can be the last step
 			// of the plan, which closes in this transaction, and its "resolved" line must
@@ -671,7 +682,7 @@ func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID})
+		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "done": done})
 	}
 }
 
@@ -686,13 +697,17 @@ func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 // Request body: {"target_id": N, "question": "..."}
 func saAskQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		plan, _, ok := saRequireActorResolving(w, r, deps.Q)
+		plan, _, ok := saRequireActor(w, r, deps.Q)
 		if !ok {
 			return
 		}
 		var body struct {
 			TargetID int64  `json:"target_id"`
 			Question string `json:"question"`
+			// Step is the answered count (a question that is out isn't counted yet), and Vetoed
+			// whether the page showed a veto: a late tap can't put back a question vetoed since.
+			Step   *int  `json:"step"`
+			Vetoed *bool `json:"vetoed"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
@@ -719,7 +734,11 @@ func saAskQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		var vetoable bool
-		err = updatePlanLocked(ctx, deps, plan.ID, func(tx *PlanDeps, _ *dbgen.Plan, resData *ResolutionData) error {
+		repeat, err := updatePlanStep(ctx, deps, plan.ID, func(
+			_ *PlanDeps, _ *dbgen.Plan, resData *ResolutionData,
+		) (bool, error) {
+			return saAskLanded(resData.EnsureSeekAnswers(), body.Step, body.Vetoed, body.TargetID, question)
+		}, func(tx *PlanDeps, _ *dbgen.Plan, resData *ResolutionData) error {
 			sa := resData.EnsureSeekAnswers()
 			if sa.PendingQuestion != nil {
 				return httpErr(http.StatusConflict, "resolve the pending question before asking another")
@@ -758,6 +777,10 @@ func saAskQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 		})
 		if err != nil {
 			respondHTTPErr(w, r, err)
+			return
+		}
+		if repeat {
+			respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "target_id": body.TargetID})
 			return
 		}
 		// The question text lives in the plan's resolution_data, which the target
@@ -829,12 +852,16 @@ func saVetoQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 // Request body: {"answer": "..."}
 func saAnswerQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		plan, player, ok := saRequireResolving(w, r, deps.Q)
+		plan, player, ok := saRequirePlayer(w, r, deps.Q)
 		if !ok {
 			return
 		}
 		var body struct {
 			Answer string `json:"answer"`
+			// Step is the answered count when the page showed the question: what keeps a late
+			// answer off the asker's next one. Vetoed is as ask-question's.
+			Step   *int  `json:"step"`
+			Vetoed *bool `json:"vetoed"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
@@ -852,7 +879,19 @@ func saAnswerQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 		ctx := r.Context()
 		var q gamepkg.SeekAnswersQuestion
 		var truth dbgen.Truth
-		err := updatePlanLocked(ctx, deps, plan.ID, func(tx *PlanDeps, _ *dbgen.Plan, resData *ResolutionData) error {
+		repeat, err := updatePlanStep(ctx, deps, plan.ID, func(
+			_ *PlanDeps, _ *dbgen.Plan, resData *ResolutionData,
+		) (bool, error) {
+			sa := resData.EnsureSeekAnswers()
+			landed, err := stepLanded(body.Step, len(sa.AnsweredQuestions), func(at int) bool {
+				a := sa.AnsweredQuestions[at]
+				return a.TargetID == player.ID && a.Answer == answer
+			})
+			if err != nil || landed || body.Step == nil {
+				return landed, err
+			}
+			return false, saVetoUnseen(sa, body.Vetoed)
+		}, func(tx *PlanDeps, _ *dbgen.Plan, resData *ResolutionData) error {
 			sa := resData.SeekAnswers
 			if sa == nil || sa.PendingQuestion == nil {
 				return httpErr(http.StatusConflict, "no question is awaiting an answer")
@@ -903,14 +942,15 @@ func saAnswerQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 			respondHTTPErr(w, r, err)
 			return
 		}
-		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
+		if !repeat {
+			broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
+		}
 		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID})
 	}
 }
 
-// saRequireResolving loads the plan + caller and checks it's a Seek Answers plan
-// in resolving status. Used by routes any participant may call (veto/answer).
-func saRequireResolving(
+// saRequirePlayer loads the plan + caller and checks it's a Seek Answers plan.
+func saRequirePlayer(
 	w http.ResponseWriter, r *http.Request, q *dbgen.Queries,
 ) (*dbgen.Plan, *dbgen.Player, bool) {
 	plan, player, ok := requirePlanAccess(w, r, q)
@@ -919,6 +959,58 @@ func saRequireResolving(
 	}
 	if plan.PlanType != model.PlanSeekAnswers {
 		respondErr(w, http.StatusBadRequest, "this route is only for Seek Answers")
+		return nil, nil, false
+	}
+	return plan, player, true
+}
+
+// saRequireActor is saRequirePlayer plus the resolution-actor check, for the moves that carry a
+// step: they check the plan's status and the open question under the lock, after the step, so
+// that a repeat of a move that landed is answered whatever has happened since.
+func saRequireActor(
+	w http.ResponseWriter, r *http.Request, q *dbgen.Queries,
+) (*dbgen.Plan, *dbgen.Player, bool) {
+	plan, player, ok := saRequirePlayer(w, r, q)
+	if !ok || !requireResolutionActor(w, r.Context(), q, plan, player.ID) {
+		return nil, nil, false
+	}
+	return plan, player, true
+}
+
+// saAskLanded is ask-question's half of updatePlanStep. A question that is out isn't counted
+// yet, so the same words to the same player, still pending, are also the second copy.
+func saAskLanded(
+	sa *gamepkg.SeekAnswersResolutionData, step *int, vetoed *bool, targetID int64, question string,
+) (bool, error) {
+	landed, err := stepLanded(step, int(sa.AskQuestionDone), func(at int) bool {
+		return at < len(sa.AnsweredQuestions) && sa.AnsweredQuestions[at].TargetID == targetID &&
+			sa.AnsweredQuestions[at].Question == question
+	})
+	if err != nil || landed || step == nil {
+		return landed, err
+	}
+	if p := sa.PendingQuestion; p != nil && p.TargetID == targetID && p.Question == question {
+		return true, nil
+	}
+	return false, saVetoUnseen(sa, vetoed)
+}
+
+// saVetoUnseen refuses a question or an answer sent from a page that doesn't show the veto the
+// plan holds, or shows one it no longer does: it was written for another question.
+func saVetoUnseen(sa *gamepkg.SeekAnswersResolutionData, vetoed *bool) error {
+	if vetoed != nil && *vetoed != (sa.CurrentAskVetoedTargetID != 0) {
+		return errStepAlreadyTaken
+	}
+	return nil
+}
+
+// saRequireResolving is saRequirePlayer for a plan in resolving status. Used by routes any
+// participant may call (veto).
+func saRequireResolving(
+	w http.ResponseWriter, r *http.Request, q *dbgen.Queries,
+) (*dbgen.Plan, *dbgen.Player, bool) {
+	plan, player, ok := saRequirePlayer(w, r, q)
+	if !ok {
 		return nil, nil, false
 	}
 	if plan.Status != model.PlanResolving {

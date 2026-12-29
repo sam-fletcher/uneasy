@@ -360,6 +360,28 @@ export class SavedText {
 		this.#dropSendKey(this.#key());
 	}
 
+	// A plan move with no key says a step instead (lib/plans/unansweredMove): the count done when it
+	// was first sent. It is kept where a send key would be, so it lasts and ends as one does: through a
+	// reload, until the words are sent, thrown away or edited. `contents` is all that was sent, picks
+	// included: another pick is another move.
+
+	/** The step an earlier, unfinished send of `contents` carried, or null. */
+	sentStep(contents: string): number | null {
+		const key = this.#key();
+		const words = wordsSig(contents);
+		const held = this.#sendKey;
+		const entry = held && held.key === key && held.words === words ? held : readSendKey(sendKeyStorageKey(key));
+		return entry?.words === words ? Number(entry.id) : null;
+	}
+
+	holdSentStep(contents: string, step: number): void {
+		this.#setSendKey(this.#key(), String(step), contents);
+	}
+
+	forgetSentStep(): void {
+		this.#dropSendKey(this.#key());
+	}
+
 	#setSendKey(key: string | null, id: string, words: string, maybeSaved = false): void {
 		const entry = { id, words: wordsSig(words), maybeSaved };
 		this.#sendKey = { key, ...entry };

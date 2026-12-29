@@ -211,9 +211,11 @@
 				}
 				Object.assign(body, pick);
 			}
-			draft.unanswered.sent(taken, body, draft.sendingUnlessEdited());
-			await hostChoice(plan.id, body);
-			draft.unanswered.answered();
+			const step = draft.unanswered.sent(taken, body, draft.sendingUnlessEdited(), {
+				draft: draft.wordsOf(body.choice),
+			});
+			const { done } = await hostChoice(plan.id, { ...body, step });
+			draft.unanswered.answered(done);
 			sent();
 			onPlansChanged();
 		} catch (e) {

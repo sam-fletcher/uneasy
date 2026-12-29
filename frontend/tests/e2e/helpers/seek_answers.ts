@@ -135,6 +135,7 @@ export interface PlanBody {
 		choice_submitted?: boolean;
 		make_mar_choices?: { option: string }[];
 		seek_answers?: {
+			declared_truths?: string[];
 			mar_self_flaws_required?: number;
 			mar_self_flaws_applied?: number;
 			flawed_resource_ids?: number[];

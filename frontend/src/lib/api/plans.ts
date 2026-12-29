@@ -350,11 +350,14 @@ export function breakResource(planID: number, assetID: number, marginaliaID: num
 	});
 }
 
+/** What a move with a `step` answers: `done`, the count after it (lib/plans/unansweredMove). */
+type Counted = PlanEcho & { done: number };
+
 /** Seek Answers — grant the preparer visibility into a secret-bearing asset. */
-export function revealSecret(planID: number, assetID: number): Promise<PlanEcho> {
+export function revealSecret(planID: number, assetID: number, step: number): Promise<Counted> {
 	return apiFetch(`/plans/${planID}/reveal-secret`, {
 		method: 'POST',
-		body: JSON.stringify({ asset_id: assetID }),
+		body: JSON.stringify({ asset_id: assetID, step }),
 	});
 }
 
@@ -376,18 +379,25 @@ export function forfeitSeekStep(
 }
 
 /** Seek Answers — declare a truth (logged); make-list "declare something true". */
-export function declareTruth(planID: number, text: string): Promise<PlanEcho> {
+export function declareTruth(planID: number, text: string, step: number): Promise<Counted> {
 	return apiFetch(`/plans/${planID}/declare-truth`, {
 		method: 'POST',
-		body: JSON.stringify({ text }),
+		body: JSON.stringify({ text, step }),
 	});
 }
 
+/** Where a question or its answer was written: `step` is the questions answered by then, and `vetoed`
+ *  whether a veto was showing. */
+export interface AskedAt {
+	step: number;
+	vetoed: boolean;
+}
+
 /** Seek Answers — ask a player a question, awaiting their answer (or veto). */
-export function askQuestion(planID: number, targetID: number, question: string): Promise<PlanEcho> {
+export function askQuestion(planID: number, targetID: number, question: string, at: AskedAt): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/ask-question`, {
 		method: 'POST',
-		body: JSON.stringify({ target_id: targetID, question }),
+		body: JSON.stringify({ target_id: targetID, question, ...at }),
 	});
 }
 
@@ -397,10 +407,10 @@ export function vetoQuestion(planID: number): Promise<PlanEcho> {
 }
 
 /** Seek Answers — the target answers the open question (logged). */
-export function answerQuestion(planID: number, answer: string): Promise<PlanEcho> {
+export function answerQuestion(planID: number, answer: string, at: AskedAt): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/answer-question`, {
 		method: 'POST',
-		body: JSON.stringify({ answer }),
+		body: JSON.stringify({ answer, ...at }),
 	});
 }
 
@@ -472,10 +482,10 @@ export function respondTakeConsent(planID: number, agree: boolean, assetIDs: num
  * secret text is auto-derived from the rumor server-side; secretText is an
  * optional override.
  */
-export function hideSource(planID: number, secretAssetID: number, secretText?: string): Promise<PlanEcho> {
+export function hideSource(planID: number, secretAssetID: number, secretText: string, step: number): Promise<Counted> {
 	return apiFetch(`/plans/${planID}/hide-source`, {
 		method: 'POST',
-		body: JSON.stringify({ secret_asset_id: secretAssetID, secret_text: secretText ?? '' }),
+		body: JSON.stringify({ secret_asset_id: secretAssetID, secret_text: secretText, step }),
 	});
 }
 
@@ -764,11 +774,16 @@ export interface SimultaneousReveal {
 	entries: SimultaneousRevealEntry[];
 }
 
-/** Submit a die face for a simultaneous reveal. */
-export function submitReveal(revealID: number, face: number): Promise<{ reveal_id: number; is_complete: boolean }> {
+/** Submit a die face for a simultaneous reveal. `seat` is which of the caller's seats it fills, said by
+ *  one who holds both of a liaison's, so a face sent again can't fill the other. */
+export function submitReveal(
+	revealID: number,
+	face: number,
+	seat?: number,
+): Promise<{ reveal_id: number; is_complete: boolean }> {
 	return apiFetch(`/reveals/${revealID}/submit`, {
 		method: 'POST',
-		body: JSON.stringify({ face }),
+		body: JSON.stringify({ face, seat }),
 	});
 }
 
@@ -887,7 +902,7 @@ export function guestChoice(planID: number, body: { choice: string } & Record<st
 export function hostChoice(
 	planID: number,
 	body: { choice: string } & Record<string, unknown>,
-): Promise<{ plan_id: number; choice: string; makes_remaining: number }> {
+): Promise<{ plan_id: number; choice: string; makes_remaining: number; done: number }> {
 	return apiFetch(`/plans/${planID}/host-choice`, {
 		method: 'POST',
 		body: JSON.stringify(body),
@@ -923,10 +938,11 @@ export function challengeDuel(
 export function respondChallenge(
 	planID: number,
 	accept: boolean,
+	challengerID: number,
 ): Promise<{ plan_id: number; accepted: boolean; duel_plan_id?: number }> {
 	return apiFetch(`/plans/${planID}/respond-challenge`, {
 		method: 'POST',
-		body: JSON.stringify({ accept }),
+		body: JSON.stringify({ accept, challenger_id: challengerID }),
 	});
 }
 

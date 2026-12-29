@@ -163,6 +163,8 @@ var heldSiteExempt = map[string]string{
 		"transaction. Its callers are the sites",
 	"plan_lock.go:updatePlanLocked": "a wrapper (heldWrappers): the plan-row-locked transaction for the routes " +
 		"one player can overlap with themselves. Its callers are the sites",
+	"move_step.go:updatePlanStep": "a wrapper (heldWrappers): updatePlanLocked for a move that carries a step. " +
+		"Its callers are the sites",
 	"plan_lock.go:updatePlanLockedClosing": "a wrapper (heldWrappers): updatePlanLocked that says which plan its " +
 		"move closed. Its callers are the sites",
 	"plan_lock.go:lockAndUpdatePlan": "a wrapper (heldWrappers): the one transaction under updatePlanLocked and " +
@@ -185,7 +187,7 @@ var heldSiteExempt = map[string]string{
 // wrapper called through another helper is not seen, so add the helper here too.
 var heldWrappers = map[string]bool{
 	"hfRunLocked": true, "commitStepFive": true, "updatePlanLocked": true, "castPlanRoll": true,
-	"updatePlanLockedClosing": true, "lockAndUpdatePlan": true,
+	"updatePlanLockedClosing": true, "lockAndUpdatePlan": true, "updatePlanStep": true,
 }
 
 // calleeName is the name a call expression calls, or "" for anything but a plain or

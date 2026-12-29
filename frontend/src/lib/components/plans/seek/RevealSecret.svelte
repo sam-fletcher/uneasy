@@ -91,11 +91,16 @@
 		error = '';
 		try {
 			const assetID = picked;
-			drafts.owed.reveal.sent(scene.done.reveal, assetID, () => {
-				if (drafts.rsAssetID === assetID) drafts.rsAssetID = null;
-			});
-			await revealSecret(p.id, assetID);
-			drafts.owed.reveal.answered();
+			const step = drafts.owed.reveal.sent(
+				scene.done.reveal,
+				assetID,
+				() => {
+					if (drafts.rsAssetID === assetID) drafts.rsAssetID = null;
+				},
+				{ compared: true },
+			);
+			const { done } = await revealSecret(p.id, assetID, step);
+			drafts.owed.reveal.answered(done);
 			drafts.rsAssetID = null;
 			onPlansChanged();
 		} catch (e) {
