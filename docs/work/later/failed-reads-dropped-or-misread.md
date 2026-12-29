@@ -6,7 +6,7 @@ order: 314
 **Rare:** each needs a database failure.
 
 Seven items in one, because they share a cause and would be one sweep. How a failed read should answer is in
-[recurring-bug-shapes.md](../../decisions/recurring-bug-shapes.md): a 500 with the server's words, before the
+[recurring-bug-shapes-server.md](../../decisions/recurring-bug-shapes-server.md): a 500 with the server's words, before the
 request's first write or inside its transaction (`respondLookup`, `lookupStatus`, `lookupErr`,
 [read_failed.go](../../../handler/read_failed.go)). The work these used to wait on (#499, #511 and the 500 answers'
 text) has merged. Test each by failing that one read (`postFailing`, with `nth` for one run of a query, in
