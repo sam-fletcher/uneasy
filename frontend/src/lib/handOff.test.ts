@@ -686,27 +686,128 @@ describe('createHandOff: a row state read ahead', () => {
 		expect(p.applied.slice(2), 'applied, not dropped').toEqual(['read']);
 	});
 
-	it('a newer row state that needs no read ends the wait; the older read is still written when it answers', async () => {
+	it('a newer row state that needs no read waits its turn behind the one that does, and never releases it', async () => {
 		const p = page();
 		p.handOff.receive([hold]);
-		p.handOff.receive([calm]);
-		expect(p.applied).toEqual([EventTypes.RowStateChanged, EventTypes.RowStateChanged]);
+		p.handOff.receive([calm, msg(EventTypes.FocusChanged)]);
+		expect(p.applied).toEqual([]);
 		p.answers[0](() => p.applied.push('wars'));
 		await settled();
-		expect(p.applied).toEqual([EventTypes.RowStateChanged, EventTypes.RowStateChanged, 'wars']);
+		expect(p.applied).toEqual([
+			'wars',
+			EventTypes.RowStateChanged,
+			EventTypes.RowStateChanged,
+			EventTypes.FocusChanged,
+		]);
+		expect(p.cap(), 'the cap is called off').toBeNull();
 	});
 
-	it('a newer row state that needs its own read waits for that one, not the older', async () => {
+	// Nothing goes while any frame's read is out: each way two and three frames can need a read, answered in
+	// each order, each answer good, failed or never coming.
+	const answerOrders = (n: number[]): number[][] =>
+		n.length < 2 ? [n] : n.flatMap((x) => answerOrders(n.filter((y) => y !== x)).map((rest) => [x, ...rest]));
+	const outcomes = (n: number): string[][] =>
+		n === 0 ? [[]] : outcomes(n - 1).flatMap((rest) => ['good', 'failed', 'never'].map((o) => [o, ...rest]));
+	const cases = [2, 3].flatMap((count) =>
+		Array.from({ length: 2 ** count }, (_, mask) =>
+			Array.from({ length: count }, (_, i) => ((mask >> i) & 1) === 1),
+		).flatMap((reads) => {
+			const reading = reads.flatMap((needs, i) => (needs ? [i] : []));
+			return answerOrders(reading).flatMap((order) =>
+				outcomes(order.length).map((how) => ({
+					name: `${reads.map((r) => (r ? 'reads' : 'none')).join(', ')}: ${order.map((i, k) => `${i} ${how[k]}`).join(', ') || 'no answers'}`,
+					reads,
+					order,
+					how,
+				})),
+			);
+		}),
+	);
+
+	it.each(cases)('$name', async ({ reads, order, how }) => {
+		const p = page();
+		const frame = (i: number) => [
+			msg(`frame-${i}`),
+			reads[i] ? msg(EventTypes.RowStateChanged, { row_state: row('await_battle_cost', { war_id: i }) }) : calm,
+		];
+		reads.forEach((_, i) => p.handOff.receive(frame(i)));
+		const answered = new Set<number>();
+		/** What the page has heard: what each read wrote, and each frame's own mark. */
+		const heard = () => p.applied.filter((a) => a !== EventTypes.RowStateChanged);
+		const marks = reads.map((_, i) => `frame-${i}`);
+		/** The frames ahead of the first that needs a read: they never wait. */
+		const before = marks.slice(0, reads.indexOf(true) < 0 ? marks.length : reads.indexOf(true));
+		const wrote: string[] = [];
+		const released = () => [...before, ...wrote, ...marks.slice(before.length)];
+		/** Until every read asked is in, only those; then what was written, and the rest in their order. */
+		const due = () => (reads.every((needs, i) => !needs || answered.has(i)) ? released() : before);
+		expect(heard(), 'before any answer').toEqual(due());
+		for (const [k, i] of order.entries()) {
+			if (how[k] === 'never') continue;
+			const asked = reads.slice(0, i).filter(Boolean).length;
+			answered.add(i);
+			if (how[k] === 'good') {
+				wrote.push(`wars-${i}`);
+				p.answers[asked](() => p.applied.push(`wars-${i}`));
+			} else p.failures[asked]();
+			await settled();
+			expect(heard(), `after frame ${i}'s answer`).toEqual(due());
+		}
+		// The cap lets go of whatever is left, in order.
+		p.cap()?.();
+		expect(heard(), 'after the cap').toEqual(released());
+		expect(p.cap(), 'the cap is called off').toBeNull();
+		let free = false;
+		void p.handOff.idle().then(() => (free = true));
+		await settled();
+		expect(free, 'nothing is left waiting').toBe(true);
+	});
+
+	it('idle: at once with nothing held; else once the reads are in, have failed, or are given up', async () => {
+		const free = async (p: ReturnType<typeof page>) => {
+			let done = false;
+			void p.handOff.idle().then(() => (done = true));
+			await settled();
+			return () => done;
+		};
+		expect((await free(page()))()).toBe(true);
+		const ends: Array<[string, (p: ReturnType<typeof page>) => void]> = [
+			['the read answers', (p) => p.answers[0](null)],
+			['the read fails', (p) => p.failures[0]()],
+			['the cap', (p) => p.cap()!()],
+			['a resync', (p) => p.handOff.supersede()],
+			['the page going', (p) => p.handOff.destroy()],
+		];
+		for (const [name, end] of ends) {
+			const p = page();
+			p.handOff.receive([hold]);
+			const done = await free(p);
+			expect(done(), `${name}: busy while it waits`).toBe(false);
+			end(p);
+			await settled();
+			expect(done(), name).toBe(true);
+		}
+	});
+
+	it('a war read that answers while a frame waits for its wars goes in behind it; any other read goes at once', async () => {
 		const p = page();
 		p.handOff.receive([hold]);
-		p.handOff.receive([msg(EventTypes.RowStateChanged, { row_state: row('await_battle_cost', { war_id: 3 }) })]);
-		expect(p.asked).toHaveLength(2);
-		p.answers[0](() => p.applied.push('older wars'));
+		p.handOff.read({ war: true, apply: () => p.applied.push('war read') });
+		p.handOff.read({ apply: () => p.applied.push('other read') });
+		expect(p.applied).toEqual(['other read']);
+		p.answers[0](() => p.applied.push('wars'));
 		await settled();
-		expect(p.applied, 'the older answer is written but is not the wait').toEqual(['older wars']);
-		p.answers[1](() => p.applied.push('newer wars'));
+		expect(p.applied).toEqual(['other read', 'wars', EventTypes.RowStateChanged, 'war read']);
+	});
+
+	it('a read that takes a step away goes behind the frame on its way whose row state has replaced it', async () => {
+		const p = page();
+		p.handOff.receive([hold]);
+		p.handOff.read({ plans: [plan(5)], apply: () => p.applied.push('plans read') });
+		expect(p.applied).toEqual([]);
+		p.answers[0](() => p.applied.push('wars'));
 		await settled();
-		expect(p.applied).toEqual(['older wars', 'newer wars', EventTypes.RowStateChanged, EventTypes.RowStateChanged]);
+		expect(p.applied).toEqual(['wars', EventTypes.RowStateChanged, 'plans read']);
 	});
 
 	it('chat passes while it waits, and a flush from outside lets go at once', async () => {

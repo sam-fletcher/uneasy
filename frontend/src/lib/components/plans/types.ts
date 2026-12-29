@@ -31,6 +31,9 @@ export interface PlanContext {
 	/** The wars the table page has read (the last list that loaded), so a war's panel opens drawn whole
 	 *  and then reads its own war to bring it up to date. Absent in a hand-built context. */
 	wars?: WarStateResponse[];
+	/** Goes up each time `wars` is written by a read made ahead of a move's frame, or by the page's resync:
+	 *  a war's panel takes it from there, in the frame that brings the move. */
+	warsReadAhead?: number;
 	assets: Asset[];
 	players: Player[];
 	rankings: Ranking[];

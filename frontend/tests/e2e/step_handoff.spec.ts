@@ -1066,3 +1066,99 @@ test('Chronicle Histories: a cast puts the roll up with its move, at every seat'
 	// The form is named by its field: the tapped button reads "…" until its request answers.
 	await expectCastInOne(pages, 'Set the scene (this goes to the chat)', () => cast.click());
 });
+
+// A war's move changes the war and who it waits on together. The page reads the wars apart from the move's
+// messages, so it reads them before it draws them: with those reads slow, the old step stays, whole.
+
+/** Holds back every read of a war or of the wars, from now on, by a round trip to production and more. */
+async function slowWarReads(page: Page, ms = 600) {
+	await page.route(/\/api\/(tables\/\d+\/wars|plans\/\d+\/war-state)$/, async (route) => {
+		await new Promise((r) => setTimeout(r, ms));
+		await route.fallback().catch(() => {});
+	});
+}
+
+/** A war at its cost of battle, open at every seat with the war reads slowed, and recording. */
+async function warAtPayment(browser: Browser, opts: Parameters<typeof warAtCostRow>[1]) {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	await warAtCostRow(g, opts);
+	const pages = {} as Record<Seat, Page>;
+	for (const n of SEATS) {
+		pages[n] = await g.ctx[n].newPage();
+		await visitTable(pages[n], g.gameID);
+		await expect(pages[n].locator('.war-area .owed-line').first()).toBeVisible();
+	}
+	for (const n of SEATS) await slowWarReads(pages[n]);
+	for (const n of SEATS) await animationsDone(pages[n]);
+	for (const n of SEATS) await recordFrames(pages[n]);
+	return { g, pages };
+}
+
+/** `who` pays against `opponent` by tearing their holding, over the API. */
+async function pay(g: WarGame, who: Seat, opponent: Seat) {
+	const holding = await assetNamed(g, `${who}'s holding`);
+	const res = await g.ctx[who].request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+		data: { opponent_id: g.ids[opponent], choice: 'break_asset', marginalia_id: holding.marginalia[0].id },
+	});
+	expect(res.status(), await res.text()).toBe(200);
+}
+
+/** The steps a war's payment list went through at a seat. */
+const costs = async (page: Page) => changes(await framesOf(page), (f) => f.cost);
+
+test('a payment passing the cost on: the old list, then the new one with its form, at every seat', async ({
+	browser,
+}) => {
+	const { pages } = await warAtPayment(browser, { faces: { alice: 2, bob: 3 } });
+	const form = pages.bob.getByRole('group', { name: 'Your cost of battle' });
+	await form.getByRole('button', { name: 'alice', exact: true }).click();
+	await form.locator('.card', { hasText: "bob's holding" }).locator('.m-tap').click();
+	await form.getByRole('button', { name: 'Pay cost' }).click();
+	for (const n of SEATS) await expect(pages[n].locator('.war-area .owed-line')).toHaveCount(1);
+
+	const old = "2 bob's cost of battle: Pay cost";
+	const next = "1 alice's cost of battle: Pay cost";
+	expect.soft(await costs(pages.carol), 'the watcher').toEqual([old, next]);
+	expect.soft(await costs(pages.alice), 'the next payer').toEqual([old, '1 Your cost of battle: Pay cost']);
+	// The payer's button works until the step moves: never the old form, free again.
+	expect
+		.soft(await costs(pages.bob), 'the payer')
+		.toEqual(['2 Your cost of battle: Pay cost', '2 Your cost of battle: …', next]);
+});
+
+test('two payments in quick succession: each list whole and in order, at every seat', async ({ browser }) => {
+	const { g, pages } = await warAtPayment(browser, {
+		enemies: ['bob', 'carol'],
+		faces: { alice: 2, bob: 3, carol: 1 },
+	});
+	expect(await frontPayer(g)).toBe('carol');
+	await pay(g, 'carol', 'alice');
+	await pay(g, 'bob', 'alice');
+	for (const n of SEATS) await expect(pages[n].locator('.war-area .owed-line')).toHaveCount(2);
+
+	const whose = (who: Seat, at: Seat) => (who === at ? 'Your' : `${who}'s`);
+	for (const n of SEATS) {
+		const state = (owed: number, payer: Seat) => `${owed} ${whose(payer, n)} cost of battle: Pay cost`;
+		const seen = await costs(pages[n]);
+		// The middle one may be passed over, when both answers are in together.
+		const all = [state(4, 'carol'), state(3, 'bob'), state(2, 'alice')];
+		expect.soft([all, [all[0], all[2]]], `${n}: ${seen.join(' → ')}`).toContainEqual(seen);
+	}
+});
+
+// Nothing about a proposal can be told from the war already on screen, so the panel takes the page's.
+test('peace terms proposed: the terms and their vote arrive with the heading, at the voter and a watcher', async ({
+	browser,
+}) => {
+	const { g, pages } = await warAtPayment(browser, { faces: { alice: 2, bob: 3 } });
+	const res = await g.ctx.bob.request.post(`/api/plans/${g.planID}/propose-peace`, {
+		data: { terms: 'A hostage each way.' },
+	});
+	expect(res.status(), await res.text()).toBe(200);
+	for (const n of SEATS) await expect(pages[n].locator('.war-area').getByText('A hostage each way.')).toBeVisible();
+
+	for (const n of ['alice', 'carol'] as const) {
+		expect.soft(await costs(pages[n]), n).toEqual(["2 bob's cost of battle: Pay cost", '2 no form + Accept']);
+	}
+});

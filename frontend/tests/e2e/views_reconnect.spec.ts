@@ -337,10 +337,12 @@ test('a resync read that fails slowly, after an event’s read has landed, leave
 				const url = input instanceof Request ? input.url : String(input);
 				if (w.__warsArmed && /\/wars$/.test(url)) {
 					const n = ++w.__warsCalls;
-					// The resync's read is answered late, and with a failure; the event's goes through; any later one fails.
-					if (n === 1)
+					// The resync reads ahead of its row state (the first), then as any view does: that second read is
+					// answered late, and with a failure. The event's two go through (ahead of its frame, and after);
+					// any later one fails.
+					if (n === 2)
 						return new Promise((_, reject) => void (w.__failFirst = () => reject(new TypeError('Failed to fetch'))));
-					if (n >= 3) return Promise.reject(new TypeError('Failed to fetch'));
+					if (n >= 5) return Promise.reject(new TypeError('Failed to fetch'));
 				}
 				return real(input, init);
 			};
@@ -356,7 +358,7 @@ test('a resync read that fails slowly, after an event’s read has landed, leave
 		(window as unknown as { __warsArmed: boolean }).__warsArmed = true;
 	});
 	await bringBack(bob);
-	await expect.poll(() => bob.evaluate(() => (window as unknown as { __warsCalls: number }).__warsCalls)).toBe(1);
+	await expect.poll(() => bob.evaluate(() => (window as unknown as { __warsCalls: number }).__warsCalls)).toBe(2);
 	await expect.poll(() => openSockets(bob)).toBe(1);
 	await proposePeace(); // an event: its read goes through and lands
 	await expect(stepHeading(bob)).toContainText('Vote on the peace proposal', { timeout: 15_000 });
@@ -365,7 +367,7 @@ test('a resync read that fails slowly, after an event’s read has landed, leave
 	await bob.clock.runFor(4000); // a retry would fall due here, and fail
 	await afterTwoFrames(bob);
 	// The newest read (the event's) succeeded, so the older one's failure owes nothing: no retry was asked.
-	expect(await bob.evaluate(() => (window as unknown as { __warsCalls: number }).__warsCalls)).toBe(2);
+	expect(await bob.evaluate(() => (window as unknown as { __warsCalls: number }).__warsCalls)).toBe(4);
 	await expect(band.first(), 'the older failed read took the band').toBeVisible();
 	await expect(bob.getByRole('dialog'), 'the older failed read closed the sheet').toBeVisible();
 });

@@ -6,9 +6,12 @@ import type { HandOffDeps, StepRead } from './handOff.js';
 
 const KEY = Symbol('landRead');
 type LandRead = (read: StepRead) => void;
+const IDLE = Symbol('handOffIdle');
+type Idle = () => Promise<void>;
 
-export function provideLandRead(land: LandRead) {
+export function provideLandRead(land: LandRead, idle: Idle) {
 	setContext(KEY, land);
+	setContext(IDLE, idle);
 }
 
 type ReadAhead = NonNullable<HandOffDeps['readAhead']>;
@@ -34,6 +37,12 @@ export function useReadAhead(read: ReadAhead) {
 	onDestroy(() => {
 		if (slot.current === read) slot.current = null;
 	});
+}
+
+/** Resolves once no move's frame is waiting to be drawn (lib/handOff.ts, `idle`): at once with no table
+ *  page above. */
+export function useHandOffIdle(): Idle {
+	return getContext<Idle | undefined>(IDLE) ?? (() => Promise.resolve());
 }
 
 /** Where a read's answer about what the step is drawn from goes. A component drawn with no table

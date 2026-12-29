@@ -118,7 +118,9 @@ export function dedupeWars(wars: WarStateResponse[]): WarStateResponse[] {
  * of battle names the war that owes it now; a claim is named by its id. Any other row state asks nothing
  * of the wars. The hand-off gate asks this of a row state about to be applied (lib/handOff.ts, `readAhead`),
  * and reads the wars first when the answer is no: the row state falls on a row after the war's own, where
- * the list on the page, read before, knows nothing of the cost or the claim.
+ * the list on the page, read before, knows nothing of the cost or the claim. A yes does not show the list is
+ * up to date (a payment passed on leaves the same war owing), so the gate reads it anyway when the move's
+ * frame says a war changed, and on every resync.
  */
 export function warsDraw(rowState: RowState, wars: readonly WarStateResponse[]): boolean {
 	if (rowState.kind === 'await_surrender_claim') {

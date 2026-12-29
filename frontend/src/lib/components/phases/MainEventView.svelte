@@ -222,20 +222,23 @@
 			(w) => w.war_id === rowState?.war_id || w.open_claims.some((c) => c.id === rowState?.claim_id),
 		);
 		landRead({
+			war: true,
 			endsWar: holding,
 			dropsClaims: gone.flatMap((w) => w.open_claims.map((c) => c.id)),
 			keepsPlace: choosesElsewhere(gone, next, currentPlayerID),
 			apply: () => (wars = next),
 		});
 	}
-	// A row state that opens a war's hold falls on a row the list on the page was read before, so it knows
-	// nothing of the cost or the claim: the hand-off gate holds the move's frame until this has read the wars
-	// and the panel's chunk (which a first war panel would otherwise fetch on screen, under "Loading…"),
-	// and puts them on the page in the same frame. A read that fails lets the gate go, and the row change
-	// reads them again.
-	useReadAhead((next) => {
+	// A row state that opens a war's step comes with a move the list on the page was read before: the hand-off
+	// gate holds the move's frame until this has read the wars (and the panel's chunk, which a first war panel
+	// would otherwise fetch on screen, under "Loading…"), and puts them on the page in the same frame. A cost
+	// or a claim is read for when its frame says a war changed, or the list doesn't draw it, and on every
+	// resync (no `frame`), which may have missed any move. A read that fails lets the gate go, and the step is
+	// drawn from the list as it is.
+	let warsReadAhead = $state(0);
+	useReadAhead((next, frame) => {
 		if (!warGateActive(next)) return null;
-		const needsWars = !warsDraw(next, wars);
+		const needsWars = !frame || frame.some((m) => m.type.startsWith('war.')) || !warsDraw(next, wars);
 		const needsPanel = loadedPanel('make_war') === undefined;
 		if (!needsWars && !needsPanel) return null;
 		const landRead = warReads();
@@ -247,7 +250,10 @@
 				const list = dedupeWars(data.wars);
 				return () =>
 					landRead({
-						apply: () => (wars = list),
+						apply: () => {
+							wars = list;
+							warsReadAhead++;
+						},
 					});
 			},
 			() => null,
@@ -604,6 +610,7 @@
 		endingMode: game.ending_mode,
 		plans,
 		wars,
+		warsReadAhead,
 		assets,
 		players,
 		rankings,

@@ -1268,11 +1268,11 @@
 			viewerID: currentPlayerID,
 		}),
 		apply: applyWSMessage,
-		readAhead: (next) => readAhead.current?.(next) ?? null,
+		readAhead: (next, frame) => readAhead.current?.(next, frame) ?? null,
 		newStep: () => newSteps++,
 		after: handOffTimer,
 	});
-	provideLandRead(handOff.read);
+	provideLandRead(handOff.read, handOff.idle);
 	// Filled by the Main Event's view with what a row state needs read before it is drawn (the wars of a
 	// war's hold), for the gate above and for the page's own resync.
 	const readAhead = provideReadAhead();

@@ -31,7 +31,7 @@
 	import { ApiError, getWarState, type WarStateResponse, type WarParticipantInfo } from '#lib/api/index.js';
 	import { warCanExist, warIsLater, choosesElsewhere, warOnScreen, warPanelHidden } from '#lib/warGate.js';
 	import { useSettledInPlay } from './war/sheetContext';
-	import { useLandRead } from '#lib/handOffContext.js';
+	import { useHandOffIdle, useLandRead } from '#lib/handOffContext.js';
 	import { inSendOrder } from '#lib/handOff.js';
 	import { parseResolutionData, finaleSlotSpent } from './shared';
 	import QuotedText from './shared/QuotedText.svelte';
@@ -94,6 +94,7 @@
 	const preparerSlotSpent = $derived(plan ? finaleSlotSpent(ctx.plans, plan.preparer_id) : false);
 
 	const warReads = inSendOrder(useLandRead());
+	const handOffIdle = useHandOffIdle();
 	// A failed read is asked again once, a moment later, counted from the last success or the last outside
 	// reason to read (lib/retryOnce); after that the next war event, step change or resync reads it anyway.
 	const retry = retryOnce(() => void refreshWar(true), 3000);
@@ -115,31 +116,35 @@
 		}
 		const landRead = warReads();
 		const sentAt = swaps;
+		const heard = ctx.warsReadAhead;
+		// Older than what has been put on screen since, whatever it answers.
+		const older = () => sentAt !== swaps || heard !== ctx.warsReadAhead;
 		try {
 			const next = await getWarState(plan.id);
-			if (sentAt !== swaps) return;
+			if (older()) return;
 			// A read that ends the war hides this panel, which may have to wait for the row state
 			// (lib/handOff).
 			const hides = war != null && !warPanelHidden(plan, war) && warPanelHidden(plan, next);
 			landRead({
+				war: true,
 				endsWar: hides ? warOnScreen(war!, ctx.wars) : undefined,
 				dropsClaims: hides ? war!.open_claims.map((c) => c.id) : undefined,
 				keepsPlace: hides && choosesElsewhere([war!], ctx.wars ?? [], viewerID),
 				apply: () => {
-					// Held for the row state, a read can be overtaken by a swap while it waits.
-					if (sentAt !== swaps) return;
+					// Held by the hand-off, a read can be overtaken while it waits.
+					if (older()) return;
 					war = next;
 					warError = '';
 					retry.succeeded();
 				},
 			});
 		} catch (e) {
-			// A read sent before the swap is older than the war on screen, and so is its failure. This is the
-			// only check a failure needs: a failed read names no war and no plan, so the gate never holds it
-			// (lib/handOff, `leftBy`) and `apply` runs in this same tick, with nothing able to swap between.
-			if (sentAt !== swaps) return;
+			// A read older than the war on screen says nothing about it by failing either.
+			if (older()) return;
 			landRead({
+				war: true,
 				apply: () => {
+					if (older()) return;
 					// 404 just means the war row hasn't been created yet — fine.
 					// Checked on the status, not the message: this used to test
 					// /no war/i against the server's prose, and the server already has
@@ -159,6 +164,13 @@
 		}
 	}
 
+	// A move of this player's own: read the war, and stay busy until the page draws the step the move made,
+	// which may be waiting for the wars (lib/handOff.ts, `idle`).
+	async function moved() {
+		await refreshWar();
+		await handOffIdle();
+	}
+
 	// A move refused for what was sent (a 400: a join that no longer pays each opponent) may mean the war,
 	// or what the move would have spent, moved on without this page: read both again. The assets come with
 	// the plans. A move that left the page behind loads the whole table instead (#lib/plans/stepError),
@@ -170,6 +182,23 @@
 
 	// Whose copy this is, null on the viewer's own screen: what the copy part of the panel is keyed on.
 	const copyOfKey = $derived(ctx.copy ? ctx.currentPlayerID : null);
+
+	// A read made ahead of a move's frame, or by the page's resync, has just written the page's list: the
+	// panel takes its war from there, in the frame that brings the move, where its own read would leave the
+	// old war under the new heading until it answered.
+	let seenAhead = untrack(() => ctx.warsReadAhead);
+	$effect.pre(() => {
+		const now = ctx.warsReadAhead;
+		if (now === seenAhead) return;
+		seenAhead = now;
+		untrack(() => {
+			const pageWar = ctx.wars?.find((w) => w.origin_plan_id === plan?.id);
+			if (!pageWar) return;
+			war = pageWar;
+			warError = '';
+			retry.succeeded();
+		});
+	});
 
 	// What the remount of the whole panel used to do when whose copy it is changed, now that only the copy
 	// part is rebuilt (copyOfKey): the war is read again. A socket that was away replays no events, so a
@@ -352,7 +381,7 @@
 					{currentPlayerID}
 					{amFullParticipant}
 					waitsOnOlder={war?.waits_on_older_war ?? false}
-					onChanged={refreshWar}
+					onChanged={moved}
 					{rereadWar}
 					setError={reportFor(copyOfKey, proposal.id)}
 				/>
@@ -368,7 +397,7 @@
 					planID={plan.id}
 					{players}
 					{assets}
-					onChanged={refreshWar}
+					onChanged={moved}
 					{rereadWar}
 					setError={reportFor(copyOfKey)}
 				/>
@@ -383,7 +412,7 @@
 					{currentPlayerID}
 					{amFullParticipant}
 					settledInPlay={pointToPlay}
-					onChanged={refreshWar}
+					onChanged={moved}
 					{rereadWar}
 					setError={reportFor(copyOfKey)}
 				/>
@@ -397,7 +426,7 @@
 					{amParticipant}
 					begun={plan.row_number != null}
 					settledInPlay={pointToPlay}
-					onChanged={refreshWar}
+					onChanged={moved}
 					{rereadWar}
 					setError={reportFor(copyOfKey)}
 				/>
@@ -423,7 +452,7 @@
 						{assets}
 						currentPlayerID={viewerID}
 						begun={plan.row_number != null}
-						onChanged={refreshWar}
+						onChanged={moved}
 						{rereadWar}
 						setError={setOwnError}
 					/>
@@ -439,7 +468,7 @@
 				<WithdrawPeace
 					planID={plan.id}
 					proposalID={proposal.id}
-					onChanged={refreshWar}
+					onChanged={moved}
 					{rereadWar}
 					setError={reportOwnFor(proposal.id)}
 				/>

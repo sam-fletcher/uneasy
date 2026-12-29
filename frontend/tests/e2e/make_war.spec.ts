@@ -12,7 +12,7 @@ import {
 	watchFrames,
 } from './helpers';
 import { expectFadeSound } from './helpers/fadeAudit';
-import { slowRowState } from './helpers/stepFrames';
+import { changes, framesOf, recordFrames, slowRowState } from './helpers/stepFrames';
 import {
 	seedWarGame,
 	runScene,
@@ -1909,3 +1909,110 @@ for (const wake of [false, true]) {
 		await dropRoutes(alice);
 	});
 }
+
+// A tab that was away comes back to a payment of its own: the page's resync reads the wars with the new row state,
+// and the panel takes them from there. Its own read of the war is as slow here, and draws nothing first.
+test('a tab that wakes to a payment passed on draws the new list with the new heading, at the payer and a watcher', async ({
+	browser,
+}) => {
+	const g = await game(browser);
+	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
+	expect(await frontPayer(g)).toBe('bob');
+	const pages = {} as Record<'alice' | 'carol', Page>;
+	const sockets = [] as Awaited<ReturnType<typeof sleepySocket>>[];
+	for (const n of ['alice', 'carol'] as const) {
+		pages[n] = await g.ctx[n].newPage();
+		sockets.push(await sleepySocket(pages[n]));
+		await visitTable(pages[n], g.gameID);
+		await expect(pages[n].locator('.owed-line')).toHaveCount(2);
+		await pages[n].route(/\/api\/(tables\/\d+\/wars|plans\/\d+\/war-state)$/, async (route) => {
+			await new Promise((r) => setTimeout(r, 600));
+			await route.fallback().catch(() => {});
+		});
+		await recordFrames(pages[n]);
+	}
+	for (const s of sockets) s.sleep();
+	await payBreak(g, 'bob', 'alice', "bob's holding");
+	for (const s of sockets) await s.wake();
+
+	for (const [n, whose] of [
+		['alice', 'Your'],
+		['carol', "alice's"],
+	] as const) {
+		await expect(pages[n].locator('.owed-line')).toHaveCount(1, { timeout: 15_000 });
+		const seen = changes(await framesOf(pages[n]), (f) => f.cost);
+		expect.soft(seen, n).toEqual(["2 bob's cost of battle: Pay cost", `1 ${whose} cost of battle: Pay cost`]);
+		await dropRoutes(pages[n]);
+	}
+});
+
+/** alice with a payment against bob and one against carol, the two ahead of her paid: her form stays after the
+ *  first. `pay` taps through it. */
+async function twoToPay(browser: Parameters<typeof seedWarGame>[0]) {
+	const g = await game(browser);
+	await warAtCostRow(g, { enemies: ['bob', 'carol'], faces: { alice: 2, bob: 3, carol: 1 } });
+	await payBreak(g, 'carol', 'alice', "carol's holding");
+	await payBreak(g, 'bob', 'alice', "bob's holding");
+	const alice = await g.ctx.alice.newPage();
+	const socket = await sleepySocket(alice);
+	await visitTable(alice, g.gameID);
+	await expect(alice.locator('.owed-line')).toHaveCount(2);
+	const form = alice.getByRole('group', { name: 'Your cost of battle' });
+	const pay = async () => {
+		await opponentChip(alice, 'bob');
+		await tearMarginalia(alice, "alice's holding");
+		await form.getByRole('button', { name: 'Pay cost' }).click();
+	};
+	return { g, alice, socket, pay, button: form.locator('button.primary') };
+}
+
+// The step waits for the wars to be read, so the payer's button works until it moves.
+test('the payer’s button works until the new list is drawn: never the old form, free again', async ({ browser }) => {
+	const { alice, pay } = await twoToPay(browser);
+	// Only the list is slow, so the panel's own read answers first.
+	await alice.route(/\/api\/tables\/\d+\/wars$/, async (route) => {
+		await new Promise((r) => setTimeout(r, 600));
+		await route.fallback().catch(() => {});
+	});
+	await recordFrames(alice);
+	await pay();
+	await expect(alice.locator('.owed-line')).toHaveCount(1);
+	await expect(alice.getByRole('group', { name: 'Your cost of battle' }).locator('button.primary')).toHaveText(
+		'Pay cost',
+	);
+	expect(changes(await framesOf(alice), (f) => f.cost)).toEqual([
+		'2 Your cost of battle: Pay cost',
+		'2 Your cost of battle: …',
+		'1 Your cost of battle: Pay cost',
+	]);
+	await dropRoutes(alice);
+});
+
+// The next two want it free within 2s: the hand-off's cap, at 3s, would free it anyway.
+test('the payer’s button comes free when the read the step waits for fails', async ({ browser }) => {
+	const { alice, pay, button } = await twoToPay(browser);
+	let reads = 0;
+	await alice.route(/\/api\/tables\/\d+\/wars$/, async (route) => {
+		if (reads++ > 0) return void (await route.fallback().catch(() => {}));
+		await route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' });
+	});
+	expectFailedRequest({ status: 500, path: /\/api\/tables\/\d+\/wars$/ });
+	await pay();
+	await expect(button).toHaveText('Pay cost', { timeout: 2000 });
+	await dropRoutes(alice);
+});
+
+test('the payer’s button comes free when a reconnect drops the read the step waits for', async ({ browser }) => {
+	const { alice, socket, pay, button } = await twoToPay(browser);
+	let reads = 0;
+	await alice.route(/\/api\/tables\/\d+\/wars$/, async (route) => {
+		// The read the move's frame waits for is never answered.
+		if (reads++ > 0) await route.fallback().catch(() => {});
+	});
+	await pay();
+	await expect.poll(() => reads).toBeGreaterThan(0);
+	await expect(button).toHaveText('…');
+	await socket.wake();
+	await expect(button).toHaveText('Pay cost', { timeout: 2000 });
+	await dropRoutes(alice);
+});
