@@ -181,6 +181,40 @@ func TestChronicleHistories_CastRoll_NothingInvokedPostsNoInvocationLine(t *test
 	assert.Empty(t, h.logBodies("plan.chronicle_histories"), "no invocations, no line")
 }
 
+// A cast's roll.created carries the dice and participants as GET /api/rolls/{id}
+// answers them, so a page draws the roll with the frame, and no votes at all
+// (createPlanRoll).
+func TestCastRoll_AnnouncesDiceAndParticipants(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	notes := "the lost charter"
+	plan := h.prepare(PreparePlanRequest{PlanType: model.PlanChronicleHistories, PreparationNotes: &notes})
+	h.jumpToRow(*plan.RowNumber)
+	require.Nil(t, h.resolve(plan.ID))
+
+	frames := captureFrames(t, h.manager, h.tg.Game.ID, h.tg.Players[1])
+	roll := chCastRoll(t, h, plan.ID)
+	code, read := h.get(1, "/api/rolls/"+strconv.FormatInt(roll.ID, 10))
+	require.Equalf(t, http.StatusOK, code, "read the roll: %v", read)
+
+	var carried map[string]any
+	for _, f := range frames() {
+		var msg struct {
+			Type    string         `json:"type"`
+			Payload map[string]any `json:"payload"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(f), &msg))
+		if msg.Type == model.EventRollCreated {
+			carried = msg.Payload
+		}
+	}
+	require.NotNil(t, carried, "the cast announced no roll")
+	assert.Len(t, carried["dice"], 2)
+	assert.NotEmpty(t, carried["participants"])
+	assert.Equal(t, read["dice"], carried["dice"])
+	assert.Equal(t, read["participants"], carried["participants"])
+	assert.NotContains(t, carried, "votes")
+}
+
 // TestChronicleHistories_PreRollInvoke_RaisesDifficulty proves cast-roll invokes
 // the chosen artifacts and that invoking more than the preparer's knowledge rank
 // raises the difficulty to the number invoked (difficulty = max(rank, #invoked)).

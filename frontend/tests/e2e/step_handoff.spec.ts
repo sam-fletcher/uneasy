@@ -5,6 +5,8 @@ import { changes, framesOf, painted, recordFrames, slowRowState, type Frame } fr
 import { playTurnScene } from './helpers/turn_scene';
 import * as demand from './helpers/make_demands';
 import * as duel from './helpers/propose_duel';
+import * as chron from './helpers/chronicle_histories';
+import * as seek from './helpers/seek_answers';
 import { E2E } from './baseUrl';
 import {
 	seedECGame,
@@ -44,6 +46,7 @@ const PHONE = { width: 375, height: 812 };
 const track = cleanupGameAfterEach();
 closeContextsAfterEach();
 closeWarContexts();
+chron.closeContextsAfterEach();
 demand.cleanupAfterEach();
 duel.cleanupDuelsAfterEach();
 
@@ -933,4 +936,55 @@ test('Propose Duel: an older answer of the duel’s own read, landing last, is n
 	for (const answer of held) await answer();
 	await painted(carol);
 	await expect(card).toContainText('Bob Second');
+});
+
+// A cast opens the roll, which was a read too. roll.created carries the dice and players, so with no read of the plan
+// or of the roll answered, each seat's card still goes from the preparer's form straight to the roll.
+async function expectCastInOne(pages: Record<Seat, Page>, form: string, cast: () => Promise<unknown>) {
+	await holdPlanReads(pages);
+	for (const n of SEATS)
+		await pages[n].route(/\/api\/rolls\/\d+$/, (route) =>
+			route.request().method() === 'GET' ? undefined : route.fallback(),
+		);
+	// The caster's answer after the move's message, as it mostly is. Ahead of it, the answer alone is drawn, "Loading…".
+	await pages.alice.route(/\/api\/plans\/\d+\/(seek-)?cast-roll$/, async (route) => {
+		const response = await route.fetch();
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		await route.fulfill({ response });
+	});
+	for (const n of SEATS) await expect(pages[n].getByText(form)).toBeVisible();
+	for (const n of SEATS) await animationsDone(pages[n]);
+	for (const n of SEATS) await recordFrames(pages[n]);
+	await cast();
+	for (const n of SEATS) await expect(pages[n].getByRole('button', { name: 'Call difficulty vote' })).toBeVisible();
+	// Past the caster's own answer.
+	await pages.alice.waitForTimeout(400);
+	const frames = {} as Record<Seat, Frame[]>;
+	for (const n of SEATS) frames[n] = await framesOf(pages[n]);
+	expectPassedOn(frames, 'the cast', 'form', 'roll', (c) =>
+		c.includes('Call difficulty vote') ? 'roll' : c.includes(form) ? 'form' : `between: ${c.slice(-80)}`,
+	);
+}
+
+test('Seek Answers: a cast puts the roll up with its move, at every seat', async ({ browser }) => {
+	const t = await seek.setUp(browser, track, opened);
+	await seek.openTables(t);
+	const pages = { alice: t.alice.page, bob: t.bob.page, carol: t.carol.page };
+	await expectCastInOne(pages, 'Restate your methods of research', () => seek.castFromUI(t, 'The ledgers lie.'));
+});
+
+test('Chronicle Histories: a cast puts the roll up with its move, at every seat', async ({ browser }) => {
+	const g = await chron.seedCHGame(browser, PHONE);
+	track(g.gameID);
+	await chron.runScene(g);
+	await chron.resolveCH(g, await chron.prepareCH(g));
+	const pages = {} as Record<Seat, Page>;
+	for (const n of SEATS) {
+		pages[n] = await g.ctx[n].newPage();
+		await visitTable(pages[n], g.gameID);
+	}
+	await pages.alice.getByPlaceholder('Describe the moment from the past').fill('A cold archive, long ago.');
+	const cast = pages.alice.getByRole('button', { name: 'Set the scene & gather your dice' });
+	// The form is named by its field: the tapped button reads "…" until its request answers.
+	await expectCastInOne(pages, 'Set the scene (this goes to the chat)', () => cast.click());
 });

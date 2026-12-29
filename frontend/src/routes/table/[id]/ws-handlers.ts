@@ -612,15 +612,27 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		}
 		// Dice roll events
 		case EventTypes.RollCreated: {
-			const roll = msg.payload.roll as DiceRoll;
+			const { roll, dice, participants } = msg.payload as {
+				roll: DiceRoll;
+				dice?: DiceRollDie[];
+				participants?: RollParticipant[];
+			};
 			rollFetchState(ctx).announced.add(roll.id);
 			// Fetch full details (includes dice + participants) so we're in sync.
 			fetchRoll(ctx, roll);
-			// A plan-linked roll may have been cast in the same request that mutated
-			// the plan's resolution_data (e.g. Chronicle Histories' cast-roll flips
-			// invoke_phase_closed). The preparer's own API response refreshes their
-			// plan; other clients only get this event, so refetch the plan here or
-			// their pre-roll UI stays stale until a manual page refresh.
+			// A plan's cast carries its dice and players, so the roll is drawn in the frame that takes the
+			// plan's form away; the fetch still overwrites them. No vote exists yet. The same roll already on
+			// screen may be newer than this, unless it is `unread` (showUnread): its dice and players never read.
+			if (dice && participants && (ctx.activeRoll?.id !== roll.id || ctx.activeRoll.unread)) {
+				ctx.activeRoll = roll;
+				ctx.activeRollDice = dice;
+				ctx.activeRollVotes = [];
+				ctx.activeRollParticipants = participants;
+			}
+			// A plan-linked roll may have been cast in the request that changed the plan
+			// (Chronicle Histories' cast-roll closes its invoke phase). plan.updated, later
+			// in the same frame, brings the row and drops this read's answer; the read
+			// stands for when that message doesn't come (the server could not read the plan).
 			if (roll.plan_id != null) refreshPlan(ctx, roll.plan_id);
 			break;
 		}
@@ -1480,9 +1492,10 @@ function supersedeRollFetch(ctx: WSContext, rollID: number) {
  *  - the socket announced it (roll.created, or a resync brought it) and its fetch has landed or been
  *    dropped: whatever it showed since is the newer word, even when that was nothing (the roll was
  *    resolved and cleared), so drop the answer;
- *  - the socket announced it and its fetch is still out: nothing is on screen yet, and the caster
- *    would keep seeing the step before until the fetch lands (seconds, on a slow line, or with
- *    retries). Show the answer now; the fetch, which is still the latest, overwrites it;
+ *  - the socket announced it without its dice and players (a server before they were carried) and
+ *    its fetch is still out: nothing is on screen yet, and the caster would keep seeing the step
+ *    before until the fetch lands (seconds, on a slow line, or with retries). Show the answer now;
+ *    the fetch, which is still the latest, overwrites it;
  *  - the socket has not spoken (late, or down): show it now and fetch the rest, which a page with
  *    no socket event never had; roll.created arriving after that is only a second fetch.
  */

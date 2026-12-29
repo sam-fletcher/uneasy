@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
+	castRollAnswer,
 	handleWSMessage,
 	readActiveScene,
 	readPlans,
@@ -1253,6 +1254,23 @@ describe('active roll fetch ordering', () => {
 		return (d: RollDetail) => land(d);
 	}
 
+	// What loadGameState does with the roll read: hand it to syncActiveRoll, in
+	// the same tick. The read is held until the test lands (or fails) it, as a
+	// slow response would be.
+	function resync(ctx: WSContext, opts?: { votes?: boolean }) {
+		let land!: (d: ActiveRollPayload) => void;
+		let fail!: (e: Error) => void;
+		getActiveRollMock.mockImplementationOnce(
+			() =>
+				new Promise((res, rej) => {
+					land = res;
+					fail = rej;
+				}),
+		);
+		const done = syncActiveRoll(ctx, getActiveRollForGame(1), opts);
+		return { land: (d: ActiveRollPayload) => land(d), fail: (e: Error) => fail(e), done };
+	}
+
 	it('normal order: the fetch installs the roll, roll.resolved updates it', async () => {
 		const ctx = makeCtx();
 		getRollMock.mockResolvedValueOnce(detail(makeRoll(), { dice: [makeDie(1)] }));
@@ -1592,23 +1610,6 @@ describe('active roll fetch ordering', () => {
 			payload: { roll_id: 9, die: makeDie(id) },
 		});
 
-		// What loadGameState does with the roll read: hand it to syncActiveRoll, in
-		// the same tick. The read is held until the test lands (or fails) it, as a
-		// slow response would be.
-		function resync(ctx: WSContext, opts?: { votes?: boolean }) {
-			let land!: (d: ActiveRollPayload) => void;
-			let fail!: (e: Error) => void;
-			getActiveRollMock.mockImplementationOnce(
-				() =>
-					new Promise((res, rej) => {
-						land = res;
-						fail = rej;
-					}),
-			);
-			const done = syncActiveRoll(ctx, getActiveRollForGame(1), opts);
-			return { land: (d: ActiveRollPayload) => land(d), fail: (e: Error) => fail(e), done };
-		}
-
 		it('installs its snapshot when nothing newer has happened', async () => {
 			const ctx = makeCtx({
 				activeRollVotes: [{ roll_id: 4, player_id: 7, voted: true }],
@@ -1909,6 +1910,89 @@ describe('active roll fetch ordering', () => {
 
 			expect(getRollMock).toHaveBeenCalledTimes(1);
 			expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1, 2]);
+		});
+	});
+
+	describe('a cast that carries its dice and players', () => {
+		const cast = () => makeRoll({ plan_id: 2, stage: 'decide_vote' });
+		const player = { roll_id: 9, player_id: 7, intent: null, is_ready: false };
+		const carried = () => ({
+			type: EventTypes.RollCreated,
+			payload: { roll: cast(), dice: [makeDie(1)], participants: [player] },
+		});
+		const leverage = (id: number) => ({
+			type: EventTypes.RollLeverageAdded,
+			payload: { roll_id: 9, die: makeDie(id) },
+		});
+		const ready = { type: EventTypes.RollReadyChanged, payload: { roll_id: 9, player_id: 7, is_ready: true } };
+		const ids = (ctx: WSContext) => ctx.activeRollDice.map((d) => d.id);
+
+		it('is on the page at once, and the fetch’s answer still overwrites it', async () => {
+			const ctx = makeCtx();
+			const land = holdFirstFetch(detail(cast()));
+
+			handleWSMessage(ctx, carried());
+			expect(ctx.activeRoll?.id).toBe(9);
+			expect(ctx.activeRoll?.unread).toBeFalsy();
+			expect(ids(ctx)).toEqual([1]);
+			expect(ctx.activeRollParticipants).toEqual([player]);
+
+			land(detail(cast(), { dice: [makeDie(1), makeDie(2)], participants: [player] }));
+			await flush();
+			expect(ids(ctx)).toEqual([1, 2]);
+		});
+
+		it('replaces a cast’s bare answer, never the same roll already read', () => {
+			const ctx = makeCtx();
+			holdFirstFetch(detail(cast()));
+			castRollAnswer(ctx, cast()); // the tap answered first
+			expect(ctx.activeRoll?.unread).toBe(true);
+			handleWSMessage(ctx, carried());
+			expect(ctx.activeRoll?.unread).toBeFalsy();
+			expect(ids(ctx)).toEqual([1]);
+
+			const read = makeCtx({ activeRoll: makeRoll({ plan_id: 2 }), activeRollDice: [makeDie(1), makeDie(2)] });
+			handleWSMessage(read, carried());
+			expect(read.activeRoll?.stage).toBe('leverage');
+			expect(ids(read)).toEqual([1, 2]);
+		});
+
+		it('takes an older roll’s ballot off the screen with it', () => {
+			const ctx = makeCtx({
+				activeRoll: makeRoll({ id: 4, stage: 'resolved' }),
+				activeRollVotes: [{ roll_id: 4, player_id: 7, voted: true }],
+			} as unknown as Partial<WSContext>);
+			holdFirstFetch(detail(cast()));
+			handleWSMessage(ctx, carried());
+			expect(ctx.activeRollVotes).toEqual([]);
+		});
+
+		it('is not cleared by a resync read before the cast', async () => {
+			const ctx = makeCtx();
+			const read = resync(ctx);
+			holdFirstFetch(detail(cast()));
+			handleWSMessage(ctx, carried());
+			read.land({ roll: null, dice: [], votes: [], participants: [], waiting: null } as unknown as ActiveRollPayload);
+			await read.done;
+			expect(ctx.activeRoll?.id).toBe(9);
+			expect(ids(ctx)).toEqual([1]);
+		});
+
+		it('takes a die and a ready before the fetch answers, each once', async () => {
+			const ctx = makeCtx();
+			const landStale = holdFirstFetch(
+				detail(cast(), { dice: [makeDie(1), makeDie(2)], participants: [{ ...player, is_ready: true }] }),
+			);
+			handleWSMessage(ctx, carried());
+			handleWSMessage(ctx, leverage(2));
+			handleWSMessage(ctx, ready);
+			expect(ids(ctx)).toEqual([1, 2]);
+			expect(ctx.activeRollParticipants.map((p) => p.is_ready)).toEqual([true]);
+
+			landStale(detail(cast(), { dice: [makeDie(1)] }));
+			await flush();
+			expect(ids(ctx)).toEqual([1, 2]);
+			expect(ctx.activeRollParticipants.map((p) => p.is_ready)).toEqual([true]);
 		});
 	});
 });

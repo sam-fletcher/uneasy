@@ -396,8 +396,15 @@ type PlanUpdatedPayload struct {
 }
 
 // RollCreatedPayload wraps a dice roll for the created event.
+//
+// A plan's cast (createPlanRoll) also sends the roll's dice and participants, so a page draws the roll in
+// the frame that takes the plan's form away. The other senders leave them out and the page reads them.
+// They go to the whole table: never add votes here, which each viewer is shown differently
+// (handler/rolls.go, redactVotesForViewer). None exist when a roll opens.
 type RollCreatedPayload struct {
-	Roll any `json:"roll"` // dbgen.DiceRoll
+	Roll         any `json:"roll"`                   // dbgen.DiceRoll
+	Dice         any `json:"dice,omitempty"`         // []dbgen.DiceRollDie
+	Participants any `json:"participants,omitempty"` // []dbgen.DiceRollParticipant
 }
 
 // RollLeverageAddedPayload is for leverage commitment events. Die carries the

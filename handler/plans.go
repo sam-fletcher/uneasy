@@ -91,8 +91,27 @@ func createPlanRoll(
 	if err := insertRollParticipants(ctx, q, roll.ID, seeds); err != nil {
 		return nil, err
 	}
-	broadcastEvent(ctx, manager, game.ID, model.EventRollCreated, model.RollCreatedPayload{Roll: roll})
+	announced, err := rollCreatedWhole(ctx, q, roll)
+	if err != nil {
+		return nil, err
+	}
+	broadcastEvent(ctx, manager, game.ID, model.EventRollCreated, announced)
 	return &roll, nil
+}
+
+// rollCreatedWhole is a new roll's announcement with its dice and participants, read as rollAnswer reads
+// them. A cast is one transaction (castPlanRoll), so a read that fails here fails the whole cast, as the
+// reads before the roll do.
+func rollCreatedWhole(ctx context.Context, q *dbgen.Queries, roll dbgen.DiceRoll) (model.RollCreatedPayload, error) {
+	dice, err := q.ListDiceByRoll(ctx, roll.ID)
+	if err != nil {
+		return model.RollCreatedPayload{}, fmt.Errorf("dice of a new roll: %w", err)
+	}
+	parts, err := q.ListParticipantsByRoll(ctx, roll.ID)
+	if err != nil {
+		return model.RollCreatedPayload{}, fmt.Errorf("participants of a new roll: %w", err)
+	}
+	return model.RollCreatedPayload{Roll: roll, Dice: dice, Participants: parts}, nil
 }
 
 // ── ListPlans ─────────────────────────────────────────────────────────────────
