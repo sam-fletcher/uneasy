@@ -1,6 +1,6 @@
 import { test, expect, request as pwRequest, type Browser, type BrowserContext, type Page } from './fixtures';
 import { E2E } from './baseUrl';
-import { cleanupGameAfterEach, expectWaitingOn, visitTable } from './helpers';
+import { cleanupGameAfterEach, expectWaitingOn, reloadTable, visitTable } from './helpers';
 import { holdReads } from './helpers/sockets';
 import { answerNext, dropNext, flakyAnswers, loseNext, OFFLINE, relayedStatus, relayNext } from './helpers/lost_answer';
 import { playTurnScene } from './helpers/turn_scene';
@@ -385,6 +385,52 @@ test("a host's second rumor that never arrived keeps its words when the first tu
 	await expect(alice.getByText('1 of 2 taken')).toBeVisible();
 	await expect(words).toHaveValue(second);
 	await expect(chip).toHaveAttribute('aria-pressed', 'true');
+});
+
+// The first Make landed with its answer lost, the words changed and that send never arrived. After a reload
+// the page knows of neither send, so the count's rise must not be taken for the second.
+test("a host's words that never arrived are not wiped by a refusal after a reload", async ({ browser }) => {
+	const g = await HF.seedHFGame(browser);
+	track(g.gameID);
+	const planID = await HF.startFestivity(g);
+	await HF.optOut(g, 'bob', planID);
+	const alice = await g.ctx.alice.newPage();
+	await flakyAnswers(alice, '.');
+	const state = await holdReads(alice, /\/api\/tables\/\d+\/state/);
+	await visitTable(alice, g.gameID);
+	const chip = alice.getByRole('button', { name: 'Spread a new rumor' });
+	const words = alice.getByRole('textbox', { name: 'Rumor text' });
+	const take = alice.getByRole('button', { name: 'Take this Make (2 left)' });
+	await chip.click();
+	await words.fill('The host waters the wine.');
+	state.arm(true);
+	await loseNext(alice, /host-choice/);
+	await take.click();
+	await expect.poll(() => state.held()).toBeGreaterThan(0);
+	await expect(take).toBeEnabled({ timeout: 10_000 });
+	const second = 'The band has not been paid.';
+	await words.fill(second);
+	await dropNext(alice, /host-choice/);
+	await take.click();
+	await expect(take).toBeEnabled({ timeout: 10_000 });
+	state.arm(false);
+	while (state.held() > 0) state.release();
+
+	await reloadTable(alice);
+	await expect(alice.getByText('1 of 2 taken')).toBeVisible();
+	if ((await chip.getAttribute('aria-pressed')) !== 'true') await chip.click();
+	await expect(words).toHaveValue(second);
+	const next = alice.getByRole('button', { name: 'Take this Make (1 left)' });
+	await relayNext(alice, /host-choice/);
+	await next.click();
+	await expect.poll(() => relayedStatus(alice)).toBe(409);
+	await expect(alice.getByText('that choice is already recorded')).toBeVisible();
+	await expect(next).toBeEnabled({ timeout: 10_000 });
+	await expect(words).toHaveValue(second);
+
+	// The next tap is a Make of its own.
+	await next.click();
+	await expect.poll(async () => (await HF.festivity(g, planID)).host_makes_taken?.length).toBe(2);
 });
 
 test('a refused line is not brought back when its step comes round again', async ({ browser }) => {

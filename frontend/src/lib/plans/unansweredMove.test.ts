@@ -241,14 +241,25 @@ describe('the step a move goes with', () => {
 			expect(send(box(), 1)).toBe(1);
 		});
 
-		it('clears the form when a repeat of a send that landed is refused', () => {
+		// A landed and lost, the words changed to B and lost too, then a reload: A's rise isn't B's.
+		it.each([
+			['once', 0],
+			['again after no answer', 1],
+		])('keeps words that never arrived when tapped %s after a reload and refused', (_, unanswered) => {
 			send(typed(), 0);
+			send(typed('The bridge is down.'), 0, 'B');
 			const move = new UnansweredMove();
 			const landed = vi.fn();
 			const draft = box();
-			move.sent(1, ['A', draft.value], landed, { draft });
+			const tap = () => move.sent(1, ['B', draft.value], landed, { draft });
+			for (let i = 0; i < unanswered; i++) {
+				expect(tap()).toBe(0);
+				move.failed(noAnswer);
+			}
+			expect(tap()).toBe(0);
 			move.failed(stale);
-			expect(landed).toHaveBeenCalledTimes(1);
+			expect(landed).not.toHaveBeenCalled();
+			expect(tap()).toBe(1); // the next tap is a move of its own
 		});
 	});
 });

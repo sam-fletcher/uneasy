@@ -180,18 +180,18 @@
 		const face = picked;
 		// A player holding both seats says which one the face is for (handler/move_step.go).
 		const open = mySeats.find((s) => !submittedIDs.has(s) && !taken.includes(s)) ?? mySeats[0];
-		const seat = unanswered.sent(
+		unanswered.sent(
 			mySeatsIn,
 			face,
 			() => {
 				if (mySubmission == null && picked === face) picked = null;
 			},
-			{ step: open, compared: true },
+			{ compared: true },
 		);
 		try {
-			await submitReveal(revealID, face, mySeats.length > 1 ? seat : undefined);
+			await submitReveal(revealID, face, mySeats.length > 1 ? open : undefined);
 			unanswered.answered();
-			taken.push(seat);
+			taken.push(open);
 			// Until the reveal is on the page (it may wait for the row state), the pick stays as it was, under
 			// the busy button.
 			await refresh();

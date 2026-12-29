@@ -11,7 +11,8 @@
 // says its `step`: the count done when these words and picks were FIRST sent, held while no answer comes.
 // The server answers a repeat of a move it has, and refuses a step it has passed (handler/move_step.go).
 // Once the page shows the first landed, or the server has answered, the same again takes the count as it is
-// and is a new move. A draft's step is saved beside it, so this holds through a reload.
+// and is a new move. A draft's step is saved beside it, so a tap after a reload is still no second move;
+// but the sends from before are forgotten, so a refusal then leaves the words in place.
 //
 // A move with one of it needs none of this: its form goes with the step.
 import { untrack } from 'svelte';
@@ -32,8 +33,7 @@ interface Send {
 }
 
 export interface SendOptions {
-	/** What goes as the step, when it isn't the done-count (an answered count, a liaison's seat). Only for
-	 *  a `compared` move: otherwise the step is read back as a done-count. */
+	/** What goes as the step, when it isn't the done-count: a question's is the answered count. */
 	step?: number;
 	/** The box whose words are in the move: its step is saved beside them. */
 	draft?: SavedText;
@@ -64,10 +64,9 @@ export class UnansweredMove {
 			send.landed = landed;
 			send.again = true;
 		} else {
-			const first = Math.max(step, this.#told);
-			const saved = draft?.sentStep(key) ?? null;
+			const first = draft?.sentStep(key) ?? Math.max(step, this.#told);
 			if (this.#sends.length === 0) this.#from = done;
-			send = { what: key, step: saved ?? first, landed, answered: false, again: saved != null, spent: false };
+			send = { what: key, step: first, landed, answered: false, again: false, spent: false };
 			this.#sends.push(send);
 		}
 		draft?.holdSentStep(key, send.step);
@@ -92,7 +91,6 @@ export class UnansweredMove {
 		if (send.again && !compared) {
 			// The server can't tell whether an earlier copy is what passed the step: the count will.
 			send.spent = true;
-			this.#from = Math.min(this.#from, send.step);
 		} else {
 			this.#sends = this.#sends.filter((s) => s !== send);
 		}
