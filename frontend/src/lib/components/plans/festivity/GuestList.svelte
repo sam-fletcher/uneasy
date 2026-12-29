@@ -12,19 +12,22 @@
 <script lang="ts">
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { type Plan, type Player } from '#lib/api/index.js';
+	import { useReader } from '#lib/screenPlayerContext.js';
 	import { MAKE_PHRASE, MAR_PHRASE, earnedHostMakes, type FestRes } from './options';
 
 	let {
 		plan,
 		fest,
 		players,
-		currentPlayerID,
 	}: {
 		plan: Plan;
 		fest: FestRes;
 		players: Player[];
-		currentPlayerID: number | null;
 	} = $props();
+
+	// "(you)" marks the reader, a fact about who is reading (design principle 10): nobody in a copy,
+	// where the watched guest is drawn and the watcher is not them.
+	const readerID = useReader();
 
 	// Stable order: everyone in roster order, the host last (they frame the event).
 	const orderedGuests = $derived.by<number[]>(() => {
@@ -78,7 +81,7 @@
 				<li>
 					<div class="who">
 						<PlayerName {players} id={gid} label />
-						{#if gid === currentPlayerID}<span class="who-role">(you)</span>{/if}{#if gid === plan.preparer_id}<span
+						{#if gid === readerID()}<span class="who-role">(you)</span>{/if}{#if gid === plan.preparer_id}<span
 								class="who-role"
 							>
 								(host)

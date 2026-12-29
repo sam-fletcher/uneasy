@@ -325,7 +325,7 @@
 				<Buffet tabs={FESTIVITY_BUFFET} />
 			{/if}
 
-			<GuestList {plan} {fest} {players} {currentPlayerID} />
+			<GuestList {plan} {fest} {players} />
 
 			{#if fest.pendingChallenge}
 				<ChallengeBanner
