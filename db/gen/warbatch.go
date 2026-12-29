@@ -25,7 +25,7 @@ type WarReads struct {
 	OpenRoll *DiceRoll           // nil: no open interactive roll
 	Claims   []WarSurrenderClaim // every open claim in the game
 	Listed   []War               // ListActiveOrClaimedWarsByGame: what the war list shows
-	Active   []War               // ListActiveWarsByGame
+	Active   []War               // ListActiveWarsByGame, taken from Listed
 	Rankings []Ranking
 	Players  []Player
 	Assets   []Asset // not destroyed
@@ -54,7 +54,6 @@ func (q *Queries) WarReads(ctx context.Context, gameID int64) (*WarReads, error)
 	// nothing left to show.
 	queueMany(b, &out.Listed, pgx.RowToStructByName, listActiveOrClaimedWarsByGame, gameID)
 	queueMany(b, &out.Claims, pgx.RowToStructByName, listOpenSurrenderClaimsByGame, gameID)
-	queueMany(b, &out.Active, pgx.RowToStructByName, listActiveWarsByGame, gameID)
 	queueMany(b, &out.participants, pgx.RowToStructByName, listWarParticipantsByGame, gameID)
 	queueMany(b, &out.costs, pgx.RowToStructByName, listBattleCostsByGame, gameID)
 	queueMany(b, &out.proposals, pgx.RowToStructByName, listOpenPeaceProposalsByGame, gameID)
@@ -71,6 +70,9 @@ func (q *Queries) WarReads(ctx context.Context, gameID int64) (*WarReads, error)
 		return nil, fmt.Errorf("game %d: %w", gameID, pgx.ErrNoRows)
 	}
 	out.Game = *game
+	// Every active war is listed, in the same order, so ListActiveWarsByGame needs no statement of
+	// its own and the two cannot disagree.
+	out.Active = keep(out.Listed, func(w War) bool { return w.Status == "active" })
 	return out, nil
 }
 
