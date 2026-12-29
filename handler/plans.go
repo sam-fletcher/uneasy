@@ -100,8 +100,8 @@ func createPlanRoll(
 }
 
 // rollCreatedWhole is a new roll's announcement with its dice and participants, read as rollAnswer reads
-// them. A cast is one transaction (castPlanRoll), so a read that fails here fails the whole cast, as the
-// reads before the roll do.
+// them. Every cast is inside a transaction (castPlanRoll, or its route's own), so a read that fails here fails
+// the whole cast, as the reads before the roll do.
 func rollCreatedWhole(ctx context.Context, q *dbgen.Queries, roll dbgen.DiceRoll) (model.RollCreatedPayload, error) {
 	dice, err := q.ListDiceByRoll(ctx, roll.ID)
 	if err != nil {

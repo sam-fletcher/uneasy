@@ -4,8 +4,11 @@
 //
 // A failure does not count as an answer: it leaves an older read, still out, free to land, which would
 // otherwise be thrown away for an error and the state from before both (`inSendOrder` in lib/handOff counts a
-// failure, and MakeWarPanel reads that way). A failed read is asked once more (lib/retryOnce), and stays owed
-// until an answer newer than it lands.
+// failure, and MakeWarPanel reads that way).
+//
+// A failed read is asked once more (lib/retryOnce); an older answer landing meanwhile leaves that retry
+// waiting. If the retry fails too, nothing asks again until the next `refresh`, so an older answer that lands
+// after it stays on screen, behind, until then.
 
 import { retryOnce } from './retryOnce.js';
 
