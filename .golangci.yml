@@ -17,6 +17,9 @@ run:
   # went unnoticed.
   build-tags:
     - integration
+  # Wait for another session's lint run instead of failing with "parallel
+  # golangci-lint is running" part-way through its make check-fast.
+  allow-serial-runners: true
 
 issues:
   # Maximum count of issues with the same text.
