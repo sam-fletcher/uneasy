@@ -1996,6 +1996,11 @@ async function twoToPay(browser: Parameters<typeof seedWarGame>[0]) {
 	await payBreak(g, 'carol', 'alice', "carol's holding");
 	await payBreak(g, 'bob', 'alice', "bob's holding");
 	const alice = await g.ctx.alice.newPage();
+	// The hand-off's cap frees a button too: stretched out of the way, so only what a test does can.
+	await alice.addInitScript(() => {
+		const real = window.setTimeout.bind(window);
+		window.setTimeout = ((fn: TimerHandler, ms?: number) => real(fn, ms === 3000 ? 600_000 : ms)) as typeof setTimeout;
+	});
 	const socket = await sleepySocket(alice);
 	await visitTable(alice, g.gameID);
 	await expect(alice.locator('.owed-line')).toHaveCount(2);
@@ -2030,7 +2035,6 @@ test('the payer’s button works until the new list is drawn: never the old form
 	await dropRoutes(alice);
 });
 
-// The next two want it free within 2s: the hand-off's cap, at 3s, would free it anyway.
 test('the payer’s button comes free when the read the step waits for fails', async ({ browser }) => {
 	const { alice, pay, button } = await twoToPay(browser);
 	let reads = 0;
@@ -2040,7 +2044,7 @@ test('the payer’s button comes free when the read the step waits for fails', a
 	});
 	expectFailedRequest({ status: 500, path: /\/api\/tables\/\d+\/wars$/ });
 	await pay();
-	await expect(button).toHaveText('Pay cost', { timeout: 2000 });
+	await expect(button).toHaveText('Pay cost', { timeout: 10_000 });
 	await dropRoutes(alice);
 });
 
@@ -2055,6 +2059,6 @@ test('the payer’s button comes free when a reconnect drops the read the step w
 	await expect.poll(() => reads).toBeGreaterThan(0);
 	await expect(button).toHaveText('…');
 	await socket.wake();
-	await expect(button).toHaveText('Pay cost', { timeout: 2000 });
+	await expect(button).toHaveText('Pay cost', { timeout: 10_000 });
 	await dropRoutes(alice);
 });
