@@ -37,6 +37,7 @@ allows it, and branch protection still applies.
 Exit code 2 blocks the tool call and shows stderr to Claude.
 """
 
+import io
 import json
 import os
 import re
@@ -193,12 +194,37 @@ def strip_heredocs(command):
     return "\n".join(out)
 
 
+CONTINUED = re.compile(r"(?<!\\)((?:\\\\)*)\\\n")
+JOIN = "\ue001"  # stands for a backslash and its newline, which a comment ignores
+# A "#" inside a word starts no comment (`a#b`, `$#`), though shlex thinks it does.
+HASH_IN_WORD = re.compile(rf"(?<=[^\s;&|()<>{JOIN}])#")
+HASH = "\ue000"
+
+
+class CommentsEndTheLine(io.StringIO):
+    """shlex skips a comment with readline(), which also eats the newline that ends the
+    command: `make  # build` and the line below it came back as one command. This leaves
+    the newline to be read, also where the comment's last character is a backslash."""
+
+    def readline(self, *_):
+        start = self.tell()
+        rest = self.read()
+        end = re.search(f"[\n{JOIN}]", rest)
+        if not end:
+            return rest
+        self.seek(start + end.start())
+        self.write("\n")
+        self.seek(start + end.start())
+        return rest[:end.start()]
+
+
 def split_commands(command):
     """Yields each simple command as a token list, quotes respected, and a "(" or ")"
     string wherever a subshell opens or closes, so the caller can scope what it learns."""
-    lex = shlex.shlex(strip_heredocs(command), posix=True,
+    text = CONTINUED.sub(rf"\1{JOIN}", strip_heredocs(command))
+    lex = shlex.shlex(CommentsEndTheLine(HASH_IN_WORD.sub(HASH, text)), posix=True,
                       punctuation_chars=";&|()\n<>")
-    lex.whitespace = " \t\r"
+    lex.whitespace = " \t\r" + JOIN
     lex.whitespace_split = True
     current = []
     skip_next = False
@@ -216,7 +242,7 @@ def split_commands(command):
         elif tok and set(tok) <= set("<>&"):
             skip_next = True  # a redirection's target
         else:
-            current.append(tok)
+            current.append(tok.replace(HASH, "#").replace(JOIN, ""))
     if current:
         yield current
 

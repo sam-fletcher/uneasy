@@ -22,6 +22,18 @@ MERGE = "gh pr " + "merge"
 def cases(on_main, on_feature, worktree):
     m, f, w = on_main, on_feature, worktree
     return [
+        # The line below a comment, or below a line that continues, is still a command.
+        (f, f"make build  # rebuild\n{MERGE} 5", BLOCK),
+        (f, f"make build && \\\n{MERGE} 5", BLOCK),
+        (f, f"# old: make x \\\n{MERGE} 5", BLOCK),
+        (f, f"make build  # later \\\n{MERGE} 5", BLOCK),
+        (f, f"make build  # later {MERGE} 5 \\\necho done", ALLOW),
+        (f, "gh pr \\\n" + "merge 5", BLOCK),
+        (f, f"\\\n# then {MERGE} 5", ALLOW),
+        (f, f"bash -c 'cd . && \\\n{MERGE} 5'", BLOCK),
+        (f, f"echo a#b; {MERGE} 5", BLOCK),
+        (f, f"make build  # then {MERGE} 5", ALLOW),
+        (f, "git push origin feature#2", ALLOW),
         # Pushing and force-pushing your own branch.
         (f, "git push -u origin feature", ALLOW),
         (f, "git push --force-with-lease", ALLOW),
