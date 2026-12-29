@@ -687,9 +687,10 @@ test('own-move motion: a control in the step settling in works at once', async (
 	await bob.getByLabel('The rumor that spreads instead').fill(COUNTER);
 	await bob.getByRole('button', { name: 'Spread it' }).click();
 	await expect(bob.locator('.step-rising')).toHaveCount(1);
-	// What fades over it is the step he has just left.
+	// What fades over it is the step he has just left. Its button still reads "…": the new step comes with the move's
+	// message, which mostly beats the tap's answer.
 	const picture = bob.locator('.step-ghost');
-	await expect(picture).toContainText('Spread it');
+	await expect(picture).toContainText('The rumor that spreads instead');
 	await expect(picture).not.toContainText('Total picks');
 	await more(bob, 'Leverage').click();
 	await expect(bob.getByText('Total picks: 1 / 2')).toBeVisible();
