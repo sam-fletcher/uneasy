@@ -11,6 +11,7 @@ import {
 	runScene,
 	seedECGame,
 } from './helpers/exchange_courtiers';
+import * as liaise from './helpers/clandestinely_liaise';
 import * as war from './helpers/make_war';
 
 // A step that opens a new panel rises into place, for the player whose own move brought it
@@ -20,6 +21,7 @@ import * as war from './helpers/make_war';
 const PHONE = { width: 375, height: 812 };
 const track = cleanupGameAfterEach();
 closeContextsAfterEach();
+liaise.closeContextsAfterEach();
 war.closeContextsAfterEach();
 
 const opened: BrowserContext[] = [];
@@ -332,3 +334,18 @@ for (const way of ['promote a peer', 'conscript a new one'] as const) {
 		expect(await bob.moved()).toEqual([]);
 	});
 }
+
+// Liaise's copy is drawn afresh for each voter (MainEventView's `{#key}`). That is the same vote,
+// not a new step, though the viewer's own move is what brought it.
+test('your face in on a Liaise delay vote: the copy drawn for the next voter arrives still', async ({ browser }) => {
+	const g = await liaise.seedLiaise(browser, 'prepared', PHONE);
+	track(g.gameID);
+	const { page, rose } = await recorded(g.ctx.alice, g.gameID);
+	await page.getByRole('button', { name: 'Pick 1', exact: true }).click();
+	await page.getByRole('button', { name: 'Submit', exact: true }).click();
+
+	// bob's ballot now, drawn again, with alice's locked one beside it.
+	await expect(page.getByRole('group', { name: 'Your locked ballot' })).toBeVisible();
+	await animationsDone(page);
+	expect(await rose()).toEqual([]);
+});
