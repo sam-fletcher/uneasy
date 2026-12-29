@@ -196,6 +196,13 @@ The message is applied in one go. If the new step is a war's cost or claim, ever
 waits for the wars to be read, as that one row state does today. The list in `handOff.ts` is deleted. The scroll
 to the top, which hung on that list, moves to "a step that was on screen has gone".
 
+*Amended 2026-12-29:* a payment passed on leaves the row state's kind and war as they were, so the page also
+reads when the frame says a war changed, and on every resync. The war's panel takes its war from that read, in
+the same frame. A delay vote opens once the wars and the panel's code are in. No frame is drawn while any
+frame's read is out: after two quick payments, the first answer already holds the second. So a payment's new
+step waits for a read, an estimated 1s on the live site (24 database trips for one war, 56 for two), and the
+cap is still 3s.
+
 A page asks for the new form when it connects. An old tab doesn't ask, and gets the same messages one by one,
 together at the end.
 
@@ -311,6 +318,9 @@ ready. It must first show:
 |---|---|---|---|
 | today, two requests in a row | 227ms | 981ms | about 1.2s and 2.0s |
 | one read, a question at a time | 526ms | 1,418ms | about 1.0s and 1.9s |
+
+**The war in its own message** is a smaller idea, not tried: the server would build the war once a move and send
+it, ticketed as a plan's row is (`hub/plan_order.go`), in place of a read from every page.
 
 ## Which of the nine faults they would have prevented
 
