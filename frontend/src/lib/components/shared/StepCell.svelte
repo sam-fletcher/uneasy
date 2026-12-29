@@ -106,7 +106,7 @@
 
 <div class="step-cell" bind:this={cell}>
 	<div data-watching={watching} use:copyGuard={watching}>
-		<div class="step-live {extra}" bind:this={live} use:riseIn={() => !mountsStill && rise.due()}>
+		<div class="step-live {extra}" bind:this={live} use:riseIn={() => rise.due() && !mountsStill}>
 			{@render children()}
 		</div>
 	</div>

@@ -160,7 +160,7 @@ function onScreen(view: HandOffView): OnScreen | null {
 }
 
 /** Whether a step that was on screen at `before` is no longer, at `after`: any of its parts gone or
- *  replaced. A step appearing where there was none (the first draw, a scene opening) is not one.
+ *  replaced. A step appearing where there was none (the first draw) is not one.
  *
  *  The question for each part is whether anyone's form stays on screen when it changes. If one does,
  *  the page must not open the next step at its top, which would throw that player's place away:

@@ -20,7 +20,7 @@ piece takes its timings from there. Here is how each rule is built:
 
 | rule | as built |
 |---|---|
-| only while watching | `lib/motion/watchGate.ts` answers it for the table page (`useTableMotion()`); a new moving piece asks it rather than deciding for itself. The first load, a reconnect and a tab coming back arrive still, and so does anything that happened while the tab was hidden. Every change a WebSocket event brings while the table is on screen moves, a phase change included. A re-read of the table that the player is watching passes `'live'` to `loadGameState`; any other read arrives still. A newly mounted piece arrives still |
+| only while watching | `lib/motion/watchGate.ts` answers it for the table page (`useTableMotion()`); a new moving piece asks it rather than deciding for itself. The first load, a reconnect and a tab coming back arrive still, and so does anything that happened while the tab was hidden. Every change a WebSocket event brings while the table is on screen moves, a phase change included. A re-read of the table that the player is watching passes `'live'` to `loadGameState`; any other read arrives still. A newly mounted piece arrives still, except a step's panel or card after your own move ("A new panel", below) |
 | each part at its own pace | the ruling's paces, with `ease-out` for what arrives and `ease-in` for what leaves |
 | cause before effect | `WORDS_FOLLOW_MS` in `watchGate.ts` holds the ruling's delay between the mark and the words, read through `wordsDelay()` |
 | a flourish only for the viewer | the bounce on your own chip's clock (`ChipClock`); changes about others slide or fade |
@@ -86,7 +86,7 @@ still, and someone else's step rises already grey. The timings are in
 `motion/stepRise.css`.
 
 - **Mounting is the trigger,** so a new panel asks for it where it is drawn:
-  `use:riseIn={stepRise.later()}` on a box of its own (`data-watching` has none
+  `use:riseIn={stepRise.due}` on a box of its own (`data-watching` has none
   to animate), inside any `{#key}` that means a new step and outside one that
   only means a new copy. A plan's card needs nothing: its `StepCell` does it,
   and a card that mounts with its roll open stays still.
@@ -95,9 +95,10 @@ still, and someone else's step rises already grey. The timings are in
   cell mounting, and every view a new phase brings, arrive still.
 - **A body drawn after its panel** (a plan panel still `Loading…`, the plan rows
   waiting on eligibility) takes the answer from when the panel arrived
-  (`StepRise.later`). `Loading…`, the eligibility wait and Refresh stay still,
-  and so do the rows (one box, with the
-  help row above them) if Refresh has been opened meanwhile.
+  (`StepRise.later`). A card's `Loading…`, the eligibility wait and Refresh stay
+  still; so do the rows (one box, with the help row above them) if Refresh has
+  been opened meanwhile. A takeover whose code isn't loaded yet rises with
+  `Loading…` in it, since its box is what mounts.
 - **Not a new step, so nothing rises:** a war's sheet opening, a pane or tab
   switch (panes stay mounted), a resync (the watch gate is closed).
 

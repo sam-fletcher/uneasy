@@ -423,8 +423,8 @@
 	});
 
 	// The plan rows land after the step does (eligibility is read as it arrives), and they are what
-	// rises, with the help row above them: the heading, the wait and Refresh stay still. Not if Refresh has been opened meanwhile,
-	// which the rows would push down under the player's thumb.
+	// rises, with the help row above them: the heading, the wait and Refresh stay still. Not if
+	// Refresh has been opened meanwhile, which the rows would push down under the player's thumb.
 	const stepRise = useStepRise();
 	let rowsArrive = () => false;
 	$effect.pre(() => {
