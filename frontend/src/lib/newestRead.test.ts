@@ -75,6 +75,21 @@ describe('a panel’s own read', () => {
 		expect(asks).toHaveLength(2);
 	});
 
+	it('takes an answer that came unasked over every read still out', async () => {
+		const { read, asks, screen } = reader();
+		void read.refresh();
+		read.carried('carried');
+		expect(screen.value).toBe('carried');
+		asks[0].answer('old');
+		await flush();
+		expect(screen.value).toBe('carried');
+
+		void read.refresh();
+		asks[1].answer('new');
+		await flush();
+		expect(screen.value).toBe('new');
+	});
+
 	it('runs no retry once its owner is gone', async () => {
 		const { read, asks } = reader();
 		void read.refresh();

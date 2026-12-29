@@ -175,9 +175,11 @@ them. A request that waits for another pays it again.
   plan's new step in the frame that brings its row state. Until then, a step passed between players inside a plan
   was drawn for about a request's time as the new player's, with the old step under it. So a plan row goes to the
   whole table, and nothing hidden may be stored in one. A copy read before a later read was started goes as the id
-  alone (`hub/plan_order.go`). A panel's own read, such as a duel's state, still comes after the frame; a war's
-  hold is still read ahead of it. *The same day:* a cast's `roll.created` also carries the roll's dice and players, so
-  the roll is drawn in the frame that takes the plan's form away.
+  alone (`hub/plan_order.go`). A panel's own read still comes after the frame; a war's hold is still read ahead of
+  it. *The same day:* a cast's `roll.created` also carries the roll's dice and players, so the roll is drawn in the
+  frame that takes the plan's form away; and a duel's three events (stakes, declare, answer) carry the duel as a
+  viewer who is nobody may see it, so a bout is drawn with its move. Each duellist's own dice still come from their
+  read.
 - **Could the tap's own answer carry the new step?** Yes, and the player who tapped would stop waiting for other
   people's moves. It saves nothing when nobody else is tapping, because the message already leaves before the
   answer. It also brings an order problem: the two travel separately, so a message sent *before* the tap can land

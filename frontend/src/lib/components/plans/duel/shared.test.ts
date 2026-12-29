@@ -8,6 +8,7 @@ import {
 	scoreWords,
 	setAsideDice,
 	stakeLabel,
+	withHeldDice,
 } from './shared';
 
 const PREP = 1;
@@ -290,5 +291,47 @@ describe('boutsSummary', () => {
 	});
 	it('words a duel where nothing was played yet', () => {
 		expect(boutsSummary([], PREP)).toEqual({ prep: 'won no dice', targ: 'won no dice', lost: null });
+	});
+});
+
+describe('withHeldDice', () => {
+	const state = (stakes: Partial<DuelStake>[], bouts: Partial<DuelBout>[]) =>
+		({ plan_id: 1, stakes, bouts }) as unknown as Parameters<typeof withHeldDice>[0];
+	const stakeDice = (s: ReturnType<typeof withHeldDice>) => s.stakes.map((x) => x.hidden_die);
+	const boutDice = (s: ReturnType<typeof withHeldDice>) => s.bouts.map((x) => [x.declarer_die, x.responder_die]);
+
+	it('keeps a die the viewer was shown, by id, and takes a revealed one from the message', () => {
+		const held = state(
+			[
+				{ id: 1, hidden_die: 4 },
+				{ id: 2, hidden_die: null },
+			],
+			[{ id: 7, declarer_die: 4, responder_die: null }],
+		);
+		const carried = state(
+			[
+				{ id: 2, hidden_die: null },
+				{ id: 1, hidden_die: null },
+				{ id: 3, hidden_die: 6 },
+			],
+			[
+				{ id: 7, declarer_die: null, responder_die: null },
+				{ id: 8, declarer_die: 6, responder_die: 2 },
+			],
+		);
+		const drawn = withHeldDice(carried, held);
+		expect(stakeDice(drawn)).toEqual([null, 4, 6]);
+		expect(boutDice(drawn)).toEqual([
+			[4, null],
+			[6, 2],
+		]);
+	});
+
+	it('keeps the stakes it holds under a setup message, which carries none', () => {
+		expect(stakeDice(withHeldDice(state([], []), state([{ id: 1, hidden_die: 4 }], [])))).toEqual([4]);
+	});
+
+	it('draws the message alone before any read has answered', () => {
+		expect(stakeDice(withHeldDice(state([{ id: 1, hidden_die: null }], []), null))).toEqual([null]);
 	});
 });

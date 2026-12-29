@@ -37,7 +37,7 @@
 	import BoutExplainer from './duel/BoutExplainer.svelte';
 	import BoutsLine from './duel/BoutsLine.svelte';
 	import RollPhase from './duel/RollPhase.svelte';
-	import { duelBody, duelerOf, type DuelRes } from './duel/shared';
+	import { duelBody, duelerOf, type DuelRes, withHeldDice } from './duel/shared';
 	import SetPiece from './shared/SetPiece.svelte';
 	import FinishedStep from './shared/FinishedStep.svelte';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
@@ -92,8 +92,8 @@
 
 	// A move asks for this read from its event, and again from the plan row when it changed one. With two
 	// duellists staking moments apart, an older answer can land last: only the newest-sent one is drawn, and a
-	// failed read is asked once more, keeping what is drawn (lib/newestRead). This read takes no step away, so
-	// the hand-off has nothing to hold it for.
+	// failed read is asked once more, keeping what is drawn (lib/newestRead). A bout's move brings what everyone
+	// may see in its own message (onDuelEvent), so the hand-off has nothing to hold for this read.
 	const duelRead = newestRead({
 		ask: () => getDuelState(plan!.id),
 		land: (next) => {
@@ -109,8 +109,12 @@
 	}
 
 	function onDuelEvent(e: Event) {
-		const detail = (e as CustomEvent<{ plan_id: number }>).detail;
-		if (plan && detail?.plan_id === plan.id) void refreshDuelState(); // catches its own errors
+		const detail = (e as CustomEvent<{ plan_id: number; view?: DuelStateResponse }>).detail;
+		if (!plan || detail?.plan_id !== plan.id) return;
+		// The message carries what everyone may see of the duel, so the move is drawn in its own frame, and
+		// reads already out are dropped. The read still follows, for the dice only this viewer sees.
+		if (detail.view) duelRead.carried(withHeldDice(detail.view, duelState));
+		void refreshDuelState(); // catches its own errors
 	}
 
 	onMount(() => {

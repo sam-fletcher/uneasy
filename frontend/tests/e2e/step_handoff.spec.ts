@@ -1,4 +1,12 @@
-import { test, expect, request as pwRequest, type Browser, type BrowserContext, type Page } from './fixtures';
+import {
+	test,
+	expect,
+	request as pwRequest,
+	type Browser,
+	type BrowserContext,
+	type Page,
+	type APIResponse,
+} from './fixtures';
 import { animationsDone, cleanupGameAfterEach, expectHeading, openPane, tableDrawn, visitTable } from './helpers';
 import { shot } from './helpers/fadeAudit';
 import { changes, framesOf, painted, recordFrames, slowRowState, type Frame } from './helpers/stepFrames';
@@ -936,6 +944,76 @@ test('Propose Duel: an older answer of the duel’s own read, landing last, is n
 	for (const answer of held) await answer();
 	await painted(carol);
 	await expect(card).toContainText('Bob Second');
+});
+
+/** Notes, on every painted frame from now on, a bouts screen that isn't showing both of the viewer's own dice. */
+async function watchOwnDice(page: Page) {
+	await page.evaluate(() => {
+		const w = window as unknown as { __lostDice: string[] };
+		w.__lostDice = [];
+		const tick = () => {
+			const dice = [...document.querySelectorAll('.bout-grid .stake-line.is-mine [role="img"]')].map((d) =>
+				d.getAttribute('aria-label')!,
+			);
+			if (document.querySelector('.bout-grid') && (dice.length !== 2 || dice.some((d) => d.includes('hidden'))))
+				w.__lostDice.push(dice.join(' | ') || 'none');
+			requestAnimationFrame(tick);
+		};
+		requestAnimationFrame(tick);
+	});
+}
+
+// The duel's events carry what everyone may see of it, so a bout is drawn with the step it moves: no read of the
+// duel or of the plan is answered here. A duellist's own dice, which only a read gives, stay as they were.
+test('Propose Duel: a declare, an answer and the last bout are drawn from their messages, at every seat', async ({
+	browser,
+}) => {
+	// bob wins, so the roll is a mar with a claim left for him to make: a claim with no choice in it settles
+	// itself, and takes the card with it.
+	const d = await duel.duelWithDice(browser, 'bobWins', { alice: 2, bob: 2 }, { viewport: PHONE });
+	const table = await openSlowed(d);
+	const { pages } = table;
+	for (const n of SEATS) await expect(pages[n].locator('.bout-grid')).toBeVisible();
+	await holdPlanReads(pages);
+	for (const n of SEATS) await pages[n].route('**/duel-state', () => undefined);
+	for (const n of ['alice', 'bob'] as const) await watchOwnDice(pages[n]);
+
+	const card = (n: Seat) => pages[n].locator('.plan-panel.resolving');
+	const bout = (c: string) =>
+		c.includes('Remaining') || c.includes('Played')
+			? `${c.includes('Played') ? 'one played' : 'none played'}${/calls (higher|lower) with/.test(c) ? ', called' : ''}`
+			: 'roll';
+	const move = async (name: string, from: string, to: string, act: () => Promise<APIResponse>) => {
+		const frames = await handOff(
+			table,
+			name,
+			async () => expect((await act()).ok()).toBeTruthy(),
+			async () => {
+				for (const n of SEATS)
+					await expect.poll(async () => bout((await card(n).textContent())!.replace(/\s+/g, ' '))).toBe(to);
+			},
+		);
+		expectPassedOn(frames, name, from, to, bout);
+	};
+
+	await move('declare', 'none played', 'none played, called', () =>
+		duel.declare(d, 'alice', d.aliceStake, duel.aliceCall(d, false)),
+	);
+	await move('answer', 'none played, called', 'one played', () => duel.respond(d, 'bob', d.bobStake));
+
+	const [actorID] = (await duel.rowState(d)).acting_player_ids!;
+	const [declarer, responder] = actorID === d.ids.alice ? (['alice', 'bob'] as const) : (['bob', 'alice'] as const);
+	// Each duellist's next stake and its die, as only its owner reads them.
+	const next = async (who: 'alice' | 'bob') =>
+		(await duel.duelState(d, who)).stakes.find((x) => x.player_id === d.ids[who] && !x.is_resolved)!;
+	const [mine, theirs] = [await next(declarer), await next(responder)];
+	// A tie drops its dice, and leaves alice none all the same.
+	const call = duel.callFor(mine.hidden_die!, theirs.hidden_die!, declarer === 'bob') ?? 'high';
+	await move('declare-2', 'one played', 'one played, called', () => duel.declare(d, declarer, mine.id, call));
+	await move('last-answer', 'one played, called', 'roll', () => duel.respond(d, responder, theirs.id));
+
+	for (const n of ['alice', 'bob'] as const)
+		expect(await pages[n].evaluate(() => (window as unknown as { __lostDice: string[] }).__lostDice), n).toEqual([]);
 });
 
 // A cast opens the roll, which was a read too. roll.created carries the dice and players, so with no read of the plan
