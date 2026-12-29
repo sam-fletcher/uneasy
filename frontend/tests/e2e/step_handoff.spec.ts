@@ -1,7 +1,13 @@
-import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
+import { test, expect, request as pwRequest, type Browser, type BrowserContext, type Page } from './fixtures';
 import { animationsDone, cleanupGameAfterEach, expectHeading, openPane, tableDrawn, visitTable } from './helpers';
 import { shot } from './helpers/fadeAudit';
 import { changes, framesOf, painted, recordFrames, slowRowState, type Frame } from './helpers/stepFrames';
+import { playTurnScene } from './helpers/turn_scene';
+import * as demand from './helpers/make_demands';
+import * as duel from './helpers/propose_duel';
+import * as chron from './helpers/chronicle_histories';
+import * as seek from './helpers/seek_answers';
+import { E2E } from './baseUrl';
 import {
 	seedECGame,
 	runScene,
@@ -40,6 +46,25 @@ const PHONE = { width: 375, height: 812 };
 const track = cleanupGameAfterEach();
 closeContextsAfterEach();
 closeWarContexts();
+chron.closeContextsAfterEach();
+demand.cleanupAfterEach();
+duel.cleanupDuelsAfterEach();
+
+/** Contexts this file's own seeds opened. */
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+	await Promise.all(opened.splice(0).map((c) => c.close().catch(() => {})));
+});
+
+async function seats(browser: Browser): Promise<Record<Seat, BrowserContext>> {
+	const ctx = {} as Record<Seat, BrowserContext>;
+	for (const n of SEATS) {
+		ctx[n] = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+		opened.push(ctx[n]);
+		await ctx[n].request.post(`/api/dev/login?username=${n}`);
+	}
+	return ctx;
+}
 
 /** How long `row_state.changed` is held back: many frames, and more than any server takes locally. */
 const GAP_MS = 400;
@@ -728,4 +753,238 @@ test('a post made in the middle of a slow move arrives once, and loses nothing, 
 	await expect(bob.locator('.prep-section')).toBeVisible();
 	await bob.waitForTimeout(GAP_MS * 2);
 	await expect(said, 'once, not doubled by the catch-up').toHaveCount(1);
+});
+
+// ── A step that passes on inside a plan ──
+// The card stays, and what changes is the plan's row, which the page used to read after the frame: for a round trip
+// the new row state was drawn over the old step, as the next player's. plan.updated carries the row now.
+
+/** From here no read of a plan is answered, so the frame alone must bring each seat's new card. */
+async function holdPlanReads(pages: Record<Seat, Page>) {
+	for (const n of SEATS)
+		await pages[n].route(/\/api\/plans\/\d+$/, (route) =>
+			route.request().method() === 'GET' ? undefined : route.fallback(),
+		);
+}
+
+/** Each seat's card is the old step and then the new one, and the heading never says the new step over the old. */
+function expectPassedOn(
+	frames: Record<Seat, Frame[]>,
+	name: string,
+	from: string,
+	to: string,
+	step: (card: string) => string,
+) {
+	for (const n of SEATS) {
+		const who = `${name}, ${n}`;
+		expect
+			.soft(
+				changes(frames[n], (f) => step(f.card)),
+				`${who}: the card`,
+			)
+			.toEqual([from, to]);
+		for (const line of ['who', 'label'] as const) {
+			const [first, last] = [frames[n][0][line], frames[n].at(-1)![line]];
+			if (first === last) continue;
+			const early = frames[n].filter((f) => f[line] === last && step(f.card) === from);
+			expect.soft(early.length, `${who}: frames with "${last}" over the old step`).toBe(0);
+		}
+	}
+}
+
+/** Alice's Spread Rumors about bob's holding, resolving, its dice forced to a make of 2: alice picks. */
+async function seedRumor(browser: Browser) {
+	const fixture = await pwRequest.newContext({ baseURL: E2E });
+	const seeded = await demand.call(fixture, 'post', '/api/dev/seed', { phase: 'main_event', players: SEATS });
+	await fixture.dispose();
+	const gameID: number = seeded.game_id;
+	track(gameID);
+	const ctx = await seats(browser);
+	const api = ctx.alice.request;
+	const { assets } = await demand.call(api, 'get', `/api/tables/${gameID}/assets`);
+	const target = (assets as { id: number; name: string }[]).find((a) => a.name === "bob's holding")!;
+	await playTurnScene(api, gameID);
+	const prepared = await demand.call(api, 'post', `/api/tables/${gameID}/prepare-plan`, {
+		plan_type: 'spread_rumors',
+		target_asset_id: target.id,
+		preparation_notes: 'Something about the Duchess and her wine.',
+	});
+	const planID: number = prepared.plan.id;
+	await demand.call(api, 'post', '/api/dev/advance-row', { game_id: gameID, advance_to: 5 });
+	// Advancing onto the row may already have started it.
+	await api.post(`/api/plans/${planID}/resolve`);
+	const cast = await demand.call(api, 'post', `/api/plans/${planID}/sr-cast-roll`, {
+		rumor: 'The Duchess waters her wine.',
+		how: 'In every tavern.',
+	});
+	await demand.call(api, 'post', '/api/dev/force-roll', { roll_id: cast.roll.id, outcome: 'make', result: 2 });
+	return { gameID, ctx };
+}
+
+// The roll's sheet is in the way of what comes after a roll, which is what these two are about.
+test.describe('after a roll', () => {
+	test.use({ passRollSheets: true });
+
+	test('Spread Rumors: asking for consent, then agreeing with a step left, at every seat', async ({ browser }) => {
+		const g = await seedRumor(browser);
+		const table = await openSlowed(g);
+		const { alice, bob } = table.pages;
+		await alice.getByRole('button', { name: 'More Take an asset from' }).click();
+		await alice.getByRole('button', { name: 'More Hide the source' }).click();
+		await alice.getByRole('button', { name: 'Next: choose assets' }).click();
+		await alice.locator('.choices-section .card', { hasText: "bob's artifact" }).getByRole('checkbox').click();
+		await holdPlanReads(table.pages);
+
+		const asked = await handOff(
+			table,
+			'rumor-asks',
+			() => alice.getByRole('button', { name: 'Request consent' }).click(),
+			() => expectHeading(bob, 'Your move. Consent to the take'),
+		);
+		expectPassedOn(asked, 'asking consent', 'picking', 'consent', (c) =>
+			c.includes('Consent needed') ? 'consent' : 'picking',
+		);
+
+		// The step in between was the preparer's own view of the request just answered: "Asking bob to give up …".
+		const agreed = await handOff(
+			table,
+			'rumor-agrees',
+			() => bob.getByRole('button', { name: 'Agree', exact: true }).click(),
+			() => expectHeading(alice, 'Your move. Hide the source'),
+		);
+		expectPassedOn(agreed, 'agreeing', 'consent', 'hide', (c) =>
+			c.includes('Consent needed') ? 'consent' : c.includes('Hide on one of') ? 'hide' : `between: ${c.slice(-60)}`,
+		);
+	});
+
+	test('Make Demands: a draft pick passes on, at every seat', async ({ browser }) => {
+		const f = await demand.seedMD();
+		await demand.prepareDemand(f);
+		await demand.reachRow(f);
+		await demand.rollDemand(f, 'make');
+		const table = await openSlowed({ gameID: f.gameID, ctx: await seats(browser) });
+		const { row_state: row } = await demand.call(f.api.alice, 'get', `/api/tables/${f.gameID}/state`);
+		const picker: Seat = row.acting_player_ids.includes(f.ids.alice) ? 'alice' : 'bob';
+		const next: Seat = picker === 'alice' ? 'bob' : 'alice';
+		await table.pages[picker].getByRole('button', { name: /^Control leverage/ }).click();
+		await holdPlanReads(table.pages);
+
+		const picked = await handOff(
+			table,
+			'draft-pick',
+			() => table.pages[picker].getByRole('button', { name: 'Pick option' }).click(),
+			() => expectHeading(table.pages[next], 'Your move. Draft pick'),
+		);
+		expectPassedOn(picked, 'a draft pick', 'none', 'one', (c) =>
+			c.includes('1 of 4 picked') ? 'one' : c.includes('0 of 4 picked') ? 'none' : c,
+		);
+	});
+});
+
+/** A duel open at its stakes, each duellist with a second asset to lay. */
+async function seedStakes(browser: Browser) {
+	const g = await duel.seedDuel(browser, { viewport: PHONE });
+	const second = {
+		alice: await duel.addPeer(g, 'alice', 'Alice Second'),
+		bob: await duel.addPeer(g, 'bob', 'Bob Second'),
+	};
+	await duel.openDuel(g);
+	return { g, second };
+}
+
+test('Propose Duel: the last stake passes the step to the first bout, at every seat', async ({ browser }) => {
+	const { g, second } = await seedStakes(browser);
+	await duel.selectStakes(g, 'alice', [second.alice]);
+	const table = await openSlowed(g);
+	const { alice, bob } = table.pages;
+	await bob.locator('.choices-section .card', { hasText: 'Bob Second' }).getByRole('checkbox').click();
+	await holdPlanReads(table.pages);
+
+	const staked = await handOff(
+		table,
+		'last-stake',
+		() => bob.getByRole('button', { name: /^Commit 1 stake/ }).click(),
+		() => expectHeading(alice, 'Your move. Declare the bout'),
+	);
+	expectPassedOn(staked, 'the last stake', 'stakes', 'bouts', (c) =>
+		c.includes('How a bout works') ? 'bouts' : c.includes('The stakes') ? 'stakes' : c,
+	);
+});
+
+// The duel's stakes and bouts are a read of their own, asked by the move's event and again by the plan it changes.
+// Two moves a moment apart must not leave the first one's answer on screen.
+test('Propose Duel: an older answer of the duel’s own read, landing last, is not drawn', async ({ browser }) => {
+	const { g, second } = await seedStakes(browser);
+	const carol = await duel.openTable(g, 'carol');
+	const card = carol.locator('.plan-panel.resolving');
+	await expect(card).toContainText('The stakes');
+
+	const held: Array<() => Promise<void>> = [];
+	let holding = true;
+	await carol.route('**/duel-state', async (route) => {
+		if (!holding) return route.fallback();
+		const response = await route.fetch();
+		held.push(() => route.fulfill({ response }));
+	});
+	await duel.selectStakes(g, 'alice', [second.alice]);
+	await expect.poll(() => held.length).toBeGreaterThan(0);
+	await painted(carol);
+	holding = false;
+	await duel.selectStakes(g, 'bob', [second.bob]);
+	await expect(card).toContainText('Bob Second');
+
+	for (const answer of held) await answer();
+	await painted(carol);
+	await expect(card).toContainText('Bob Second');
+});
+
+// A cast opens the roll, which was a read too. roll.created carries the dice and players, so with no read of the plan
+// or of the roll answered, each seat's card still goes from the preparer's form straight to the roll.
+async function expectCastInOne(pages: Record<Seat, Page>, form: string, cast: () => Promise<unknown>) {
+	await holdPlanReads(pages);
+	for (const n of SEATS)
+		await pages[n].route(/\/api\/rolls\/\d+$/, (route) =>
+			route.request().method() === 'GET' ? undefined : route.fallback(),
+		);
+	// The caster's answer after the move's message, as it mostly is. Ahead of it, the answer alone is drawn, "Loading…".
+	await pages.alice.route(/\/api\/plans\/\d+\/(seek-)?cast-roll$/, async (route) => {
+		const response = await route.fetch();
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		await route.fulfill({ response });
+	});
+	for (const n of SEATS) await expect(pages[n].getByText(form)).toBeVisible();
+	for (const n of SEATS) await animationsDone(pages[n]);
+	for (const n of SEATS) await recordFrames(pages[n]);
+	await cast();
+	for (const n of SEATS) await expect(pages[n].getByRole('button', { name: 'Call difficulty vote' })).toBeVisible();
+	// Past the caster's own answer.
+	await pages.alice.waitForTimeout(400);
+	const frames = {} as Record<Seat, Frame[]>;
+	for (const n of SEATS) frames[n] = await framesOf(pages[n]);
+	expectPassedOn(frames, 'the cast', 'form', 'roll', (c) =>
+		c.includes('Call difficulty vote') ? 'roll' : c.includes(form) ? 'form' : `between: ${c.slice(-80)}`,
+	);
+}
+
+test('Seek Answers: a cast puts the roll up with its move, at every seat', async ({ browser }) => {
+	const t = await seek.setUp(browser, track, opened);
+	await seek.openTables(t);
+	const pages = { alice: t.alice.page, bob: t.bob.page, carol: t.carol.page };
+	await expectCastInOne(pages, 'Restate your methods of research', () => seek.castFromUI(t, 'The ledgers lie.'));
+});
+
+test('Chronicle Histories: a cast puts the roll up with its move, at every seat', async ({ browser }) => {
+	const g = await chron.seedCHGame(browser, PHONE);
+	track(g.gameID);
+	await chron.runScene(g);
+	await chron.resolveCH(g, await chron.prepareCH(g));
+	const pages = {} as Record<Seat, Page>;
+	for (const n of SEATS) {
+		pages[n] = await g.ctx[n].newPage();
+		await visitTable(pages[n], g.gameID);
+	}
+	await pages.alice.getByPlaceholder('Describe the moment from the past').fill('A cold archive, long ago.');
+	const cast = pages.alice.getByRole('button', { name: 'Set the scene & gather your dice' });
+	// The form is named by its field: the tapped button reads "…" until its request answers.
+	await expectCastInOne(pages, 'Set the scene (this goes to the chat)', () => cast.click());
 });

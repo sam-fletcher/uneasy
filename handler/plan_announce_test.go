@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,8 +11,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	dbgen "uneasy/db/gen"
+	"uneasy/hub"
+	"uneasy/model"
 )
 
 // Plan state reaches the table because every save leaves a note that the
@@ -26,6 +33,8 @@ var planWriteQueries = []string{
 	"SetPlanResolutionData", "SetPlanStatus", "SetPlanResolvingIfPending", "SetPlanResult", "SetPlanPreparationNotes",
 	"SetPlanRowAndOrder", "SetDemandOptionWinners", "SetPlanTargets", "SetPlanTargetedPlan",
 	"SetPlanFinaleBonus", "ShiftRowOrderAtOrAfter",
+	// Writes two keys of resolution_data: a plan write like any other, though not through the save.
+	"SetFestivityHostOutcome",
 }
 
 // file -> the queries it may call raw, with the reason.
@@ -102,13 +111,14 @@ type announceRecord struct {
 
 func recordingSink(rec *announceRecord, gameOf map[int64]int64) planAnnouncerSink {
 	return planAnnouncerSink{
-		gameOf: func(_ context.Context, planID int64) (int64, error) {
-			if g, ok := gameOf[planID]; ok {
-				return g, nil
+		planUpdated: func(_ context.Context, planID int64) (int64, error) {
+			g, ok := gameOf[planID]
+			if !ok {
+				return 0, errors.New("no such plan")
 			}
-			return 0, errors.New("no such plan")
+			rec.updated = append(rec.updated, [2]int64{g, planID})
+			return g, nil
 		},
-		planUpdated:  func(_ context.Context, g, p int64) { rec.updated = append(rec.updated, [2]int64{g, p}) },
 		sendRowState: func(_ context.Context, g int64) { rec.rowState = append(rec.rowState, g) },
 	}
 }
@@ -202,4 +212,33 @@ func TestAnnouncePlanChangesSendsOncePerPlan(t *testing.T) {
 		notePlanChanged(context.Background(), 1)
 		noteRowStateBroadcast(context.Background(), 1)
 	})
+}
+
+// A read of the plan started while this one is out must leave this copy behind, so the ticket is taken before
+// the read: taken after, the older row would go out as the newest.
+func TestSendPlanUpdated_TakesItsTicketBeforeReading(t *testing.T) {
+	m := hub.NewManager()
+	h := m.GetOrCreate(1)
+	c := hub.NewClient(h, nil, dbgen.Player{ID: 1}, slog.Default())
+	require.True(t, h.Register(c))
+	read := func(context.Context, int64) (dbgen.Plan, error) {
+		m.PlanTicket(7) // a later request's, starting while this read is out
+		return dbgen.Plan{ID: 7, GameID: 1}, nil
+	}
+
+	_, err := sendPlanUpdated(context.Background(), m, read, 7)
+	require.NoError(t, err)
+
+	for {
+		select {
+		case frame := <-c.Outbox():
+			if !strings.Contains(string(frame), model.EventPlanUpdated) {
+				continue // the hub's own presence frames
+			}
+			assert.JSONEq(t, `{"type":"plan.updated","payload":{"plan_id":7}}`, string(frame))
+			return
+		case <-time.After(5 * time.Second):
+			t.Fatal("no plan.updated arrived")
+		}
+	}
 }

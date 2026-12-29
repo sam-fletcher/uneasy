@@ -54,8 +54,9 @@ func once(why string) saveEntry   { return saveEntry{why: "one writer: " + why} 
 // savesAllowed is keyed by "Func" or "Type.Method".
 var savesAllowed = map[string]saveEntry{
 	// ── the save itself, and the locked move that does it for every route ──
-	"saveResolutionData": {why: "the save"},
-	"lockAndUpdatePlan":  locked("updatePlanLocked's own save"),
+	"saveResolutionData":      {why: "the save"},
+	"setFestivityHostOutcome": {wrapper: true, why: "the announced write of the festivity kickoff's two keys"},
+	"lockAndUpdatePlan":       locked("updatePlanLocked's own save"),
 
 	// ── one writer by construction ──
 	"chHandler.OnResolve":  once("the kickoff, run by the request that started the plan"),

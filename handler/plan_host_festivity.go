@@ -157,7 +157,7 @@ func (hfHandler) OnResolve(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan
 	if err != nil {
 		return nil, fmt.Errorf("festivity availability: %w", err)
 	}
-	if err := deps.Q.SetFestivityHostOutcome(ctx, dbgen.SetFestivityHostOutcomeParams{
+	if err := setFestivityHostOutcome(ctx, deps.Q, dbgen.SetFestivityHostOutcomeParams{
 		ID:           plan.ID,
 		PlayerKey:    strconv.FormatInt(plan.PreparerID, 10),
 		Outcome:      gamepkg.FestivityOutcomeHost,
@@ -167,8 +167,8 @@ func (hfHandler) OnResolve(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan
 	}
 	// kickoffPlanResolution broadcasts plan.resolving *before* OnResolve runs,
 	// so its payload carries the pre-resolve resolution_data (no host outcome).
-	// Clients watching the kickoff live — notably the host — would otherwise
-	// keep that stale snapshot, so nudge every client to refetch the plan.
+	// The end of the request sends the row as it then stands (plan.updated);
+	// this event also has each festivity panel read the plans again.
 	hfBroadcastUpdated(ctx, deps, plan)
 	return nil, nil
 }

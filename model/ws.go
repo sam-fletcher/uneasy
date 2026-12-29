@@ -74,7 +74,7 @@ const (
 	EventPlanResolving     = "plan.resolving"
 	EventPlanResolved      = "plan.resolved"
 	EventPlanChoiceApplied = "plan.choice_applied" // make-choice mutated shared resolution state; non-actors must refetch
-	EventPlanUpdated       = "plan.updated"        // a plan's stored state changed; carries only the id, clients refetch it
+	EventPlanUpdated       = "plan.updated"        // a plan's stored state changed; carries its row (PlanUpdatedPayload)
 
 	// Phase 3b: Plan mechanics
 	EventArrivalScheduled = "arrival.scheduled" // MI: a delayed newcomer is due on a later row
@@ -381,16 +381,30 @@ type PlanChoiceAppliedPayload struct {
 	PlanID int64 `json:"plan_id"`
 }
 
-// PlanUpdatedPayload names the plan whose stored state changed. It carries no
-// plan data on purpose: each client refetches through the viewer-aware
-// endpoint, so per-viewer masking applies and nothing hidden is broadcast.
+// PlanUpdatedPayload names the plan whose stored state changed, and carries its row as read when the
+// request ended, so a page draws the new step with the row state in the same frame.
+//
+// THE ROW GOES TO THE WHOLE TABLE, so nothing hidden may be stored in a plan row, resolution_data
+// included. Nothing masks it here, and nothing does in GET /api/plans/:id or the plan list either. A
+// secret's text goes in a Secret (handler/secrets.go), whose reads are per viewer.
+//
+// Plan is absent when a later read of this plan has been started (hub/plan_order.go): the page then
+// reads the plan itself.
 type PlanUpdatedPayload struct {
 	PlanID int64 `json:"plan_id"`
+	Plan   any   `json:"plan,omitempty"` // dbgen.Plan
 }
 
 // RollCreatedPayload wraps a dice roll for the created event.
+//
+// A plan's cast (createPlanRoll) also sends the roll's dice and participants, so a page draws the roll in
+// the frame that takes the plan's form away. The other senders leave them out and the page reads them.
+// They go to the whole table: never add votes here, which each viewer is shown differently
+// (handler/rolls.go, redactVotesForViewer). None exist when a roll opens.
 type RollCreatedPayload struct {
-	Roll any `json:"roll"` // dbgen.DiceRoll
+	Roll         any `json:"roll"`                   // dbgen.DiceRoll
+	Dice         any `json:"dice,omitempty"`         // []dbgen.DiceRollDie
+	Participants any `json:"participants,omitempty"` // []dbgen.DiceRollParticipant
 }
 
 // RollLeverageAddedPayload is for leverage commitment events. Die carries the

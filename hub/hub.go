@@ -87,6 +87,8 @@ type Manager struct {
 	hold *Held
 	// rows orders the row states sent to each game (row_order.go).
 	rows rowOrder
+	// plans orders the copies of each plan sent to its table (plan_order.go).
+	plans planOrder
 	// outboxLimit is how long a hub's outbox waits (outbox.go). Fixed at OutboxLimit outside tests.
 	outboxLimit time.Duration
 	// onStray, when set, hears of every send with no request behind it (outbox.go). Guarded by mu.
@@ -104,6 +106,7 @@ func NewManager() *Manager {
 		lastUsed:  make(map[int64]time.Time),
 		lastMoved: make(map[int64]time.Time),
 		rows:      rowOrder{issued: make(map[int64]uint64), sent: make(map[int64]uint64)},
+		plans:     planOrder{issued: make(map[int64]uint64)},
 
 		outboxLimit: OutboxLimit,
 		log:         slog.New(slog.DiscardHandler),

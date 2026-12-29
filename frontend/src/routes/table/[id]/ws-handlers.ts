@@ -612,15 +612,27 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		}
 		// Dice roll events
 		case EventTypes.RollCreated: {
-			const roll = msg.payload.roll as DiceRoll;
+			const { roll, dice, participants } = msg.payload as {
+				roll: DiceRoll;
+				dice?: DiceRollDie[];
+				participants?: RollParticipant[];
+			};
 			rollFetchState(ctx).announced.add(roll.id);
 			// Fetch full details (includes dice + participants) so we're in sync.
 			fetchRoll(ctx, roll);
-			// A plan-linked roll may have been cast in the same request that mutated
-			// the plan's resolution_data (e.g. Chronicle Histories' cast-roll flips
-			// invoke_phase_closed). The preparer's own API response refreshes their
-			// plan; other clients only get this event, so refetch the plan here or
-			// their pre-roll UI stays stale until a manual page refresh.
+			// A plan's cast carries its dice and players, so the roll is drawn in the frame that takes the
+			// plan's form away; the fetch still overwrites them. No vote exists yet. The same roll already on
+			// screen may be newer than this, unless it is `unread` (showUnread): its dice and players never read.
+			if (dice && participants && (ctx.activeRoll?.id !== roll.id || ctx.activeRoll.unread)) {
+				ctx.activeRoll = roll;
+				ctx.activeRollDice = dice;
+				ctx.activeRollVotes = [];
+				ctx.activeRollParticipants = participants;
+			}
+			// A plan-linked roll may have been cast in the request that changed the plan
+			// (Chronicle Histories' cast-roll closes its invoke phase). plan.updated, later
+			// in the same frame, brings the row and drops this read's answer; the read
+			// stands for when that message doesn't come (the server could not read the plan).
 			if (roll.plan_id != null) refreshPlan(ctx, roll.plan_id);
 			break;
 		}
@@ -769,8 +781,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// PlanPrepared does, so the festivity panel can read the duel's status once
 			// it resolves. This fixes only the list. The counter's missing record line
 			// was the fault that lasted: the record is fed by the plan.resolving event.
-			const idx = ctx.plans.findIndex((p) => p.id === resolving.id);
-			ctx.plans = idx >= 0 ? ctx.plans.map((p) => (p.id === resolving.id ? resolving : p)) : [...ctx.plans, resolving];
+			ctx.plans = withPlan(ctx.plans, resolving);
 			upsertPlanIntoRecord(ctx, resolving);
 			break;
 		}
@@ -813,12 +824,21 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		}
 		case EventTypes.PlanUpdated: {
 			// The server's catch-all: this plan's stored state changed in a
-			// request, whichever route made it. The payload is only the id, so
-			// this refetches through the viewer-aware endpoint (per-viewer masking
-			// applies). Latest-wins in refreshPlan makes the overlap with a route's
-			// own specific event harmless.
-			const { plan_id } = msg.payload as { plan_id: number };
-			refreshPlan(ctx, plan_id);
+			// request, whichever route made it. It carries the plan's row (every
+			// player at the table may read one whole), so the new step is drawn in
+			// the frame that brings its row state. Without a row, a newer read of
+			// this plan was started on the server, so this page reads it itself.
+			const { plan_id, plan } = msg.payload as { plan_id: number; plan?: Plan };
+			if (!plan) {
+				refreshPlan(ctx, plan_id);
+				break;
+			}
+			// Written here and not through `landRead`: this runs inside the frame's apply, where a write
+			// held for the row state is not let go by the one later in the same frame (lib/handOff). It would
+			// wait out the cap, with every later frame behind it. The new sequence number drops the reads
+			// still out for this plan, which the messages before this one in the frame started.
+			nextPlanSeq(plan_id);
+			ctx.plans = withPlan(ctx.plans, plan);
 			break;
 		}
 		case EventTypes.ArrivalScheduled:
@@ -1036,6 +1056,11 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 	}
 }
 
+/** The list with `plan` in its place, or added: a plan born resolving has no plan.prepared on this page. */
+function withPlan(plans: Plan[], plan: Plan): Plan[] {
+	return plans.some((p) => p.id === plan.id) ? plans.map((p) => (p.id === plan.id ? plan : p)) : [...plans, plan];
+}
+
 /**
  * Mirror a plan onto the public record's per-row plan list so its chip
  * appears/updates without a full reload. `row_number` is null while a
@@ -1117,11 +1142,7 @@ function refreshPlan(ctx: WSContext, planID: number) {
 	getPlan(planID)
 		.then((detail) => {
 			if (planSeq.get(planID) !== seq) return;
-			const next = detail.plan;
-			const patched = () =>
-				ctx.plans.some((p) => p.id === planID)
-					? ctx.plans.map((p) => (p.id === planID ? next : p))
-					: [...ctx.plans, next];
+			const patched = () => withPlan(ctx.plans, detail.plan);
 			ctx.landRead({
 				plans: patched(),
 				// Asked again: it may have waited, and something newer spoken for the plan since.
@@ -1131,6 +1152,8 @@ function refreshPlan(ctx: WSContext, planID: number) {
 			});
 		})
 		.catch(() => {
+			// Nothing waits on a read that something newer has spoken for.
+			if (planSeq.get(planID) !== seq) return;
 			// A dropped single-plan refetch would otherwise leave this client stuck
 			// on stale plan state — e.g. a resolved take-consent that never advances
 			// to "hide source" until a manual page refresh. Fall back to a full
@@ -1469,9 +1492,10 @@ function supersedeRollFetch(ctx: WSContext, rollID: number) {
  *  - the socket announced it (roll.created, or a resync brought it) and its fetch has landed or been
  *    dropped: whatever it showed since is the newer word, even when that was nothing (the roll was
  *    resolved and cleared), so drop the answer;
- *  - the socket announced it and its fetch is still out: nothing is on screen yet, and the caster
- *    would keep seeing the step before until the fetch lands (seconds, on a slow line, or with
- *    retries). Show the answer now; the fetch, which is still the latest, overwrites it;
+ *  - the socket announced it without its dice and players (a server before they were carried) and
+ *    its fetch is still out: nothing is on screen yet, and the caster would keep seeing the step
+ *    before until the fetch lands (seconds, on a slow line, or with retries). Show the answer now;
+ *    the fetch, which is still the latest, overwrites it;
  *  - the socket has not spoken (late, or down): show it now and fetch the rest, which a page with
  *    no socket event never had; roll.created arriving after that is only a second fetch.
  */

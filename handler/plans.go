@@ -91,8 +91,27 @@ func createPlanRoll(
 	if err := insertRollParticipants(ctx, q, roll.ID, seeds); err != nil {
 		return nil, err
 	}
-	broadcastEvent(ctx, manager, game.ID, model.EventRollCreated, model.RollCreatedPayload{Roll: roll})
+	announced, err := rollCreatedWhole(ctx, q, roll)
+	if err != nil {
+		return nil, err
+	}
+	broadcastEvent(ctx, manager, game.ID, model.EventRollCreated, announced)
 	return &roll, nil
+}
+
+// rollCreatedWhole is a new roll's announcement with its dice and participants, read as rollAnswer reads
+// them. A cast is one transaction (castPlanRoll), so a read that fails here fails the whole cast, as the
+// reads before the roll do.
+func rollCreatedWhole(ctx context.Context, q *dbgen.Queries, roll dbgen.DiceRoll) (model.RollCreatedPayload, error) {
+	dice, err := q.ListDiceByRoll(ctx, roll.ID)
+	if err != nil {
+		return model.RollCreatedPayload{}, fmt.Errorf("dice of a new roll: %w", err)
+	}
+	parts, err := q.ListParticipantsByRoll(ctx, roll.ID)
+	if err != nil {
+		return model.RollCreatedPayload{}, fmt.Errorf("participants of a new roll: %w", err)
+	}
+	return model.RollCreatedPayload{Roll: roll, Dice: dice, Participants: parts}, nil
 }
 
 // ── ListPlans ─────────────────────────────────────────────────────────────────
@@ -648,6 +667,10 @@ func takeRowOrder(
 // first: a page places each as it arrives, so sent from the top, a plan not yet heard
 // of would for a moment sort ahead of one that had moved into its place.
 //
+// Each is noted as changed as well, so this request reads it again after the commit and
+// takes a ticket for it (hub/plan_order.go): another request's older copy of it can then
+// not put the old order back.
+//
 // The held counter-demand (answerPendingCounterDemand) does not need it: the one plan it
 // moves is the plan being prepared, whose own plan.prepared carries the new place.
 func announceMovedDown(ctx context.Context, tx *PlanDeps, demand dbgen.Plan) error {
@@ -663,6 +686,7 @@ func announceMovedDown(ctx context.Context, tx *PlanDeps, demand dbgen.Plan) err
 	for _, p := range slices.Backward(onRow) {
 		if p.RowOrder > demand.RowOrder {
 			broadcastEvent(ctx, tx.Manager, p.GameID, model.EventPlanPrepared, model.PlanPayload{Plan: p})
+			notePlanChanged(ctx, p.ID)
 		}
 	}
 	return nil

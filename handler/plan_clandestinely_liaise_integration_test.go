@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -640,10 +641,15 @@ func TestLiaise_ShareChoice_ChosenPeerIsSealedUntilBothSubmit(t *testing.T) {
 		assert.NotContainsf(t, key, "choice", "the snapshot's liaise data carries no %q", key)
 	}
 	assert.Contains(t, liaise, "share_submitter_ids", "who has submitted is public")
+	rowSent := false
 	for _, f := range frames() {
-		assert.NotContains(t, f, "target_asset_id", "no frame carries the chosen peer before the reveal")
+		rowSent = rowSent || strings.Contains(f, "share_submitter_ids")
+		// plan.updated carries the plan row, whose own target column a liaison leaves null.
+		assert.NotContains(t, strings.Replace(f, `"target_asset_id":null`, "", 1), "target_asset_id",
+			"no frame carries the chosen peer before the reveal")
 		assert.NotContains(t, f, "liaise.choices_revealed", "nothing is revealed with one pick in")
 	}
+	assert.True(t, rowSent, "the plan row went to the table, so the check above has read it")
 	ld := clLiaiseData(t, h, m.plan.ID)
 	assert.Equal(t, []int64{h.tg.Players[0].ID}, ld.ShareSubmitterIDs, "only who has submitted is recorded")
 }
