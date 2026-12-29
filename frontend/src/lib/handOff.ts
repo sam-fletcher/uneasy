@@ -225,6 +225,10 @@ const PASSES: ReadonlySet<string> = new Set([
 /** What ends a hand-off: the row state, or a new phase, which reads the whole table again. */
 const RELEASES: ReadonlySet<string> = new Set([EventTypes.RowStateChanged, EventTypes.PhaseChanged]);
 
+/** The write of a read made ahead of a frame. `late`: the hand-off had let go without it (its cap, a resync),
+ *  so it was read before reads the page has sent since. */
+export type AheadWrite = (late?: boolean) => void;
+
 export interface HandOffDeps {
 	view: () => HandOffView;
 	/** The page's own handling of a message. */
@@ -240,7 +244,7 @@ export interface HandOffDeps {
 	 *  when the page can draw it as it is. The frame is held meanwhile, and let go at the cap. `frame` is
 	 *  the messages that bring the row state: without it (the page's resync) any move may have been
 	 *  missed. */
-	readAhead?: (rowState: RowState, frame?: readonly WSMessage[]) => Promise<(() => void) | null> | null;
+	readAhead?: (rowState: RowState, frame?: readonly WSMessage[]) => Promise<AheadWrite | null> | null;
 }
 
 export interface HandOff {
@@ -268,10 +272,10 @@ export interface HandOff {
  * still made, once the page has what it was waiting for.
  */
 export function within(
-	read: Promise<(() => void) | null>,
+	read: Promise<AheadWrite | null>,
 	ms: number,
 	after: HandOffDeps['after'],
-): Promise<(() => void) | null> {
+): Promise<AheadWrite | null> {
 	return new Promise((resolve) => {
 		let late = false;
 		const cancel = after(ms, () => {
@@ -281,7 +285,7 @@ export function within(
 		read.then(
 			(write) => {
 				cancel();
-				if (late) write?.();
+				if (late) write?.(true);
 				else resolve(write);
 			},
 			() => {
@@ -436,15 +440,15 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 	 *
 	 *  An answer that comes after the hand-off has let go (the cap, a resync) is still written: it is what
 	 *  the screen is waiting for, and the page's own send order (`inSendOrder`) drops it if a newer one
-	 *  is already on the page. */
-	function waitFor(read: Promise<(() => void) | null>) {
+	 *  is already on the page. It is written as `late`: that order knows nothing of a panel's own reads. */
+	function waitFor(read: Promise<AheadWrite | null>) {
 		const mine = round;
 		reading++;
-		const land = (write: (() => void) | null) => {
+		const land = (write: AheadWrite | null) => {
 			if (destroyed) return;
 			if (mine !== round) {
 				try {
-					write?.();
+					write?.(true);
 				} catch (e) {
 					console.error('[uneasy] could not write what was read ahead', e);
 				}

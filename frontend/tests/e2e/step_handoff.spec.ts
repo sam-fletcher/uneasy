@@ -7,7 +7,15 @@ import {
 	type Page,
 	type APIResponse,
 } from './fixtures';
-import { animationsDone, cleanupGameAfterEach, expectHeading, openPane, tableDrawn, visitTable } from './helpers';
+import {
+	afterTwoFrames,
+	animationsDone,
+	cleanupGameAfterEach,
+	expectHeading,
+	openPane,
+	tableDrawn,
+	visitTable,
+} from './helpers';
 import { shot } from './helpers/fadeAudit';
 import { changes, framesOf, painted, recordFrames, slowRowState, type Frame } from './helpers/stepFrames';
 import { playTurnScene } from './helpers/turn_scene';
@@ -1147,6 +1155,48 @@ test('two payments in quick succession: each list whole and in order, at every s
 		const all = [state(4, 'carol'), state(3, 'bob'), state(2, 'alice')];
 		expect.soft([all, [all[0], all[2]]], `${n}: ${seen.join(' → ')}`).toContainEqual(seen);
 	}
+});
+
+// A read of the wars that outlasts the cap: the move is drawn without it, the new heading over the old war, and
+// the panel's own read brings that right. When the slow one does answer it is the older, and takes nothing back.
+test('a read of the wars that answers after the cap takes nothing back, at a watcher', async ({ browser }) => {
+	const { g, pages } = await warAtPayment(browser, {
+		enemies: ['bob', 'carol'],
+		faces: { alice: 2, bob: 3, carol: 1 },
+	});
+	const { alice } = pages;
+	let answerList = () => {};
+	const listDue = new Promise<void>((r) => (answerList = r));
+	let lists = 0;
+	await alice.route(/\/api\/tables\/\d+\/wars$/, async (route) => {
+		if (++lists > 1) return; // no later read of the list answers
+		const response = await route.fetch(); // the war as it was after the first payment
+		await listDue;
+		await route.fulfill({ response });
+	});
+	let readOwn = () => {};
+	const ownDue = new Promise<void>((r) => (readOwn = r));
+	await alice.route(/\/api\/plans\/\d+\/war-state$/, async (route) => {
+		await ownDue;
+		await route.fallback().catch(() => {});
+	});
+	const owed = alice.locator('.war-area .owed-line');
+
+	await pay(g, 'carol', 'alice');
+	await expect(alice.locator('.step-heading .who-line .layer.current')).toContainText('bob', { timeout: 10_000 });
+	await expect(owed, 'the cap: the new heading over the old war').toHaveCount(4);
+	readOwn();
+	await expect(owed).toHaveCount(3);
+	await pay(g, 'bob', 'alice');
+	await expect(owed).toHaveCount(2, { timeout: 10_000 });
+
+	const answered = alice.waitForResponse(/\/wars$/);
+	answerList();
+	await (await answered).finished();
+	await afterTwoFrames(alice);
+	const lines = changes(await framesOf(alice), (f) => f.cost.split(' ')[0]);
+	expect(lines).toEqual(['4', '3', '2']);
+	await alice.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 // Nothing about a proposal can be told from the war already on screen, so the panel takes the page's.

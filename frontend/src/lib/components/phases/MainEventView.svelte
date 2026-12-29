@@ -259,11 +259,12 @@
 			([data]) => {
 				if (!data) return null;
 				const list = dedupeWars(data.wars);
-				return () =>
+				return (late?: boolean) =>
 					landRead({
 						apply: () => {
 							wars = list;
-							warsReadAhead++;
+							// A late one is older than the read a war's panel has sent since: only the page's list takes it.
+							if (!late) warsReadAhead++;
 						},
 					});
 			},

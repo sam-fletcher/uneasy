@@ -7,6 +7,7 @@ import {
 	within,
 	type HandOffView,
 	type StepRead,
+	type AheadWrite,
 } from './handOff.js';
 import type { Plan, RowState } from '#lib/api/index.js';
 import { EventTypes, type WSMessage } from './ws.js';
@@ -574,13 +575,15 @@ describe('createHandOff: a row state read ahead', () => {
 	function page(wanted: (rs: RowState) => boolean = (rs) => rs.kind === 'await_battle_cost') {
 		const applied: string[] = [];
 		const asked: RowState[] = [];
-		const answers: Array<(write: (() => void) | null) => void> = [];
+		const answers: Array<(write: AheadWrite | null) => void> = [];
 		const failures: Array<() => void> = [];
 		let cap: (() => void) | null = null;
+		let timed = 0;
 		const handOff = createHandOff({
 			view: () => view({ rowState: row('post_scene_action'), plans: [] }),
 			apply: (m) => applied.push(m.type),
 			after: (_ms, fn) => {
+				timed++;
 				cap = fn;
 				return () => (cap = null);
 			},
@@ -593,7 +596,7 @@ describe('createHandOff: a row state read ahead', () => {
 				});
 			},
 		});
-		return { handOff, applied, asked, answers, failures, cap: () => cap };
+		return { handOff, applied, asked, answers, failures, cap: () => cap, timed: () => timed };
 	}
 	const settled = () => new Promise<void>((r) => setTimeout(r, 0));
 
@@ -641,10 +644,29 @@ describe('createHandOff: a row state read ahead', () => {
 		expect(p.applied).toEqual([]);
 		p.cap()!();
 		expect(p.applied).toEqual([EventTypes.RowStateChanged]);
-		// The screen is waiting for it: written when it comes, though it lets nothing go.
-		p.answers[0](() => p.applied.push('wars'));
+		// The screen is waiting for it: written when it comes, marked late, though it lets nothing go and holds
+		// nothing up again.
+		p.answers[0]((late) => p.applied.push(late ? 'wars, late' : 'wars'));
 		await settled();
-		expect(p.applied).toEqual([EventTypes.RowStateChanged, 'wars']);
+		expect(p.applied).toEqual([EventTypes.RowStateChanged, 'wars, late']);
+		expect(p.cap(), 'no new wait').toBeNull();
+		p.handOff.receive([calm]);
+		expect(p.applied).toHaveLength(3);
+	});
+
+	// However often moves arrive, no step waits longer than the cap: it is timed from the first frame held.
+	it('one cap, from the first frame held: later frames do not restart it, and it lets them all go', () => {
+		const p = page();
+		p.handOff.receive([hold]);
+		p.handOff.receive([
+			msg('second'),
+			msg(EventTypes.RowStateChanged, { row_state: row('await_battle_cost', { war_id: 3 }) }),
+		]);
+		p.handOff.receive([msg('third')]);
+		expect(p.asked, 'two reads out').toHaveLength(2);
+		expect(p.timed(), 'one timer').toBe(1);
+		p.cap()!();
+		expect(p.applied).toEqual([EventTypes.RowStateChanged, 'second', EventTypes.RowStateChanged, 'third']);
 	});
 
 	it('a late answer is not written once the page is gone', async () => {
@@ -831,19 +853,19 @@ describe('createHandOff: a row state read ahead', () => {
 		};
 		const wrote: string[] = [];
 
-		let answer!: (w: (() => void) | null) => void;
+		let answer!: (w: AheadWrite | null) => void;
 		const inTime = within(new Promise((r) => (answer = r)), 3000, after);
-		answer(() => wrote.push('in time'));
+		answer((isLate) => wrote.push(isLate ? 'marked late' : 'in time'));
 		const write = await inTime;
 		write!();
 		expect(wrote).toEqual(['in time']);
 		expect(timers[0].cancelled, 'the timer is called off').toBe(true);
 
-		let slow!: (w: (() => void) | null) => void;
+		let slow!: (w: AheadWrite | null) => void;
 		const late = within(new Promise((r) => (slow = r)), 3000, after);
 		timers[1].fn();
 		expect(await late, 'nothing held up').toBeNull();
-		slow(() => wrote.push('late'));
+		slow((isLate) => wrote.push(isLate ? 'late' : 'not marked'));
 		await settled();
 		expect(wrote).toEqual(['in time', 'late']);
 
