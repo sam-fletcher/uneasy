@@ -1319,7 +1319,8 @@ test('a war declared: the preparing, then the sides, then the vote, at every sea
 
 	for (const n of SEATS) {
 		const steps = changes(await framesOf(pages[n]), (f) => `${f.step}${f.war ? ` ${f.war}` : ''}`);
-		expect.soft(steps, `${n}: the step on screen`).toEqual(['prep', 'card sides+loading', 'card vote+sides']);
+		// The vote's locked form is drawn with the sides, so no frame shows the sides over a vote still loading.
+		expect.soft(steps, `${n}: the step on screen`).toEqual(['prep', 'card vote+sides']);
 		await pages[n].unrouteAll({ behavior: 'ignoreErrors' });
 	}
 });

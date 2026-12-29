@@ -197,6 +197,71 @@ describe("the delay ballot: a copy is the first waiting player's own, empty", ()
 	});
 });
 
+// ── The delay ballot before its first read ───────────────────────────────────
+
+// Each <button> in the markup, as its attributes and its words (up to its close tag).
+const buttonsOf = (html: string) =>
+	html
+		.split('<button')
+		.slice(1)
+		.map((s) => s.slice(0, s.indexOf('</button>')));
+
+describe('the delay ballot before its first read: drawn locked, and claiming nothing', () => {
+	const unread = (props: Record<string, unknown> = {}) => ballot({ initial: null, ...props });
+
+	it('draws the prompt, the six faces and Submit, all locked, and no pick', () => {
+		const html = unread({ prompt: 'Pick a die face to set the delay' });
+		expect(html).not.toContain('Loading reveal');
+		expect(textOf(html)).toContain('Pick a die face to set the delay');
+		const faces = buttonsOf(html).filter((b) => /aria-label="Pick \d"/.test(b));
+		expect(faces).toHaveLength(6);
+		for (const b of faces) expect(b).toMatch(/^[^>]*\bdisabled\b/);
+		expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>Submit<\/button>/);
+		expect(html.match(/aria-pressed="true"/g) ?? []).toHaveLength(0);
+	});
+
+	it('claims no count, no waiting note, no ballot of the viewer and no "Submitted"', () => {
+		for (const props of [{ viewerSeats: [V] }, { viewerSeats: [] }, {}]) {
+			const text = textOf(unread(props));
+			expect(text).not.toMatch(/submitted|All submissions|Your ballot|locked ballot/i);
+		}
+	});
+
+	it('with no participants at all, still no count and no waiting note', () => {
+		const html = unread({ participants: [] });
+		expect(textOf(html)).not.toMatch(/submitted|All submissions/i);
+		expect(buttonsOf(html).filter((b) => /aria-label="Pick \d"/.test(b))).toHaveLength(6);
+	});
+
+	it("offers 'Part ways' locked where the parting asks for it, and not in a delay ballot", () => {
+		const parting = unread({ allowPartWays: true });
+		const chip = buttonsOf(parting).find((b) => b.includes('Part ways'));
+		expect(chip).toBeDefined();
+		expect(chip).toMatch(/^[^>]*\bdisabled\b/);
+		expect(parting.match(/aria-pressed="true"/g) ?? []).toHaveLength(0);
+		expect(unread()).not.toContain('Part ways');
+	});
+
+	it("a copy drawn as another player is locked and empty, and the viewer's own ballot waits for the read", () => {
+		const copy = unread({ viewerSeats: [V] });
+		expect(copy).not.toContain('Your locked ballot');
+		expect(copy.match(/aria-pressed="true"/g) ?? []).toHaveLength(0);
+		const faces = buttonsOf(copy).filter((b) => /aria-label="Pick \d"/.test(b));
+		expect(faces).toHaveLength(6); // not vacuously locked: the six are there to be locked
+		for (const b of faces) expect(b).toMatch(/^[^>]*\bdisabled\b/);
+	});
+
+	it('with no reveal id (a finished plan), draws the same locked form and nothing it can send', () => {
+		// The panel never mounts it without an id, but if it did, it is the locked form with no read to wait for.
+		const html = unread({ revealID: null });
+		const faces = buttonsOf(html).filter((b) => /aria-label="Pick \d"/.test(b));
+		expect(faces).toHaveLength(6);
+		for (const b of faces) expect(b).toMatch(/^[^>]*\bdisabled\b/);
+		expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>Submit<\/button>/);
+		expect(html.match(/aria-pressed="true"/g) ?? []).toHaveLength(0);
+	});
+});
+
 // ── The war: cost of battle, claims, the way in ──────────────────────────────
 
 const asset = (id: number, name: string, owner_id: number) => ({

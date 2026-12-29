@@ -113,6 +113,9 @@
 	);
 	// The viewer is "done" once every seat they act for is in.
 	const mySubmission = $derived(submittedEntry(reveal, mySeats));
+	// No reveal yet (the first read is out, or has failed): the form is drawn locked. A revealID that is
+	// null never gets one (lib/components/plans/revealLoad.ts), so the form stays locked for good.
+	const unread = $derived(reveal == null);
 	// The viewer's own ballot, for a copy: the faces of the viewer's seats, once they are all in. Only
 	// ever the caller's own entries carry a face before the reveal (the server masks the rest).
 	const viewerFaces = $derived.by(() => {
@@ -174,7 +177,7 @@
 	}
 
 	async function submit() {
-		if (picked == null || busy || revealID == null) return;
+		if (picked == null || busy || revealID == null || unread) return;
 		busy = true;
 		line.text = '';
 		const face = picked;
@@ -224,9 +227,7 @@
 </script>
 
 <div class="choices-section">
-	{#if !reveal}
-		<p class="choices-note">Loading reveal…</p>
-	{:else if reveal.is_complete}
+	{#if reveal?.is_complete}
 		<p class="choices-header">The reveal</p>
 		<RevealedFaces {players} {participants} entries={reveal.entries} />
 		<!-- A parting where either player parted ways has no delay to tell: its result_delay is 0, which
@@ -235,6 +236,9 @@
 			<p class="choices-note">Result delay: <strong>{reveal.result_delay}</strong></p>
 		{/if}
 	{:else}
+		<!-- Drawn at once, and locked while the first read is out (`unread`): the same elements the open vote
+		     unlocks in place when the read answers, so nothing above or beside them moves. Nothing here claims
+		     what the read has not yet said: no count, no ballot, no "Submitted". -->
 		{@const submitted = mySubmission != null}
 		<p class="picker-label">{prompt}</p>
 		<!-- After submitting, the picker stays visible with the chosen face
@@ -247,7 +251,7 @@
 					class="face-chip"
 					selected={picked === face}
 					aria-label="Pick {face}"
-					disabled={submitted || busy}
+					disabled={unread || submitted || busy}
 					onclick={() => (picked = face)}
 				>
 					{face}
@@ -256,7 +260,11 @@
 		</div>
 		{#if allowPartWays}
 			<div class="chip-row face-row">
-				<Chip selected={picked === PART_WAYS} disabled={submitted || busy} onclick={() => (picked = PART_WAYS)}>
+				<Chip
+					selected={picked === PART_WAYS}
+					disabled={unread || submitted || busy}
+					onclick={() => (picked = PART_WAYS)}
+				>
 					Part ways
 				</Chip>
 			</div>
@@ -268,17 +276,19 @@
 					<ToneMark tone="success" /> Submitted
 				</button>
 			{:else}
-				<button class="action-btn primary" onclick={submit} disabled={busy || picked == null}>
+				<button class="action-btn primary" onclick={submit} disabled={unread || busy || picked == null}>
 					{busy ? '…' : 'Submit'}
 				</button>
 			{/if}
 		</div>
 		<!-- Who is still owed is the step heading's who-line, which names at most two players (one, when you are one of them), so
-		     the progress stays here as a count; the last face in says what happens next. -->
-		{#if waitingOn.length === 0}
-			{#if submitted}<p class="choices-note">All submissions in — revealing…</p>{/if}
-		{:else if waitingOn.length < participants.length}
-			<p class="choices-note">{participants.length - waitingOn.length} of {participants.length} submitted.</p>
+		     the progress stays here as a count; the last face in says what happens next. Nothing of it before the read. -->
+		{#if reveal}
+			{#if waitingOn.length === 0}
+				{#if submitted}<p class="choices-note">All submissions in — revealing…</p>{/if}
+			{:else if waitingOn.length < participants.length}
+				<p class="choices-note">{participants.length - waitingOn.length} of {participants.length} submitted.</p>
+			{/if}
 		{/if}
 		<!-- The viewer's own locked ballot, settled, beside the copy (round 16: where everyone fills in the same
 		     ballot, a finished player's settled part is their own locked ballot). Not faded like the copy. -->
