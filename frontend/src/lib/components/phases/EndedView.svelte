@@ -62,6 +62,7 @@
 	   with the page's heading above it; 24 above is the gap between the heading and the first
 	   line, and between the line and the recap. */
 	.phase-view {
+		position: relative;
 		flex: 1;
 		display: flex;
 		flex-direction: column;

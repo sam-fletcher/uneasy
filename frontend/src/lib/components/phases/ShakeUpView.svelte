@@ -1237,6 +1237,7 @@
 	   shares a left edge with the page's heading above it, and 24 above is the gap between the
 	   heading and the first block. */
 	.shake-up {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-5);

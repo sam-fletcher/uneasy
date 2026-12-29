@@ -92,3 +92,7 @@ Rules:
   `layoutTokens.test.ts` fails a gutter.
 - A pane that isn't showing stays laid out but hidden (`visibility`, not
   `display`), so its scroll position and state survive a trip to another tab.
+- A pane's scrolling box is positioned (`position: relative`), so that nothing
+  in it, hidden text for screen readers included, makes the page taller than the
+  screen. The panes scroll and the page never does
+  (`tests/e2e/table_page_height.spec.ts`).

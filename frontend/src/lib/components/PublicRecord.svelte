@@ -368,6 +368,7 @@
 	/* 8px from the sides: the table page's one screen gutter (docs/style/layout-widths.md
 	   "Layout widths"), the same as the Laws and Rumors lists beside it. */
 	.row-list {
+		position: relative;
 		list-style: none;
 		margin: 0;
 		padding: 0 var(--layout-gutter) var(--space-4);

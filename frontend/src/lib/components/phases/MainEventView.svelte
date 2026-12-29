@@ -911,6 +911,11 @@
 	   the finished steps and the open one; each step spaces its own insides. */
 
 	.scene-panel {
+		/* Every scrolling box in a pane is positioned. Text hidden for screen readers is
+		   `position: absolute`, and in a box that isn't, it is neither scrolled nor clipped by
+		   it: it sticks out below and makes the page taller than the screen, which an
+		   iPhone's keyboard then pans into (tests/e2e/table_page_height.spec.ts). */
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);
