@@ -547,6 +547,35 @@ test('one player at both seats: a parting face that landed unanswered is not car
 	await expectNoOfflineLine(bob);
 });
 
+// One face never arrived and the next landed with its answer lost. The count has risen, but by which of
+// the two the page can't tell, so the pick stays. Tapped again, it is that face for the same seat.
+test('one player at both seats: a face left picked after it landed is not sent to the other seat', async ({
+	browser,
+}) => {
+	const f = await bothSeatsAtTheParting();
+	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	opened.push(ctx);
+	await ctx.request.post('/api/dev/login?username=bob');
+	const bob = await deafPage(ctx, f.gameID);
+	const submit = bob.getByRole('button', { name: 'Submit', exact: true });
+	await bob.getByRole('button', { name: 'Pick 3' }).click();
+	await dropNext(bob, /submit/);
+	await submit.click();
+	await expect(submit).toBeEnabled({ timeout: 10_000 });
+	const four = bob.getByRole('button', { name: 'Pick 4' });
+	await four.click();
+	await loseNext(bob, /submit/);
+	await submit.click();
+	await expect(bob.getByText('1 of 2 submitted.')).toBeVisible();
+	await expect(four).toHaveAttribute('aria-pressed', 'true');
+	await expect(submit).toBeEnabled({ timeout: 10_000 });
+
+	// Answered as the first copy was, and the form clears for the second seat.
+	await submit.click();
+	await expect(four).toHaveAttribute('aria-pressed', 'false');
+	await expect(bob.getByText('1 of 2 submitted.')).toBeVisible();
+});
+
 test("a lost battle cost's line does not stand over the same player's next payment", async ({ browser }) => {
 	const g = await War.seedWarGame(browser, PHONE);
 	track(g.gameID);

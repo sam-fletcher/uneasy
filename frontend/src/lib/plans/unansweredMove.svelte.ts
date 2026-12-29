@@ -33,7 +33,8 @@ interface Send {
 }
 
 export interface SendOptions {
-	/** What goes as the step, when it isn't the done-count: a question's is the answered count. */
+	/** What goes as the step, when it isn't the done-count: a question's answered count, or the seat a
+	 *  liaison's face names. */
 	step?: number;
 	/** The box whose words are in the move: its step is saved beside them. */
 	draft?: SavedText;

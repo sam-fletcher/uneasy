@@ -178,20 +178,22 @@
 		busy = true;
 		line.text = '';
 		const face = picked;
-		// A player holding both seats says which one the face is for (handler/move_step.go).
+		// A player holding both seats says which one the face is for (handler/move_step.go). The same face again
+		// with no answer goes to the seat it first named, even once the page shows that seat in: with two faces
+		// out, it can't tell which landed, so the pick stays and may be tapped.
 		const open = mySeats.find((s) => !submittedIDs.has(s) && !taken.includes(s)) ?? mySeats[0];
-		unanswered.sent(
+		const seat = unanswered.sent(
 			mySeatsIn,
 			face,
 			() => {
 				if (mySubmission == null && picked === face) picked = null;
 			},
-			{ compared: true },
+			{ step: open, compared: true },
 		);
 		try {
-			await submitReveal(revealID, face, mySeats.length > 1 ? open : undefined);
+			await submitReveal(revealID, face, mySeats.length > 1 ? seat : undefined);
 			unanswered.answered();
-			taken.push(open);
+			taken.push(seat);
 			// Until the reveal is on the page (it may wait for the row state), the pick stays as it was, under
 			// the busy button.
 			await refresh();
