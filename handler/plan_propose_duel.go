@@ -677,10 +677,73 @@ func duelBoutViews(bouts []dbgen.DuelBout, viewerID int64) []duelBoutView {
 	return views
 }
 
-// GetDuelState returns the full duel state a caller is allowed to see: all
-// stakes and the full bout history, both with their hidden dice masked for
-// unresolved rows the caller doesn't own. Neither collection may be handed
-// back raw — see duelStakeView and duelBoutView.
+// duelStateView is a duel's stakes and bouts as one viewer may see them: what GET duel-state answers, and,
+// for a viewer who is nobody, what the duel's events carry to the whole table.
+type duelStateView struct {
+	PlanID int64           `json:"plan_id"`
+	Stakes []duelStakeView `json:"stakes"`
+	Bouts  []duelBoutView  `json:"bouts"`
+}
+
+// duelStateFor reads plan's duel as viewerID may see it: both collections with their hidden dice masked for
+// unresolved rows the viewer doesn't own. Neither may be handed back raw — see duelStakeView and
+// duelBoutView. Player ids start at 1, so viewer 0 is nobody and is shown only what everyone may see.
+func duelStateFor(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, viewerID int64) (duelStateView, error) {
+	stakes, err := q.ListDuelStakesByPlan(ctx, plan.ID)
+	if err != nil {
+		return duelStateView{}, fmt.Errorf("could not load stakes: %w", err)
+	}
+	bouts, err := q.ListDuelBoutsByPlan(ctx, plan.ID)
+	if err != nil {
+		return duelStateView{}, fmt.Errorf("could not load bouts: %w", err)
+	}
+
+	// During setup (before both duellists have committed) a player's stakes —
+	// and even their count — stay hidden from the opponent, preserving the
+	// rules' simultaneous blind reveal. The viewer always sees their own.
+	duelState := gamepkg.LoadDuelData(plan.ResolutionData)
+	inSetup := duelState.Phase == gamepkg.DuelPhaseSetup || duelState.Phase == ""
+
+	views := make([]duelStakeView, 0, len(stakes))
+	for _, s := range stakes {
+		if inSetup && s.PlayerID != viewerID {
+			continue
+		}
+		v := duelStakeView{
+			ID:         s.ID,
+			PlanID:     s.PlanID,
+			PlayerID:   s.PlayerID,
+			AssetID:    s.AssetID,
+			IsResolved: s.IsResolved,
+			IsWinner:   s.IsWinner,
+		}
+		// Only reveal the hidden die to its owner, or when the stake has
+		// been resolved in a bout (at which point the die is public).
+		if s.PlayerID == viewerID || s.IsResolved {
+			face := s.HiddenDie
+			v.HiddenDie = &face
+		}
+		views = append(views, v)
+	}
+	return duelStateView{PlanID: plan.ID, Stakes: views, Bouts: duelBoutViews(bouts, viewerID)}, nil
+}
+
+// duelStateForTable is the view a duel's event carries (model.DuelBoutDeclaredPayload and its neighbours),
+// read after the move's commit, or nil when it can't be read: each page then reads the duel itself, as it
+// does anyway for its own dice.
+func duelStateForTable(ctx context.Context, q *dbgen.Queries, planID int64) any {
+	plan, err := q.GetPlanByID(ctx, planID)
+	if err == nil {
+		var view duelStateView
+		if view, err = duelStateFor(ctx, q, &plan, 0); err == nil {
+			return view
+		}
+	}
+	loggerFromContext(ctx).WarnContext(ctx, "duel announce: could not read the duel", "plan_id", planID, "err", err)
+	return nil
+}
+
+// GetDuelState returns the full duel state a caller is allowed to see (duelStateFor).
 // GET /api/plans/:planId/duel-state.
 func GetDuelState(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -693,51 +756,12 @@ func GetDuelState(s *db.Store) http.HandlerFunc {
 			return
 		}
 
-		ctx := r.Context()
-		stakes, err := s.Q.ListDuelStakesByPlan(ctx, plan.ID)
+		view, err := duelStateFor(r.Context(), s.Q, plan, player.ID)
 		if err != nil {
-			respondInternalErr(w, r, "could not load stakes", err)
+			respondInternalErr(w, r, "could not load the duel", err)
 			return
 		}
-		bouts, err := s.Q.ListDuelBoutsByPlan(ctx, plan.ID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load bouts", err)
-			return
-		}
-
-		// During setup (before both duellists have committed) a player's stakes —
-		// and even their count — stay hidden from the opponent, preserving the
-		// rules' simultaneous blind reveal. The caller always sees their own.
-		duelState := gamepkg.LoadDuelData(plan.ResolutionData)
-		inSetup := duelState.Phase == gamepkg.DuelPhaseSetup || duelState.Phase == ""
-
-		views := make([]duelStakeView, 0, len(stakes))
-		for _, s := range stakes {
-			if inSetup && s.PlayerID != player.ID {
-				continue
-			}
-			v := duelStakeView{
-				ID:         s.ID,
-				PlanID:     s.PlanID,
-				PlayerID:   s.PlayerID,
-				AssetID:    s.AssetID,
-				IsResolved: s.IsResolved,
-				IsWinner:   s.IsWinner,
-			}
-			// Only reveal the hidden die to its owner, or when the stake has
-			// been resolved in a bout (at which point the die is public).
-			if s.PlayerID == player.ID || s.IsResolved {
-				face := s.HiddenDie
-				v.HiddenDie = &face
-			}
-			views = append(views, v)
-		}
-
-		respond(w, http.StatusOK, map[string]any{
-			"plan_id": plan.ID,
-			"stakes":  views,
-			"bouts":   duelBoutViews(bouts, player.ID),
-		})
+		respond(w, http.StatusOK, view)
 	}
 }
 

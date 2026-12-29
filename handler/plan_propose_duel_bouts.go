@@ -77,6 +77,7 @@ func pduelBoutDeclareHandler(deps *PlanDeps) http.HandlerFunc {
 			DeclarerStakeID: body.StakeID,
 			Declaration:     body.Declaration,
 			ResponderID:     pduelOpponentID(plan, seat),
+			View:            duelStateForTable(ctx, deps.Q, plan.ID),
 		})
 		// The declaration is spoken aloud at the table (rules: "Player with
 		// initiative selects a staked asset and declares 'high' or 'low'"), so
@@ -224,6 +225,7 @@ func pduelBoutRespondHandler(deps *PlanDeps) http.HandlerFunc {
 				ResponderDie: res.respDie,
 				WinnerID:     winID,
 				IsMatch:      outcome.Match,
+				View:         duelStateForTable(ctx, deps.Q, plan.ID),
 			})
 		}
 

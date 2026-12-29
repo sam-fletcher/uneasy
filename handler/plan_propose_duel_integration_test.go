@@ -16,6 +16,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -872,6 +873,92 @@ func TestProposeDuelHTTP_DuelState_ResponderCannotReadDeclarersDie(t *testing.T)
 		assert.EqualValuesf(t, 6, bouts[0]["declarer_die"], "%s: a resolved bout's dice are public", name)
 		assert.EqualValuesf(t, 2, bouts[0]["responder_die"], "%s: a resolved bout's dice are public", name)
 	}
+}
+
+// The duel's events carry the duel to the whole table, so what they carry is what a third player's own read
+// gets: no stake of a duellist's until both have staked, and no die that a bout hasn't revealed. Checked in
+// setup (where no event carries it yet), and on each event up to the last bout's.
+func TestProposeDuel_EventsCarryWhatAThirdPlayerReads(t *testing.T) {
+	h := newPlanLifecycle(t, 5)
+	ctx := context.Background()
+	planID, prepIdx, targIdx := seedDuelInSetup(t, h)
+	third := (targIdx + 1) % 5
+	require.NotEqual(t, prepIdx, third)
+	pinEsteemRank(t, h, h.tg.Players[targIdx].ID, 5) // two stakes each
+	prep := []int64{h.seedPeer(prepIdx, "Preparer stake A"), h.seedPeer(prepIdx, "Preparer stake B")}
+	targ := []int64{h.seedPeer(targIdx, "Target stake A"), h.seedPeer(targIdx, "Target stake B")}
+
+	read := func() map[string]any {
+		raw, _ := duelStateAs(t, h, third, planID)
+		var out map[string]any
+		require.NoError(t, json.Unmarshal([]byte(raw), &out))
+		return out
+	}
+	sealed := func(view map[string]any, at string) {
+		for _, s := range view["stakes"].([]any) {
+			if stake := s.(map[string]any); stake["is_resolved"] != true {
+				assert.Nilf(t, stake["hidden_die"], "%s: an unresolved stake's die", at)
+			}
+		}
+		for _, b := range view["bouts"].([]any) {
+			if bout := b.(map[string]any); bout["resolved_at"] == nil {
+				assert.Nilf(t, bout["declarer_die"], "%s: an open bout's die", at)
+				assert.Nilf(t, bout["responder_die"], "%s: an open bout's die", at)
+			}
+		}
+	}
+
+	code, body := h.post(prepIdx, duelRoute(planID, "select-stakes"), map[string]any{"asset_ids": prep})
+	require.Equalf(t, http.StatusOK, code, "prep select-stakes: %v", body)
+	raw, err := json.Marshal(duelStateForTable(ctx, h.q, planID))
+	require.NoError(t, err)
+	var setup map[string]any
+	require.NoError(t, json.Unmarshal(raw, &setup))
+	assert.Empty(t, setup["stakes"], "setup: one duellist has staked, and the table knows nothing of it")
+	assert.Equal(t, read(), setup, "setup")
+
+	frames := captureFrames(t, h.manager, h.tg.Game.ID, h.tg.Players[third])
+	// carried is the view on the newest frame of one event, which must be the third player's read.
+	carried := func(event, at string) {
+		var view map[string]any
+		for _, f := range frames() {
+			var msg struct {
+				Type    string `json:"type"`
+				Payload struct {
+					View map[string]any `json:"view"`
+				} `json:"payload"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(f), &msg))
+			if msg.Type == event {
+				view = msg.Payload.View
+			}
+		}
+		require.NotNilf(t, view, "%s: %s carried no view", at, event)
+		sealed(view, at)
+		assert.Equalf(t, read(), view, "%s", at)
+	}
+
+	code, body = h.post(targIdx, duelRoute(planID, "select-stakes"), map[string]any{"asset_ids": targ})
+	require.Equalf(t, http.StatusOK, code, "target select-stakes: %v", body)
+	carried(model.EventDuelStakesSelected, "both staked")
+	pinDuelDice(t, h, planID, prepIdx, targIdx, preparerSweepsPrep, preparerSweepsTarg)
+
+	for bout := 1; bout <= 2; bout++ {
+		declIdx := idxOfPlayer(t, h, duelInitiative(t, h, planID))
+		respIdx := prepIdx + targIdx - declIdx
+		declStake := firstUnresolvedStakeID(t, h, planID, h.tg.Players[declIdx].ID)
+		code, body = h.post(declIdx, duelRoute(planID, "bout-declare"),
+			map[string]any{"stake_id": declStake, "declaration": "high"})
+		require.Equalf(t, http.StatusOK, code, "bout-declare: %v", body)
+		carried(model.EventDuelBoutDeclared, fmt.Sprintf("bout %d declared", bout))
+
+		respStake := firstUnresolvedStakeID(t, h, planID, h.tg.Players[respIdx].ID)
+		code, body = h.post(respIdx, duelRoute(planID, "bout-respond"), map[string]any{"stake_id": respStake})
+		require.Equalf(t, http.StatusOK, code, "bout-respond: %v", body)
+		carried(model.EventDuelBoutResolved, fmt.Sprintf("bout %d answered", bout))
+	}
+	_, err = h.q.GetDiceRollByPlanID(ctx, &planID)
+	require.NoError(t, err, "the last bout made the roll")
 }
 
 // TestProposeDuelHTTP_BoutDeclarationIsLogged: the call (which stake, high or

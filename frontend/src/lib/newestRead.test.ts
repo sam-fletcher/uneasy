@@ -48,6 +48,20 @@ describe('a panel’s own read', () => {
 		expect(asks).toHaveLength(2);
 	});
 
+	it('gives a failure after a new reason to read a retry of its own', async () => {
+		const { read, asks } = reader();
+		void read.refresh();
+		asks[0].refuse();
+		await vi.advanceTimersByTimeAsync(RETRY_MS);
+		asks[1].refuse();
+		await flush();
+
+		void read.refresh();
+		asks[2].refuse();
+		await vi.advanceTimersByTimeAsync(RETRY_MS);
+		expect(asks).toHaveLength(4);
+	});
+
 	it('takes an older answer after a newer read failed, and still asks again', async () => {
 		const { read, asks, screen } = reader();
 		void read.refresh();
@@ -73,6 +87,21 @@ describe('a panel’s own read', () => {
 		await vi.advanceTimersByTimeAsync(RETRY_MS);
 		expect(screen).toEqual({ value: 'new', error: '' });
 		expect(asks).toHaveLength(2);
+	});
+
+	it('takes an answer that came unasked over every read still out', async () => {
+		const { read, asks, screen } = reader();
+		void read.refresh();
+		read.carried('carried');
+		expect(screen.value).toBe('carried');
+		asks[0].answer('old');
+		await flush();
+		expect(screen.value).toBe('carried');
+
+		void read.refresh();
+		asks[1].answer('new');
+		await flush();
+		expect(screen.value).toBe('new');
 	});
 
 	it('runs no retry once its owner is gone', async () => {

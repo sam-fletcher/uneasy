@@ -243,6 +243,7 @@ func pduelSelectStakesHandler(deps *PlanDeps) http.HandlerFunc {
 				model.EventDuelStakesSelected,
 				model.DuelStakesSelectedPayload{
 					PlanID: plan.ID,
+					View:   duelStateForTable(ctx, deps.Q, plan.ID),
 				},
 			)
 		}

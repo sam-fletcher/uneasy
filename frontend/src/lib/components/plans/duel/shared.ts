@@ -1,6 +1,6 @@
 // Shared types + display helpers for the propose-duel sub-components.
 
-import type { Asset, DuelStake, DuelBout } from '#lib/api/index.js';
+import type { Asset, DuelStake, DuelBout, DuelStateResponse } from '#lib/api/index.js';
 import { assetName } from '../shared';
 
 /** A player's main character: their default duellist. */
@@ -191,4 +191,25 @@ export function duelBody(aimSettled: boolean, phase: DuelRes['phase']) {
 	// The demand's winner is still choosing who is duelled.
 	if (!aimSettled) return '';
 	return phase || 'setup';
+}
+
+/** The duel as a move's message carries it (what everyone may see), with what only this page's own reads
+ *  have shown its viewer put back, matched by id: the message leaves out every unresolved die, the viewer's
+ *  own included, and in setup it leaves out the stakes altogether, so an empty list there says nothing about
+ *  them. Nothing already on screen may go out. */
+export function withHeldDice(carried: DuelStateResponse, held: DuelStateResponse | null): DuelStateResponse {
+	const stakes = new Map(held?.stakes.map((s) => [s.id, s]));
+	const bouts = new Map(held?.bouts.map((b) => [b.id, b]));
+	return {
+		...carried,
+		stakes:
+			carried.stakes.length === 0
+				? (held?.stakes ?? [])
+				: carried.stakes.map((s) => ({ ...s, hidden_die: s.hidden_die ?? stakes.get(s.id)?.hidden_die ?? null })),
+		bouts: carried.bouts.map((b) => ({
+			...b,
+			declarer_die: b.declarer_die ?? bouts.get(b.id)?.declarer_die ?? null,
+			responder_die: b.responder_die ?? bouts.get(b.id)?.responder_die ?? null,
+		})),
+	};
 }
