@@ -1,23 +1,21 @@
 ---
-title: "A late read-ahead answer is written without the ended-war check while a newer wait holds"
+title: "A read ahead that answers after the hand-off has let go is written without the ended-war check"
 order: 343
 ---
 
-**Rare:** needs the older of two read-aheads to answer while the newer wait still holds, with a war just over.
+**Rare:** needs a read of the wars still out when the hand-off lets go (its 3s cap, or a resync), then a later
+move whose frame reads ahead, with the old read answering first, and a war just over.
 
-Found reviewing #506. `waitFor` in `lib/handOff.ts` writes a read ahead's answer even after the
-hand-off has let go or moved to a newer wait (so the screen gets the wars it was promised), and the
-write the page hands it (`useReadAhead` in `MainEventView.svelte`) calls `landRead({ apply })` with no
-`endsWar`. A list that finds a war over is therefore applied at once, where a read through
-`refreshWars` would have waited for the row state (`leftBy`, `endsWar`). With a newer wait
-holding, the older answer can take the war's panel away under a row state that still names it.
+Found reviewing #506. `waitFor` in `lib/handOff.ts` writes such an answer at once, so the screen gets the wars
+it was promised. The write the page hands it (`useReadAhead` in `MainEventView.svelte`) calls `landRead` with no
+`endsWar` and no `war` flag, so a list that finds a war over is applied ahead of the frame now held, and can
+take the war's panel away under a row state that still names it. If the newer read has answered first,
+`inSendOrder` drops the old one. Reads that answer before the cap are not affected: their writes wait for each
+other.
 
-Checked against the code: the `land` closure in `waitFor` calls `write?.()` whatever `mine ===
-waitingFor`, and the write built in `useReadAhead` carries only `apply`. The fault needs the OLDER
-read-ahead to answer FIRST, while the newer wait is still holding: its list is then applied at once,
-without the ended-war check. If it answers last, `inSendOrder` drops it, as the newer one's answer is
-already on the page (the reviewer ran this as a unit test, and an earlier version of this item had the
-order backwards). Narrow: it needs two read-aheads in one hand-off. A unit test in `handOff.test.ts`
-("a newer row state that needs its own read waits for that one") covers the flush, not this write.
+The cap is within reach: one war's list is 24 database round trips and two wars' is 56 (measured 2026-12-29),
+against about 25ms a trip on the live site.
 
-Likely fix: the read ahead's write goes through `refreshWars`'s `gone`/`holding` test too.
+Likely fix: have the late write wait behind a held frame, as `refreshWars`'s does (`war: true`). The page's
+resync makes the same write itself, and can do so while a frame is held: queueing that one would draw the
+resync's row state over the old list, so the fix has to tell the two apart.

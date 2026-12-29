@@ -39,6 +39,7 @@ their spoils" holds the panel's read instead).
 
 **Not only the page's load, as read and not tried:** a wake or reconnect (`loadGameState`,
 the resync) also reads the row state before the wars list, with the read ahead
-(`readAhead`) sent after it, so the same gap looks possible there: a take landing
+(`readAhead`) sent after it, and reads it on every war hold (since 2026-12-29, whether or
+not the old list held the claim), so the same gap looks possible there: a take landing
 between the two reads leaves the list without the claim the row state names. The
 spec above covers only the load.
