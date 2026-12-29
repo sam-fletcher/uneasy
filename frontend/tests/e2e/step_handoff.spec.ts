@@ -1199,6 +1199,56 @@ test('a read of the wars that answers after the cap takes nothing back, at a wat
 	await alice.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
+// Two payments inside the cap, the first read of the list still out: both moves are drawn at the cap, the panel
+// asks for its war, and the slow read answers before anything newer does. Taken by the panel, it would drop the
+// panel's own newer answer and leave the payer with three payments and no form.
+test('two payments, then the cap: a slow read of the list leaves the next payer their form', async ({ browser }) => {
+	const { g, pages } = await warAtPayment(browser, {
+		enemies: ['bob', 'carol'],
+		faces: { alice: 2, bob: 3, carol: 1 },
+	});
+	const { alice } = pages;
+	let answerSlow = () => {};
+	const slowDue = new Promise<void>((r) => (answerSlow = r));
+	let answerRest = () => {};
+	const restDue = new Promise<void>((r) => (answerRest = r));
+	let lists = 0;
+	let read = false;
+	await alice.route(/\/api\/tables\/\d+\/wars$/, async (route) => {
+		const mine = ++lists;
+		if (mine === 2) return; // the second move's read never answers
+		if (mine === 1) {
+			const response = await route.fetch(); // the war after the first payment
+			read = true;
+			await slowDue;
+			return route.fulfill({ response });
+		}
+		await restDue;
+		await route.fallback().catch(() => {});
+	});
+	await alice.route(/\/api\/plans\/\d+\/war-state$/, async (route) => {
+		await restDue;
+		await route.fallback().catch(() => {});
+	});
+
+	await pay(g, 'carol', 'alice');
+	await expect.poll(() => read).toBe(true);
+	await pay(g, 'bob', 'alice');
+	await expect.poll(() => lists).toBe(2);
+	await expect(alice.locator('.step-heading .who-line .layer.current')).toContainText('Your move', {
+		timeout: 10_000, // the cap
+	});
+	const answered = alice.waitForResponse(/\/wars$/);
+	answerSlow();
+	await (await answered).finished();
+	await afterTwoFrames(alice);
+	answerRest();
+	await expect(alice.locator('.war-area .owed-line')).toHaveCount(2);
+	const form = alice.getByRole('group', { name: 'Your cost of battle' });
+	await expect(form.locator('button.primary')).toHaveText('Pay cost');
+	await alice.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 // Nothing about a proposal can be told from the war already on screen, so the panel takes the page's.
 test('peace terms proposed: the terms and their vote arrive with the heading, at the voter and a watcher', async ({
 	browser,
