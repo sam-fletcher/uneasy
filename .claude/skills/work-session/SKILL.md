@@ -40,8 +40,8 @@ keeps the work faithful to the game and the owner's rulings.
 - The rulings file for the plan or phase you're touching.
 - The **"Recurring bug shapes"** list
   ([docs/decisions/recurring-bug-shapes.md](../../../docs/decisions/recurring-bug-shapes.md)):
-  the mistakes reviews keep finding. Check your change against it before you
-  report.
+  the mistakes reviews keep finding. It says which of its files to read; check
+  your change against each of those before you report.
 - The rules for the plan or phase you're touching. **Ambiguous rule → read
   the rulebook page first** (the book is the final word over the rules
   files), **then ask the owner** (the `grilling` skill). Don't pick an

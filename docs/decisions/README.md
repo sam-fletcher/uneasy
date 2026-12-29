@@ -34,7 +34,7 @@ Paths starting `archive/` or `design/`, and a bracketed source such as `[PLANNIN
 - Touching the Prologue's rounds, tiles, takes, ANY or the tie ladder → [The Prologue: simultaneous rounds](prologue-simultaneous-rounds.md)
 - Touching the Prologue's points: the numbers on tiles, the board, the round-end reveal, a peer's marginalia, the help → [The Prologue: points replace ANY](prologue-points-replace-any-the-screens.md)
 - Touching how a Prologue claim looks in the chat (its row, counts, colours, glyphs, order), or the round and act pips on the Public Record → [The Prologue's chat](the-prologues-chat.md)
-- Reviewing code, hunting a bug, or before reporting work done → [Recurring bug shapes](recurring-bug-shapes.md)
+- Reviewing code, hunting a bug, or before reporting work done → [Recurring bug shapes](recurring-bug-shapes.md), which says which of its four parts to read: [server and rules](recurring-bug-shapes-server.md), [which answer is newer](recurring-bug-shapes-order.md), [drawing the page](recurring-bug-shapes-page.md), [tests](recurring-bug-shapes-tests.md)
 - Picking up something shelved, like @mentions, Long Campaign or email reset → [Deferred designs](deferred-designs.md)
 - Reading the private archive → [Things the old docs get wrong](things-the-old-docs-get-wrong.md)
 

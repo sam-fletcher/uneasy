@@ -163,5 +163,6 @@ mounts pprof.
 - The cause — which hypothesis was right, and why — goes in the PR's
   Why section, so the next session learns it. A new kind of mistake also
   goes in the
-  [recurring bug shapes](../../../docs/decisions/recurring-bug-shapes.md),
+  [recurring bug shapes](../../../docs/decisions/recurring-bug-shapes.md)
+  (in the file it names for that area),
   where sessions building and reviewing code check for it too.
