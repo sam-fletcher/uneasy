@@ -53,9 +53,11 @@ whatever happens. The title isn't held: it names only the row and its step.
 moves only for the player who tapped. The server's messages don't say who
 moved, so the tab goes by its own requests (`lib/motion/ownMove.ts`): every
 write `apiFetch` sends is a move unless `NOT_A_MOVE` lists it, and
-`ownMove.test.ts` fails a new write that is in neither list. A listed route's one
-write that does end a step says so where it is sent (`apiFetch`'s third
-argument: choosing a new main character, among the asset edits). The window is open
+`ownMove.test.ts` fails a new write that is in neither list. A listed route's
+write that ends a step on screen says so where it is sent (`apiFetch`'s third
+argument: the main-character choice panel's promote, among the asset edits). The
+retinue's promote can end that step too and isn't marked: the retinue is a sheet
+over Play, and nothing moves behind a sheet. The window is open
 while the write is out (ten seconds at most) and for at least a second after
 the server takes it, up to three while the API is busy, or for as long as a
 phase-change read that starts inside it is held. So another player's change

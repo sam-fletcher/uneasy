@@ -242,7 +242,7 @@ describe("every write the client makes is a move or isn't", () => {
 		expect([...new Set(moves)].sort()).toEqual(listed.sort());
 	});
 
-	it('counts the edit that chooses a main character, and no other edit of an asset', () => {
+	it('counts the choice panel’s promote, and no other edit of an asset', () => {
 		const edits = writes.filter((c) => c.method === 'PUT' && c.path === '/assets/1');
 		expect(edits.map((c) => isMove(c.method, c.path, c.saysMove)).sort()).toEqual([false, true]);
 	});

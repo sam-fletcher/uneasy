@@ -280,8 +280,10 @@ test('a new phase after your own move arrives still', async ({ browser }) => {
 	expect(await rose()).toEqual([]);
 });
 
-// Choosing a main character is the one asset edit that ends a step, and its call says so
-// (lib/api/assets.ts). Conscripting, with no peer left to promote, has a route of its own.
+// The choice panel's promote is an asset edit that ends a step, and its call says so
+// (lib/api/assets.ts). Conscripting, with no peer left to promote, has a route of its own. The
+// retinue's promote can end the same step and isn't marked: the retinue is a sheet over Play, and
+// nothing moves behind a sheet.
 for (const way of ['promote a peer', 'conscript a new one'] as const) {
 	test(`a new main character, ${way}: the next panel rises`, async ({ browser }) => {
 		const fixture = await pwRequest.newContext({ baseURL: E2E });
