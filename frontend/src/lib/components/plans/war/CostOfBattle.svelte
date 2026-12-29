@@ -12,7 +12,7 @@
 	import BattleCostForm, { type BattleSubmission } from './BattleCostForm.svelte';
 	import { assetsWithIntactMarginalia, ownerUnleveragedAssets, playerName } from '../shared';
 	import { useReader } from '#lib/screenPlayerContext.js';
-	import { useSavedText } from '#lib/savedText.svelte.js';
+	import { useSavedText, useSavedTextOwner } from '#lib/savedText.svelte.js';
 	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { draftIsOnTheTable } from '#lib/warText.js';
 
@@ -44,10 +44,12 @@
 	} = $props();
 
 	// A proposal whose answer was lost landed all the same: its saved words would come back in a
-	// later row's form, so they go once the war shows them on the table.
+	// later row's form, so they go once the war shows them on the table. Compared with whose words are
+	// saved, not the player this screen is of: by then the proposer's screen is often a voter's copy.
 	const savedTerms = useSavedText(() => `plan:${planID}:peace`);
+	const textOwner = useSavedTextOwner();
 	$effect(() => {
-		if (draftIsOnTheTable(war.open_proposal, currentPlayerID, savedTerms.value)) savedTerms.clear();
+		if (draftIsOnTheTable(war.open_proposal, textOwner()?.playerID ?? null, savedTerms.value)) savedTerms.clear();
 	});
 
 	const activePayerID = $derived(war.outstanding_costs[0]?.payer_id ?? null);

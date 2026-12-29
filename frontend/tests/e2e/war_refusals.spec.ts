@@ -328,7 +328,9 @@ for (const first of ['the war is read', 'the refusal arrives']) {
 		let reread!: Promise<Response>;
 		await relayNext(bob, /vote-peace/, async () => {
 			if (answerFirst) {
-				await bob.route('**/war-state', async (read) => {
+				// Both reads that would take the proposal off the screen: the panel's, and the list the move's
+				// frame waits for.
+				await bob.route(/\/(wars|war-state)$/, async (read) => {
 					await held;
 					await read.continue();
 				});

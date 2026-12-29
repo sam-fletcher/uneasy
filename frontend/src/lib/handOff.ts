@@ -13,7 +13,9 @@
 //  - A row state that opens a war's hold (`await_battle_cost`, a surrender claim) draws the war's panel
 //    from the wars the page reads apart from the row state, so the page reads them first (`readAhead`),
 //    and the whole frame but its chat lines waits until they are in. The row state it waits for is the
-//    LAST in the frame: the earlier ones are steps the move passed through.
+//    LAST in the frame: the earlier ones are steps the move passed through. Nothing is let go while any
+//    frame's read is still out, and a war read that answers meanwhile waits behind them: one answer can
+//    already say what a later frame says.
 //  - An HTTP read can take the step away, and the socket and the requests are separate connections: a
 //    read sent after a tap can answer before the move's frame has even arrived. So the reads of the
 //    plans, the scene and the wars come through here (`read`), and one that would draw another step
@@ -67,6 +69,12 @@ export interface StepRead {
 	endsVote?: number;
 	dropsClaims?: number[];
 	keepsPlace?: boolean;
+	/** A read of a war or of the wars that was asked for on its own (not ahead of a frame). Answering
+	 *  while a frame waits for its wars, it goes in behind it: it may already say what that frame says. */
+	war?: boolean;
+	/** The read did not answer: it lands (an error to show) but does not count as an answer
+	 *  (`inSendOrder`). */
+	failed?: boolean;
 	apply: () => void;
 }
 
@@ -223,6 +231,10 @@ const PASSES: ReadonlySet<string> = new Set([
 /** What ends a hand-off: the row state, or a new phase, which reads the whole table again. */
 const RELEASES: ReadonlySet<string> = new Set([EventTypes.RowStateChanged, EventTypes.PhaseChanged]);
 
+/** The write of a read made ahead of a frame. `late`: the hand-off had let go without it (its cap, a resync),
+ *  so it was read before reads the page has sent since. */
+export type AheadWrite = (late?: boolean) => void;
+
 export interface HandOffDeps {
 	view: () => HandOffView;
 	/** The page's own handling of a message. */
@@ -233,10 +245,12 @@ export interface HandOffDeps {
 	newStep?: () => void;
 	/** Runs `fn` after `ms`; returns how to cancel it. */
 	after: (ms: number, fn: () => void) => () => void;
-	/** What the page must read before it can draw this row state: the wars of a war's hold. Starts the
+	/** What the page must read before it can draw this row state: the wars of a war's step. Starts the
 	 *  read and answers with the write that puts it on the page, or null when it failed; returns null
-	 *  when the page can draw it as it is. The row state is held meanwhile, and let go at the cap. */
-	readAhead?: (rowState: RowState) => Promise<(() => void) | null> | null;
+	 *  when the page can draw it as it is. The frame is held meanwhile, and let go at the cap. `frame` is
+	 *  the messages that bring the row state: without it (the page's resync) any move may have been
+	 *  missed. */
+	readAhead?: (rowState: RowState, frame?: readonly WSMessage[]) => Promise<AheadWrite | null> | null;
 }
 
 export interface HandOff {
@@ -251,6 +265,9 @@ export interface HandOff {
 	/** A resync is about to read the whole table: what is held for a read ahead is dropped, since the
 	 *  resync brings the row state and the read with it; anything else held is applied, as `flush`. */
 	supersede: () => void;
+	/** Resolves once no frame is waiting for a read ahead: at once when none is. A control that made a
+	 *  move shows it is working until then, or the step it was on would look live again while it waits. */
+	idle: () => Promise<void>;
 	/** The page is going: forget what is held. */
 	destroy: () => void;
 }
@@ -261,10 +278,10 @@ export interface HandOff {
  * still made, once the page has what it was waiting for.
  */
 export function within(
-	read: Promise<(() => void) | null>,
+	read: Promise<AheadWrite | null>,
 	ms: number,
 	after: HandOffDeps['after'],
-): Promise<(() => void) | null> {
+): Promise<AheadWrite | null> {
 	return new Promise((resolve) => {
 		let late = false;
 		const cancel = after(ms, () => {
@@ -274,7 +291,7 @@ export function within(
 		read.then(
 			(write) => {
 				cancel();
-				if (late) write?.();
+				if (late) write?.(true);
 				else resolve(write);
 			},
 			() => {
@@ -288,8 +305,8 @@ export function within(
 /**
  * Latest-wins for a reader of its own (the wars, one war): call the returned function as each read
  * goes out, and give its answer to what that returns. Once a newer answer is on the page, an older
- * one neither starts a wait nor lands after it, though a wait is what made it late. A failed read's
- * answer counts too.
+ * one neither starts a wait nor lands after it, though a wait is what made it late. A failed read
+ * (`failed`) is no answer: it leaves an older one, still out, free to land.
  */
 export function inSendOrder(land: (read: StepRead) => void) {
 	let sent = 0;
@@ -302,7 +319,7 @@ export function inSendOrder(land: (read: StepRead) => void) {
 				...read,
 				apply: () => {
 					if (mine < applied) return;
-					applied = mine;
+					if (!read.failed) applied = mine;
 					read.apply();
 				},
 			});
@@ -313,20 +330,26 @@ export function inSendOrder(land: (read: StepRead) => void) {
 /** A message or a read waiting its turn. */
 interface Held {
 	apply: () => void;
-	/** The message's type; a read has none. */
-	type?: string;
+	/** The message itself; a read has none. */
+	msg?: WSMessage;
 	/** What a held read takes away: a row state that still names it is the old step's. */
 	left?: Step;
+	/** A held read still waiting for the row state that replaces what it takes away. */
+	awaits?: boolean;
 	keepsPlace?: boolean;
 }
 
 export function createHandOff(deps: HandOffDeps): HandOff {
+	/** Everything held, in order: it goes together, once no read ahead is out and no held read is still
+	 *  waiting for its row state. */
 	let queue: Held[] = [];
 	let cancel: (() => void) | null = null;
-	/** Which read ahead the hand-off is waiting for: only the latest lets it go, and none once it has. */
-	let waitingFor = 0;
-	/** Whether the hand-off is waiting for a read ahead, as opposed to a row state. */
-	let waiting = false;
+	/** The reads ahead still out, and how many writes of the answered ones are at the front of the queue. */
+	let reading = 0;
+	let written = 0;
+	/** Goes up each time the queue is emptied: an answer to a read of an earlier one lets nothing go. */
+	let round = 0;
+	const idlers: Array<() => void> = [];
 	let destroyed = false;
 	/** The claim the row was held on before the last run moved it. */
 	let claimLeft: number | undefined;
@@ -336,8 +359,10 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 		queue = [];
 		cancel?.();
 		cancel = null;
-		waitingFor++;
-		waiting = false;
+		round++;
+		reading = 0;
+		written = 0;
+		for (const done of idlers.splice(0)) done();
 		return taken;
 	}
 
@@ -346,6 +371,11 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 		const taken = take();
 		if (taken.length === 0) return;
 		applyRun(taken);
+	}
+
+	/** Lets go once nothing is left to wait for. */
+	function drain() {
+		if (reading === 0 && !queue.some((h) => h.awaits)) flush();
 	}
 
 	/** Applies in one synchronous run, so the page draws them together, and tells the page if the step
@@ -357,7 +387,7 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 			try {
 				held.apply();
 			} catch (e) {
-				console.error('[uneasy] could not apply', held.type ?? 'a read', e);
+				console.error('[uneasy] could not apply', held.msg?.type ?? 'a read', e);
 			}
 		}
 		// Anyone still choosing their main character keeps their place in the same form when another's is
@@ -386,8 +416,9 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 		queue.push(held);
 	}
 
-	/** Whether this message ends the wait. A row state sent before the change a held read saw (still
-	 *  on its way when the read landed) names what the read takes away, and does not.
+	/** Whether this message ends the wait of the reads held for a row state. A row state sent before the
+	 *  change a held read saw (still on its way when the read landed) names what the read takes away, and
+	 *  does not.
 	 *
 	 *  Not every kind can be early like that. A claim can: two claimants, and the second one's own
 	 *  read answers before the row state the first one's take sent, which names the second's claim
@@ -402,28 +433,59 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 		if (!RELEASES.has(msg.type)) return false;
 		if (msg.type === EventTypes.PhaseChanged) return true;
 		const rowState = (msg.payload as { row_state?: RowState } | undefined)?.row_state;
-		return !queue.some((h) => h.left && names(rowState, h.left));
+		return !queue.some((h) => h.awaits && h.left && names(rowState, h.left));
 	}
 
-	/** Lets go when the read the row state waits for has answered, with what it read written first. A
-	 *  read that failed writes nothing: the page reads again once the row has changed.
+	/** Counts a read ahead out, and in when it answers, what it read written ahead of what waited for it.
+	 *  A read that failed writes nothing: the page reads again once the row has changed.
 	 *
-	 *  An answer that comes after the hand-off has let go (the cap, a newer row state) is still written:
-	 *  it is what the screen is waiting for, and the page's own send order (`inSendOrder`) drops it if a
-	 *  newer one is already on the page. It lets nothing go. */
-	function waitFor(read: Promise<(() => void) | null>) {
-		const mine = ++waitingFor;
-		waiting = true;
-		const land = (write: (() => void) | null) => {
+	 *  An answer that comes after the hand-off has let go (the cap, a resync) is still written: it is what
+	 *  the screen is waiting for, and the page's own send order (`inSendOrder`) drops it if a newer one
+	 *  is already on the page. It is written as `late`: that order knows nothing of a panel's own reads. */
+	function waitFor(read: Promise<AheadWrite | null>) {
+		const mine = round;
+		reading++;
+		const land = (write: AheadWrite | null) => {
 			if (destroyed) return;
-			try {
-				write?.();
-			} catch (e) {
-				console.error('[uneasy] could not write what was read ahead', e);
+			if (mine !== round) {
+				try {
+					write?.(true);
+				} catch (e) {
+					console.error('[uneasy] could not write what was read ahead', e);
+				}
+				return;
 			}
-			if (mine === waitingFor) flush();
+			reading--;
+			if (write) queue.splice(written++, 0, { apply: write });
+			drain();
 		};
 		read.then(land, () => land(null));
+	}
+
+	/** The row state that replaces the step, in the last frame held that brings one. */
+	function heldRow(): RowState | undefined {
+		const last = queue.findLast((h) => h.msg?.type === EventTypes.RowStateChanged);
+		return (last?.msg?.payload as { row_state?: RowState } | undefined)?.row_state;
+	}
+
+	function landRead(read: StepRead) {
+		const left = leftBy(read, deps.view());
+		if (left) {
+			// Behind a frame whose row state has already replaced what this takes away, it goes with that
+			// frame; otherwise it waits for a row state that does.
+			const row = heldRow();
+			hold({ left, awaits: !row || names(row, left), apply: read.apply, keepsPlace: read.keepsPlace });
+			return;
+		}
+		if (read.war && reading > 0) {
+			hold({ apply: () => landRead(read) });
+			return;
+		}
+		read.apply();
+		// It lands after the move's frame, so nothing else says this step has gone. A war the row was not
+		// held on takes nothing from anyone choosing in the one it is.
+		const dropped = claimLeft != null && !!read.dropsClaims?.includes(claimLeft);
+		if (dropped && !read.keepsPlace && deps.view().phase === 'main_event') openNewStep();
 	}
 
 	return {
@@ -444,33 +506,31 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 			const last = rest.findLast((m) => m.type === EventTypes.RowStateChanged);
 			const lastRow = (last?.payload as { row_state?: RowState } | undefined)?.row_state;
 			const releasing = rest.some(releases);
-			const ahead = last && lastRow && releases(last) ? (deps.readAhead?.(lastRow) ?? null) : null;
-			const run: Held[] = rest.map((msg) => ({ type: msg.type, apply: () => deps.apply(msg) }));
+			const ahead =
+				last && lastRow && releases(last)
+					? (deps.readAhead?.(lastRow, [...queue.flatMap((h) => h.msg ?? []), ...rest]) ?? null)
+					: null;
+			const run: Held[] = rest.map((msg) => ({ msg, apply: () => deps.apply(msg) }));
 			if (!ahead && queue.length === 0) {
 				applyRun(run);
 				return;
 			}
+			// A row state lets go of every read held for one.
+			if (releasing) for (const h of queue) h.awaits = false;
 			for (const held of run) hold(held);
 			if (ahead) waitFor(ahead);
-			else if (releasing) flush();
+			else drain();
 		},
-		read(read) {
-			const left = leftBy(read, deps.view());
-			if (left) hold({ left, apply: read.apply, keepsPlace: read.keepsPlace });
-			else {
-				read.apply();
-				// It lands after the move's frame, so nothing else says this step has gone. A war the row was not
-				// held on takes nothing from anyone choosing in the one it is.
-				const dropped = claimLeft != null && !!read.dropsClaims?.includes(claimLeft);
-				if (dropped && !read.keepsPlace && deps.view().phase === 'main_event') openNewStep();
-			}
-		},
+		read: landRead,
 		flush,
 		supersede() {
 			// What waits for a read ahead is older than a resync, which reads the wars itself and brings
 			// the row state: applied first, it would put the new step up without them.
-			if (waiting) take();
+			if (reading > 0) take();
 			else flush();
+		},
+		idle() {
+			return reading > 0 ? new Promise((resolve) => idlers.push(resolve)) : Promise.resolve();
 		},
 		destroy() {
 			destroyed = true;

@@ -223,32 +223,50 @@
 			(w) => w.war_id === rowState?.war_id || w.open_claims.some((c) => c.id === rowState?.claim_id),
 		);
 		landRead({
+			war: true,
 			endsWar: holding,
 			dropsClaims: gone.flatMap((w) => w.open_claims.map((c) => c.id)),
 			keepsPlace: choosesElsewhere(gone, next, currentPlayerID),
 			apply: () => (wars = next),
 		});
 	}
-	// A row state that opens a war's hold falls on a row the list on the page was read before, so it knows
-	// nothing of the cost or the claim: the hand-off gate holds the move's frame until this has read the wars
-	// and the panel's chunk (which a first war panel would otherwise fetch on screen, under "Loading…"),
-	// and puts them on the page in the same frame. A read that fails lets the gate go, and the row change
-	// reads them again.
-	useReadAhead((next) => {
-		if (!warGateActive(next)) return null;
-		const needsWars = !warsDraw(next, wars);
-		const needsPanel = loadedPanel('make_war') === undefined;
+	// A row state that opens a war's step comes with a move the list on the page was read before: the hand-off
+	// gate holds the move's frame until this has read the wars (and the panel's chunk, which a first war panel
+	// would otherwise fetch on screen, under "Loading…"), and puts them on the page in the same frame. A cost
+	// or a claim is read for when its frame says a war changed, or the list doesn't draw it, and on every
+	// resync (no `frame`), which may have missed any move; a delay vote, as it opens (a Liaise's needs only
+	// its panel). A read that fails lets the gate go, and the step is drawn from the list as it is.
+	let warsReadAhead = $state(0);
+	useReadAhead((next, frame) => {
+		const held = warGateActive(next);
+		const opening =
+			next.kind === 'await_delay_reveal' && !(rowState?.kind === next.kind && rowState.plan_id === next.plan_id);
+		// The plan whose vote is opening is new to the page: it is in the frame.
+		const voting = opening
+			? (frame?.map((m) => m.payload.plan as Plan | undefined).find((p) => p?.id === next.plan_id) ??
+				plans.find((p) => p.id === next.plan_id))
+			: undefined;
+		if (!held && !voting) return null;
+		const type = voting?.plan_type ?? 'make_war';
+		const needsWars = held
+			? !frame || frame.some((m) => m.type.startsWith('war.')) || !warsDraw(next, wars)
+			: type === 'make_war';
+		const needsPanel = loadedPanel(type) === undefined;
 		if (!needsWars && !needsPanel) return null;
 		const landRead = warReads();
-		const panel = needsPanel ? loadPanel('make_war').catch(() => null) : null;
+		const panel = needsPanel ? loadPanel(type).catch(() => null) : null;
 		const read = needsWars ? listWars(game.id) : null;
 		return Promise.all([read, panel]).then(
 			([data]) => {
 				if (!data) return null;
 				const list = dedupeWars(data.wars);
-				return () =>
+				return (late?: boolean) =>
 					landRead({
-						apply: () => (wars = list),
+						apply: () => {
+							wars = list;
+							// A late one is older than the read a war's panel has sent since: only the page's list takes it.
+							if (!late) warsReadAhead++;
+						},
 					});
 			},
 			() => null,
@@ -611,6 +629,7 @@
 		endingMode: game.ending_mode,
 		plans,
 		wars,
+		warsReadAhead,
 		assets,
 		players,
 		rankings,

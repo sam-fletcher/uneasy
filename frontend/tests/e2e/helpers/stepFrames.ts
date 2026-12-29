@@ -108,6 +108,12 @@ export interface Frame {
 	war: string;
 	/** The words of a resolving plan's card, for a step that passes on inside one plan. */
 	card: string;
+	/** A war's cost of battle: how many payments are still to make, whose form is under them and what its
+	 *  button reads, as "2 bob's cost of battle: Pay cost", with ' + Accept' where peace terms can be voted
+	 *  on. '' with no takeover. */
+	cost: string;
+	/** A panel's code or a plan's step is still 'Loading…'. */
+	loading: boolean;
 }
 
 /** Records, for every painted frame from now on, what the play column shows. */
@@ -117,6 +123,12 @@ export async function recordFrames(page: Page) {
 		const frames: unknown[] = (w.__frames = []);
 		const mine = (w.__recording = (w.__recording ?? 0) + 1);
 		const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+		const costOf = (area: Element) => {
+			const form = area.querySelector('[role="group"][aria-label$="cost of battle"]');
+			const owed = area.querySelectorAll('.owed-line').length;
+			const vote = [...area.querySelectorAll('button')].some((b) => text(b) === 'Accept') ? ' + Accept' : '';
+			return `${owed} ${form ? `${form.getAttribute('aria-label')}: ${text(form.querySelector('button.primary'))}` : 'no form'}${vote}`;
+		};
 		const tick = () => {
 			if (w.__recording !== mine) return;
 			const column = document.querySelector('.phase-column')!;
@@ -144,6 +156,8 @@ export async function recordFrames(page: Page) {
 				ping: column.querySelector('a[href="/profile#notifications"]') !== null,
 				war: area ? war.join('+') || 'bare' : '',
 				card: text(column.querySelector('.plan-panel.resolving')),
+				cost: area ? costOf(area) : '',
+				loading: text(column).includes('Loading…'),
 			});
 			requestAnimationFrame(tick);
 		};

@@ -7,7 +7,15 @@ import {
 	type Page,
 	type APIResponse,
 } from './fixtures';
-import { animationsDone, cleanupGameAfterEach, expectHeading, openPane, tableDrawn, visitTable } from './helpers';
+import {
+	afterTwoFrames,
+	animationsDone,
+	cleanupGameAfterEach,
+	expectHeading,
+	openPane,
+	tableDrawn,
+	visitTable,
+} from './helpers';
 import { shot } from './helpers/fadeAudit';
 import { changes, framesOf, painted, recordFrames, slowRowState, type Frame } from './helpers/stepFrames';
 import { playTurnScene } from './helpers/turn_scene';
@@ -15,6 +23,7 @@ import * as demand from './helpers/make_demands';
 import * as duel from './helpers/propose_duel';
 import * as chron from './helpers/chronicle_histories';
 import * as seek from './helpers/seek_answers';
+import * as liaise from './helpers/clandestinely_liaise';
 import { E2E } from './baseUrl';
 import {
 	seedECGame,
@@ -55,6 +64,7 @@ const track = cleanupGameAfterEach();
 closeContextsAfterEach();
 closeWarContexts();
 chron.closeContextsAfterEach();
+liaise.closeContextsAfterEach();
 demand.cleanupAfterEach();
 duel.cleanupDuelsAfterEach();
 
@@ -1090,4 +1100,249 @@ test('Chronicle Histories: a cast puts the roll up with its move, at every seat'
 	const cast = pages.alice.getByRole('button', { name: 'Set the scene & gather your dice' });
 	// The form is named by its field: the tapped button reads "…" until its request answers.
 	await expectCastInOne(pages, 'Set the scene (this goes to the chat)', () => cast.click());
+});
+
+// A war's move changes the war and who it waits on together. The page reads the wars apart from the move's
+// messages, so it reads them before it draws them: with those reads slow, the old step stays, whole.
+
+/** Holds back every read of a war or of the wars, from now on, by a round trip to production and more. */
+async function slowWarReads(page: Page, ms = 600) {
+	await page.route(/\/api\/(tables\/\d+\/wars|plans\/\d+\/war-state)$/, async (route) => {
+		await new Promise((r) => setTimeout(r, ms));
+		await route.fallback().catch(() => {});
+	});
+}
+
+/** A war at its cost of battle, open at every seat with the war reads slowed, and recording. */
+async function warAtPayment(browser: Browser, opts: Parameters<typeof warAtCostRow>[1]) {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	await warAtCostRow(g, opts);
+	const pages = {} as Record<Seat, Page>;
+	for (const n of SEATS) {
+		pages[n] = await g.ctx[n].newPage();
+		await visitTable(pages[n], g.gameID);
+		await expect(pages[n].locator('.war-area .owed-line').first()).toBeVisible();
+	}
+	for (const n of SEATS) await slowWarReads(pages[n]);
+	for (const n of SEATS) await animationsDone(pages[n]);
+	for (const n of SEATS) await recordFrames(pages[n]);
+	return { g, pages };
+}
+
+/** `who` pays against `opponent` by tearing their holding, over the API. */
+async function pay(g: WarGame, who: Seat, opponent: Seat) {
+	const holding = await assetNamed(g, `${who}'s holding`);
+	const res = await g.ctx[who].request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+		data: { opponent_id: g.ids[opponent], choice: 'break_asset', marginalia_id: holding.marginalia[0].id },
+	});
+	expect(res.status(), await res.text()).toBe(200);
+}
+
+/** The steps a war's payment list went through at a seat. */
+const costs = async (page: Page) => changes(await framesOf(page), (f) => f.cost);
+
+test('a payment passing the cost on: the old list, then the new one with its form, at every seat', async ({
+	browser,
+}) => {
+	const { pages } = await warAtPayment(browser, { faces: { alice: 2, bob: 3 } });
+	const form = pages.bob.getByRole('group', { name: 'Your cost of battle' });
+	await form.getByRole('button', { name: 'alice', exact: true }).click();
+	await form.locator('.card', { hasText: "bob's holding" }).locator('.m-tap').click();
+	await form.getByRole('button', { name: 'Pay cost' }).click();
+	for (const n of SEATS) await expect(pages[n].locator('.war-area .owed-line')).toHaveCount(1);
+
+	const old = "2 bob's cost of battle: Pay cost";
+	const next = "1 alice's cost of battle: Pay cost";
+	expect.soft(await costs(pages.carol), 'the watcher').toEqual([old, next]);
+	expect.soft(await costs(pages.alice), 'the next payer').toEqual([old, '1 Your cost of battle: Pay cost']);
+	// The payer's button works until the step moves: never the old form, free again.
+	expect
+		.soft(await costs(pages.bob), 'the payer')
+		.toEqual(['2 Your cost of battle: Pay cost', '2 Your cost of battle: …', next]);
+});
+
+test('two payments in quick succession: each list whole and in order, at every seat', async ({ browser }) => {
+	const { g, pages } = await warAtPayment(browser, {
+		enemies: ['bob', 'carol'],
+		faces: { alice: 2, bob: 3, carol: 1 },
+	});
+	expect(await frontPayer(g)).toBe('carol');
+	await pay(g, 'carol', 'alice');
+	await pay(g, 'bob', 'alice');
+	for (const n of SEATS) await expect(pages[n].locator('.war-area .owed-line')).toHaveCount(2);
+
+	const whose = (who: Seat, at: Seat) => (who === at ? 'Your' : `${who}'s`);
+	for (const n of SEATS) {
+		const state = (owed: number, payer: Seat) => `${owed} ${whose(payer, n)} cost of battle: Pay cost`;
+		const seen = await costs(pages[n]);
+		// The middle one may be passed over, when both answers are in together.
+		const all = [state(4, 'carol'), state(3, 'bob'), state(2, 'alice')];
+		expect.soft([all, [all[0], all[2]]], `${n}: ${seen.join(' → ')}`).toContainEqual(seen);
+	}
+});
+
+// A read of the wars that outlasts the cap: the move is drawn without it, the new heading over the old war, and
+// the panel's own read brings that right. When the slow one does answer it is the older, and takes nothing back.
+test('a read of the wars that answers after the cap takes nothing back, at a watcher', async ({ browser }) => {
+	const { g, pages } = await warAtPayment(browser, {
+		enemies: ['bob', 'carol'],
+		faces: { alice: 2, bob: 3, carol: 1 },
+	});
+	const { alice } = pages;
+	let answerList = () => {};
+	const listDue = new Promise<void>((r) => (answerList = r));
+	let lists = 0;
+	await alice.route(/\/api\/tables\/\d+\/wars$/, async (route) => {
+		if (++lists > 1) return; // no later read of the list answers
+		const response = await route.fetch(); // the war as it was after the first payment
+		await listDue;
+		await route.fulfill({ response });
+	});
+	let readOwn = () => {};
+	const ownDue = new Promise<void>((r) => (readOwn = r));
+	await alice.route(/\/api\/plans\/\d+\/war-state$/, async (route) => {
+		await ownDue;
+		await route.fallback().catch(() => {});
+	});
+	const owed = alice.locator('.war-area .owed-line');
+
+	await pay(g, 'carol', 'alice');
+	await expect(alice.locator('.step-heading .who-line .layer.current')).toContainText('bob', { timeout: 10_000 });
+	await expect(owed, 'the cap: the new heading over the old war').toHaveCount(4);
+	readOwn();
+	await expect(owed).toHaveCount(3);
+	await pay(g, 'bob', 'alice');
+	await expect(owed).toHaveCount(2, { timeout: 10_000 });
+
+	const answered = alice.waitForResponse(/\/wars$/);
+	answerList();
+	await (await answered).finished();
+	await afterTwoFrames(alice);
+	const lines = changes(await framesOf(alice), (f) => f.cost.split(' ')[0]);
+	expect(lines).toEqual(['4', '3', '2']);
+	await alice.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+// Two payments inside the cap, the first read of the list still out: both moves are drawn at the cap, the panel
+// asks for its war, and the slow read answers before anything newer does. Taken by the panel, it would drop the
+// panel's own newer answer and leave the payer with three payments and no form.
+test('two payments, then the cap: a slow read of the list leaves the next payer their form', async ({ browser }) => {
+	const { g, pages } = await warAtPayment(browser, {
+		enemies: ['bob', 'carol'],
+		faces: { alice: 2, bob: 3, carol: 1 },
+	});
+	const { alice } = pages;
+	let answerSlow = () => {};
+	const slowDue = new Promise<void>((r) => (answerSlow = r));
+	let answerRest = () => {};
+	const restDue = new Promise<void>((r) => (answerRest = r));
+	let lists = 0;
+	let read = false;
+	await alice.route(/\/api\/tables\/\d+\/wars$/, async (route) => {
+		const mine = ++lists;
+		if (mine === 2) return; // the second move's read never answers
+		if (mine === 1) {
+			const response = await route.fetch(); // the war after the first payment
+			read = true;
+			await slowDue;
+			return route.fulfill({ response });
+		}
+		await restDue;
+		await route.fallback().catch(() => {});
+	});
+	await alice.route(/\/api\/plans\/\d+\/war-state$/, async (route) => {
+		await restDue;
+		await route.fallback().catch(() => {});
+	});
+
+	await pay(g, 'carol', 'alice');
+	await expect.poll(() => read).toBe(true);
+	await pay(g, 'bob', 'alice');
+	await expect.poll(() => lists).toBe(2);
+	await expect(alice.locator('.step-heading .who-line .layer.current')).toContainText('Your move', {
+		timeout: 10_000, // the cap
+	});
+	const answered = alice.waitForResponse(/\/wars$/);
+	answerSlow();
+	await (await answered).finished();
+	await afterTwoFrames(alice);
+	answerRest();
+	await expect(alice.locator('.war-area .owed-line')).toHaveCount(2);
+	const form = alice.getByRole('group', { name: 'Your cost of battle' });
+	await expect(form.locator('button.primary')).toHaveText('Pay cost');
+	await alice.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+// Nothing about a proposal can be told from the war already on screen, so the panel takes the page's.
+test('peace terms proposed: the terms and their vote arrive with the heading, at the voter and a watcher', async ({
+	browser,
+}) => {
+	const { g, pages } = await warAtPayment(browser, { faces: { alice: 2, bob: 3 } });
+	const res = await g.ctx.bob.request.post(`/api/plans/${g.planID}/propose-peace`, {
+		data: { terms: 'A hostage each way.' },
+	});
+	expect(res.status(), await res.text()).toBe(200);
+	for (const n of SEATS) await expect(pages[n].locator('.war-area').getByText('A hostage each way.')).toBeVisible();
+
+	for (const n of ['alice', 'carol'] as const) {
+		expect.soft(await costs(pages[n]), n).toEqual(["2 bob's cost of battle: Pay cost", '2 no form + Accept']);
+	}
+});
+
+// A declaration opens the delay vote, which draws the war's panel: the page reads the wars and the panel's code
+// before it opens. The reveal is the widget's own read, after.
+test('a war declared: the preparing, then the sides, then the vote, at every seat', async ({ browser }) => {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	await runWarScene(g);
+	const pages = {} as Record<Seat, Page>;
+	for (const n of SEATS) {
+		pages[n] = await g.ctx[n].newPage();
+		await visitTable(pages[n], g.gameID);
+	}
+	const { alice } = pages;
+	await alice.getByText('Make War', { exact: true }).click();
+	await alice.getByRole('button', { name: 'bob', exact: true }).click();
+	await alice.getByPlaceholder('Casus belli, opening move, rally cry, et cetera').fill('Insulted.');
+	for (const n of SEATS) {
+		await slowWarReads(pages[n]);
+		await pages[n].route(/\/(_app\/immutable|api\/reveals)\//, async (route) => {
+			await new Promise((r) => setTimeout(r, 600));
+			await route.fallback().catch(() => {});
+		});
+	}
+	for (const n of SEATS) await animationsDone(pages[n]);
+	for (const n of SEATS) await recordFrames(pages[n]);
+	await alice.getByRole('button', { name: 'Prepare Make War' }).click();
+	for (const n of SEATS) await expect(pages[n].locator('.war-area .face-row')).toBeVisible({ timeout: 15_000 });
+
+	for (const n of SEATS) {
+		const steps = changes(await framesOf(pages[n]), (f) => `${f.step}${f.war ? ` ${f.war}` : ''}`);
+		expect.soft(steps, `${n}: the step on screen`).toEqual(['prep', 'card sides+loading', 'card vote+sides']);
+		await pages[n].unrouteAll({ behavior: 'ignoreErrors' });
+	}
+});
+
+test('a Liaise declared: its delay vote opens with its panel in, at every seat', async ({ browser }) => {
+	const g = await liaise.seedLiaise(browser, 'none');
+	track(g.gameID);
+	const pages = {} as Record<Seat, Page>;
+	for (const n of SEATS) {
+		pages[n] = await g.ctx[n].newPage();
+		await visitTable(pages[n], g.gameID);
+		await pages[n].route(/\/_app\/immutable\//, async (route) => {
+			await new Promise((r) => setTimeout(r, 600));
+			await route.fallback().catch(() => {});
+		});
+	}
+	for (const n of SEATS) await recordFrames(pages[n]);
+	await liaise.prepareLiaison(g);
+	for (const n of SEATS) await expect(pages[n].locator('.face-row')).toBeVisible({ timeout: 15_000 });
+
+	for (const n of SEATS) {
+		const frames = await framesOf(pages[n]);
+		expect.soft(frames.filter((f) => f.loading).length, `${n}: frames with “Loading…”`).toBe(0);
+		await pages[n].unrouteAll({ behavior: 'ignoreErrors' });
+	}
 });
