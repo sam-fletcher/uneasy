@@ -348,6 +348,11 @@
 	gap: var(--space-3);
 }
 
+/* The help row and the three tracks, as one box that rises when they land: the section's own gap. */
+.prep-section .prep-rows {
+	gap: var(--space-3);
+}
+
 /* A track (or Refresh): its heading line, then its rows. */
 .plan-track {
 	display: flex;

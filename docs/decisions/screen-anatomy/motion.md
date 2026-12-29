@@ -31,3 +31,14 @@ Dice board, page `p6`. For the player who tapped only; the same change made by s
 - **A finished step does not fold into a line (`D6-12`, the earlier `MO1-51`).** Most steps leave no finished line to fold into, so each plan would need one written, and the page would change height under the player's thumb. The one step that did become a line is the roll, and its sheet covers that moment.
 - **When your tap is the last before a roll, only the sheet moves (`D6-21`).** Play changes behind it without motion and is there when you leave it. The rule: nothing moves behind a sheet.
 - **Reduced motion (`D6-22`, `D6-23`):** the dim and the change of step are 120 ms fades, with no rise.
+
+## A step that opens a new panel (owner, 2026-12-29)
+
+**New panels settle in after your own move** (the owner's words, choosing the work). The design session never drew it; the words settle that a new panel's body settles in the way a new step does, with everything ruled above: only for the player who tapped, only if the step was theirs, someone else's already faded, headings still, nothing behind a sheet. A view that a new phase brings is not a panel, and arrives still (the coordinator, 2026-12-29).
+
+**The coordinator's choices, not the owner's** (2026-12-29), both differences from the ruled change of step:
+
+- **The old panel goes in one frame.** It does not fade out (`D6-13` has yours fading over 100 ms). Carrying a picture of it across panels was tried on paper and in a prototype and turned down: the panels are replaced in too many ways for one rule to say when the old one has gone (two wars, one of which leaves; a second delayed newcomer), specs and helpers find a panel by its class and would find two, and the page's scroll to the top moves the picture.
+- **So the new body starts to rise at once,** not 80 ms in: with nothing fading, the wait would be a blank.
+
+Also the coordinator's: in the preparation step only the plan rows, with the help row above them, rise as they land, never Refresh or the heading, and not once Refresh has been opened. How it is built: [the style guide's motion page](../../style/motion.md), "Right after your own move".

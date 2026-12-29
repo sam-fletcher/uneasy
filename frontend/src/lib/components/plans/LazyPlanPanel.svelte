@@ -9,6 +9,7 @@
 	import ReAimPanel from './ReAimPanel.svelte';
 	import { parseResolutionData } from './shared';
 	import { provideScreenPlayer } from '#lib/screenPlayerContext.js';
+	import { setStepRise, useStepRise } from '#lib/motion/stepRise.js';
 
 	interface Props {
 		planType: PlanType;
@@ -26,6 +27,14 @@
 		() => ctx.currentPlayerID,
 		() => ctx.copy === true,
 	);
+
+	// A panel whose code isn't here yet shows `Loading…`, still; its card rises when it is drawn
+	// (lib/motion/stepRise.ts), so whether it should is asked now.
+	const rise = useStepRise();
+	if (untrack(() => !loadedPanel(planType))) {
+		const drawn = rise.later();
+		setStepRise({ due: drawn, later: () => drawn });
+	}
 
 	// Starts as the panel when its chunk is already in hand, so it is drawn in its first frame.
 	let Comp = $state<Component<PlanPanelProps> | null>(untrack(() => loadedPanel(planType) ?? null));

@@ -184,8 +184,15 @@ test('scene setup: the focus player fills it in; a watcher sees the same form, m
 	// already there, so it is not asserted here; that it does nothing when pressed is scene_setup_copy.spec.ts.)
 	// The copy is muted as a whole (ruled 2026-12-08, accepting the faint words' lower contrast), and
 	// alice's own form is not.
-	expect(await form(bob.page).evaluate((el) => getComputedStyle(el).opacity)).toBe('0.8');
-	expect(await form(alice.page).evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+	// Measured through its ancestors: the fade sits on whichever box is the copy's child, here the
+	// one the panel rises in (lib/motion/stepRise.ts).
+	const solidity = (form: Element) => {
+		let opacity = 1;
+		for (let el: Element | null = form; el; el = el.parentElement) opacity *= Number(getComputedStyle(el).opacity);
+		return opacity;
+	};
+	expect(await form(bob.page).evaluate(solidity)).toBeCloseTo(0.8);
+	expect(await form(alice.page).evaluate(solidity)).toBe(1);
 
 	// ── Picking a place and typing one are alternatives ──────────────────────
 	// Alice's own holding is the first card under Where. Picking it clears the

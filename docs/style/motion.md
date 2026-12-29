@@ -62,7 +62,8 @@ that lands in that window moves too.
 | what moves | as built |
 |---|---|
 | the copy dims as the move passes on | `motion/copyDim.ts`, on the phase column, sets `data-dimming` on a `data-watching` switch that turns on; `app.css` fades it in |
-| the next step settles into your place | `shared/StepCell.svelte`, in the plan's card and the Shake-Up: a picture of the old body (`leavingCopy`, inert) fades over the new one as it rises. It moves only if the step was yours when the tap went out. The Shake-Up's cell also lets go of the scroll as a step is replaced (`releaseScroll`), moving or not |
+| the next step settles into your place | `shared/StepCell.svelte`, in the plan's card and the Shake-Up: a picture of the old body (`leavingCopy`, inert) fades over the new one as it rises, from 80 ms. It moves only if the step was yours when the tap went out. The Shake-Up's cell also lets go of the scroll as a step is replaced (`releaseScroll`), moving or not |
+| a new panel's body rises into place | `motion/stepRise.ts`, in the Main Event: see "A new panel" below |
 | your name lands on the tile you claimed | `PrologueView`; the clock and the heading wait there for the claim sheet to close, so they go as the page dims |
 
 **A plan panel with more than one body says which it is drawing** (`…Body` in
@@ -74,15 +75,37 @@ chain matches. A new step inside a plan needs its key there, or it arrives in
 one frame. Host Festivity and the re-aim step have one body and never settle;
 Make War has no card and only dims.
 
+**A new panel.** When your tap opens a different panel (a scene, scene setup, the
+preparation step, a plan's card or the re-aim's, a delay or ending vote, the main
+character choice, a late arrival, a war's takeover), its body rises as it mounts:
+8px and a fade, 220 ms, ease-out, from the first frame; under reduced motion a
+120 ms fade. The old panel goes in one frame. Headings and finished lines arrive
+still, and someone else's step rises already grey. The timings are in
+`motion/stepRise.css`.
+
+- **Mounting is the trigger,** so a new panel asks for it where it is drawn:
+  `use:riseIn={stepRise.later()}` on a box of its own (`data-watching` has none
+  to animate), inside any `{#key}` that means a new step and outside one that
+  only means a new copy. A plan's card needs nothing: its `StepCell` does it,
+  and a card that mounts with its roll open stays still.
+- **Whose step it was** is noted once, in `MainEventView` (`provideStepRise`), as
+  the tap goes out. With nothing providing it, nothing rises: the Shake-Up's
+  cell mounting, and every view a new phase brings, arrive still.
+- **A body drawn after its panel** (a plan panel still `Loading…`, the plan rows
+  waiting on eligibility) takes the answer from when the panel arrived
+  (`StepRise.later`). `Loading…`, the eligibility wait and Refresh stay still,
+  and so do the rows (one box, with the
+  help row above them) if Refresh has been opened meanwhile.
+- **Not a new step, so nothing rises:** a war's sheet opening, a pane or tab
+  switch (panes stay mounted), a resync (the watch gate is closed).
+
 **Nothing moves behind a sheet:** what covers the table calls `ownMove.cover()`
 and calls the function it returns when it goes. The table page does, for as long
 as the roll's sheet is up.
 
-**Ruled, not built yet:** the settling of a step that opens a new panel
-([motion-after-your-own-move](../work/next/motion-after-your-own-move.md)).
-It arrives in one frame today. The red badge, the blue dot and an arriving
-chat message don't move: they are other people's changes (the coordinator's
-reading of the owner's 2026-12-27 rule).
+The red badge, the blue dot and an arriving chat message don't move: they are
+other people's changes (the coordinator's reading of the owner's 2026-12-27
+rule).
 
 **No playing cards.** Suits and card faces were retired from the game UI on
 2026-08-04 (`adr/PROLOGUE_UX_ROUND2_PLAN.md`, decision 1 + the Session 3

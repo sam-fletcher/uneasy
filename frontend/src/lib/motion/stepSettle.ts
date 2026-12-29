@@ -1,6 +1,6 @@
 // stepSettle.ts — the plan's next step taking the place of yours (owner, 2026-12-27, DECISIONS
 // "Motion", "Right after your own move"): when it happens, and the picture of the old one that fades
-// out over the new. shared/StepCell.svelte draws it.
+// out over the new. shared/StepCell.svelte draws it, and stepRise.ts has the new one's rise.
 //
 // The old body is a copy of its elements, not the component kept alive: nothing a panel does as it
 // mounts or leaves (claims, reads, listeners, drafts, focus) happens twice.
@@ -32,7 +32,7 @@ export function leavingCopy(body: HTMLElement, wasCopy: boolean): HTMLElement {
 		field.value = typed[i].value;
 		field.checked = typed[i].checked;
 	});
-	ghost.classList.remove('step-rising');
+	ghost.classList.remove('step-rising', 'step-after-old');
 	ghost.classList.add('step-ghost');
 	ghost.classList.toggle('was-copy', wasCopy);
 	ghost.inert = true;
