@@ -230,3 +230,33 @@ SELECT c.* FROM war_surrender_claims c
 JOIN wars w ON w.id = c.war_id
 WHERE w.game_id = $1 AND c.fulfilled_at IS NULL
 ORDER BY c.id;
+
+-- The war views load a whole game's war tables at once (db/gen/warbatch.go). Each of these reads for
+-- every war of the game what a query above reads for one, in the same order within a war (costs
+-- made at the same instant now in id order): ListWarParticipants, the costs of ListBattleCostsForRow
+-- on every row, GetOpenPeaceProposal and ListPeaceVotes.
+
+-- name: ListWarParticipantsByGame :many
+SELECT p.* FROM war_participants p
+JOIN wars w ON w.id = p.war_id
+WHERE w.game_id = $1
+ORDER BY p.war_id, p.side, p.player_id;
+
+-- name: ListBattleCostsByGame :many
+SELECT c.* FROM war_battle_costs c
+JOIN wars w ON w.id = c.war_id
+WHERE w.game_id = $1
+ORDER BY c.war_id, c.created_at, c.id;
+
+-- name: ListOpenPeaceProposalsByGame :many
+SELECT p.* FROM war_peace_proposals p
+JOIN wars w ON w.id = p.war_id
+WHERE w.game_id = $1 AND p.status = 'open'
+ORDER BY p.id DESC;
+
+-- name: ListPeaceVotesByGame :many
+SELECT v.* FROM war_peace_votes v
+JOIN war_peace_proposals p ON p.id = v.proposal_id
+JOIN wars w ON w.id = p.war_id
+WHERE w.game_id = $1
+ORDER BY v.proposal_id, v.player_id;

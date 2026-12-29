@@ -335,13 +335,19 @@ type mwJoinRefusalError struct {
 
 func (e mwJoinRefusalError) Error() string { return e.msg }
 
+// mwJoinWindow is the join window's rule, from the row state (or as far down its chain as the cost
+// of battle, gatesToBattleCost) and the war's outstanding costs. See mwJoinWindowOpen.
+func mwJoinWindow(rs model.RowState, missing []gamepkg.BattleCostKey) bool {
+	return len(missing) > 0 && rs.Kind == model.RowStateAwaitBattleCost
+}
+
 // mwJoinWindowOpen is the window a war under way can be joined in: the game is at
 // the cost of battle (the row state, so nothing above it in the chain, such as an open
 // roll, the endgame vote or a surrender claim, is holding the table) AND this war still
 // owes a cost this row. Both matter: the ruling is that a joiner's break can't land
 // inside anything else, and a war that has paid its cost has no step left to join.
 // `missing` is this war's outstanding costs on the row being played. The war-state view
-// reads the same function, so the chips and the refusal agree.
+// decides by the same rule (mwJoinWindow), so the chips and the refusal agree.
 func mwJoinWindowOpen(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -355,7 +361,7 @@ func mwJoinWindowOpen(
 	if err != nil {
 		return false, err
 	}
-	return rs.Kind == model.RowStateAwaitBattleCost, nil
+	return mwJoinWindow(rs, missing), nil
 }
 
 // mwJoinDuringDelayVote adds a free joiner to the delay vote, in one transaction
