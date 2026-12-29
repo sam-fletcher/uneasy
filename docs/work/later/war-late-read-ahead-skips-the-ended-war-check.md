@@ -16,6 +16,6 @@ other.
 The cap is within reach: one war's list is 24 database round trips and two wars' is 56 (measured 2026-12-29),
 against about 25ms a trip on the live site.
 
-Likely fix: have the late write wait behind a held frame, as `refreshWars`'s does (`war: true`). The page's
-resync makes the same write itself, and can do so while a frame is held: queueing that one would draw the
-resync's row state over the old list, so the fix has to tell the two apart.
+Likely fix: have a late write wait behind a held frame, as `refreshWars`'s does. The hand-off already tells the
+write it is late (`AheadWrite` in `lib/handOff.ts`), so `war: late` in the write `useReadAhead` builds would do
+it, with the resync's write in time left alone (not tried).
