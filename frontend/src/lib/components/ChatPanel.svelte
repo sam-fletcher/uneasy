@@ -2673,6 +2673,7 @@
 	}
 
 	.feed {
+		position: relative;
 		flex: 1;
 		overflow-y: auto;
 		/* loadOlder holds the reader's place itself when older posts go in above them.
@@ -3287,6 +3288,7 @@
 	/* A history window can't hold an unsent message: a short list of its own above the box,
 	   which scrolls so the history keeps most of the screen. */
 	.above-box {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);

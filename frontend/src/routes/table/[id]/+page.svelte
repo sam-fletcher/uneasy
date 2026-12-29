@@ -2471,6 +2471,7 @@
 	   its heading, which is the 44px the Events list starts with (RecordHeading), so the heading
 	   doesn't jump as you switch tabs. */
 	.record-list {
+		position: relative;
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
