@@ -1,0 +1,134 @@
+{
+  "wars": [
+    {
+      "war_id": 1,
+      "origin_plan_id": 1,
+      "status": "active",
+      "started_at_row": 1,
+      "ended_at_row": null,
+      "end_reason": null,
+      "current_row": 2,
+      "participants": [
+        {
+          "player_id": 1,
+          "side": 1,
+          "joined_at_row": 1,
+          "surrendered_at_row": null
+        },
+        {
+          "player_id": 2,
+          "side": 2,
+          "joined_at_row": 1,
+          "surrendered_at_row": null
+        },
+        {
+          "player_id": 3,
+          "side": 2,
+          "joined_at_row": 1,
+          "surrendered_at_row": null
+        }
+      ],
+      "battle_costs": [],
+      "outstanding_costs": [
+        {
+          "payer_id": 3,
+          "opponent_id": 1
+        },
+        {
+          "payer_id": 2,
+          "opponent_id": 1
+        },
+        {
+          "payer_id": 1,
+          "opponent_id": 2
+        },
+        {
+          "payer_id": 1,
+          "opponent_id": 3
+        }
+      ],
+      "waits_on_older_war": false,
+      "open_proposal": null,
+      "open_claims": [],
+      "join_open": true,
+      "short_to_join": [
+        {
+          "player_id": 4,
+          "side": 1,
+          "reason": "You need an asset left for each opponent to join this side."
+        },
+        {
+          "player_id": 4,
+          "side": 2,
+          "reason": "You need an asset left for each opponent to join this side."
+        }
+      ],
+      "next_join_row": 3
+    }
+  ]
+}
+{
+  "war_id": 1,
+  "origin_plan_id": 1,
+  "status": "active",
+  "started_at_row": 1,
+  "ended_at_row": null,
+  "end_reason": null,
+  "current_row": 2,
+  "participants": [
+    {
+      "player_id": 1,
+      "side": 1,
+      "joined_at_row": 1,
+      "surrendered_at_row": null
+    },
+    {
+      "player_id": 2,
+      "side": 2,
+      "joined_at_row": 1,
+      "surrendered_at_row": null
+    },
+    {
+      "player_id": 3,
+      "side": 2,
+      "joined_at_row": 1,
+      "surrendered_at_row": null
+    }
+  ],
+  "battle_costs": [],
+  "outstanding_costs": [
+    {
+      "payer_id": 3,
+      "opponent_id": 1
+    },
+    {
+      "payer_id": 2,
+      "opponent_id": 1
+    },
+    {
+      "payer_id": 1,
+      "opponent_id": 2
+    },
+    {
+      "payer_id": 1,
+      "opponent_id": 3
+    }
+  ],
+  "waits_on_older_war": false,
+  "open_proposal": null,
+  "open_claims": [],
+  "join_open": true,
+  "short_to_join": [
+    {
+      "player_id": 4,
+      "side": 1,
+      "reason": "You need an asset left for each opponent to join this side."
+    },
+    {
+      "player_id": 4,
+      "side": 2,
+      "reason": "You need an asset left for each opponent to join this side."
+    }
+  ],
+  "next_join_row": 3
+}
