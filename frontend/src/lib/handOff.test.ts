@@ -897,7 +897,7 @@ describe('inSendOrder', () => {
 		return { read, written, runOut, waits: () => caps.length };
 	}
 
-	it('a held answer does not land over a newer one already on the page, a failure among them', () => {
+	it('a held answer does not land over a newer one already on the page', () => {
 		const r = reader();
 		r.read()('older, war over', war(2)); // would take the war: waits
 		r.read()('a failed read');
@@ -905,6 +905,22 @@ describe('inSendOrder', () => {
 		r.runOut();
 
 		expect(r.written).toEqual(['a failed read', 'the list again']);
+	});
+
+	it('a failed read is no answer: an older good one, still out, lands after it', () => {
+		const written: string[] = [];
+		const send = inSendOrder((read) => read.apply());
+		const older = send();
+		const newer = send();
+		newer({ failed: true, apply: () => written.push('the failure') });
+		older({ apply: () => written.push('the older answer') });
+		expect(written).toEqual(['the failure', 'the older answer']);
+		// One sent after a good answer has landed does not bring its failure back.
+		const later = send();
+		const last = send();
+		last({ apply: () => written.push('newest') });
+		later({ failed: true, apply: () => written.push('a late failure') });
+		expect(written.slice(2)).toEqual(['newest']);
 	});
 
 	it('a held answer still lands while the newer read is out', () => {

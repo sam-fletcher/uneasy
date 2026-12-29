@@ -72,6 +72,9 @@ export interface StepRead {
 	/** A read of a war or of the wars that was asked for on its own (not ahead of a frame). Answering
 	 *  while a frame waits for its wars, it goes in behind it: it may already say what that frame says. */
 	war?: boolean;
+	/** The read did not answer: it lands (an error to show) but does not count as an answer
+	 *  (`inSendOrder`). */
+	failed?: boolean;
 	apply: () => void;
 }
 
@@ -292,7 +295,8 @@ export function within(
 /**
  * Latest-wins for a reader of its own (the wars, one war): call the returned function as each read
  * goes out, and give its answer to what that returns. Once a newer answer is on the page, an older
- * one neither starts a wait nor lands after it, though a wait is what made it late.
+ * one neither starts a wait nor lands after it, though a wait is what made it late. A failed read
+ * (`failed`) is no answer: it leaves an older one, still out, free to land.
  */
 export function inSendOrder(land: (read: StepRead) => void) {
 	let sent = 0;
@@ -305,7 +309,7 @@ export function inSendOrder(land: (read: StepRead) => void) {
 				...read,
 				apply: () => {
 					if (mine < applied) return;
-					applied = mine;
+					if (!read.failed) applied = mine;
 					read.apply();
 				},
 			});

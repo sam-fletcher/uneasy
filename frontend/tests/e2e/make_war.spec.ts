@@ -1946,6 +1946,48 @@ test('a tab that wakes to a payment passed on draws the new list with the new he
 	}
 });
 
+// Two of the panel's reads out, and the newer one fails: the older still answers, and is the newer war than the
+// one on screen. It is drawn, not thrown away for an error that stays until the retry, three seconds on.
+test('a failed read of the war leaves an older good one, still out, free to land, at two seats', async ({
+	browser,
+}) => {
+	const g = await game(browser);
+	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
+	const pages = {} as Record<'alice' | 'carol', Page>;
+	const sockets = [] as Awaited<ReturnType<typeof sleepySocket>>[];
+	for (const n of ['alice', 'carol'] as const) {
+		pages[n] = await g.ctx[n].newPage();
+		sockets.push(await sleepySocket(pages[n]));
+		await visitTable(pages[n], g.gameID);
+		await expect(pages[n].locator('.owed-line')).toHaveCount(2);
+	}
+	for (const s of sockets) s.sleep();
+	await payBreak(g, 'bob', 'alice', "bob's holding");
+	for (const n of ['alice', 'carol'] as const) {
+		const page = pages[n];
+		let reads = 0;
+		await page.route(/\/api\/plans\/\d+\/war-state$/, async (route) => {
+			const mine = ++reads;
+			if (mine > 2) return void (await route.fallback().catch(() => {}));
+			if (mine === 2) {
+				await new Promise((r) => setTimeout(r, 200));
+				return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' });
+			}
+			const response = await route.fetch();
+			await new Promise((r) => setTimeout(r, 900));
+			await route.fulfill({ response });
+		});
+		expectFailedRequest({ status: 500, path: /\/api\/plans\/\d+\/war-state$/ });
+		const ask = () => page.evaluate(() => window.dispatchEvent(new CustomEvent('uneasy:war.battle_cost_paid')));
+		await ask();
+		await ask();
+		// Both are in well before the retry.
+		await expect(page.locator('.owed-line'), n).toHaveCount(1, { timeout: 2000 });
+		await expect(page.getByText('down', { exact: true }), n).toHaveCount(0, { timeout: 500 });
+		await dropRoutes(page);
+	}
+});
+
 /** alice with a payment against bob and one against carol, the two ahead of her paid: her form stays after the
  *  first. `pay` taps through it. */
 async function twoToPay(browser: Parameters<typeof seedWarGame>[0]) {

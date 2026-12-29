@@ -103,6 +103,10 @@
 	// before that is older than what is drawn, and is dropped when it answers, whatever it answers: a
 	// failure of it too, which would put up an error over a war that is drawn right.
 	let swaps = 0;
+	/** Reads sent, and the newest of them that failed. An older one, still out, may land its war after that
+	 *  failure (`failed`), and leaves the retry waiting. */
+	let asked = 0;
+	let lost = 0;
 	async function refreshWar(isRetry = false) {
 		if (!isRetry) retry.fresh();
 		if (!plan) return;
@@ -115,6 +119,7 @@
 			return;
 		}
 		const landRead = warReads();
+		const mine = ++asked;
 		const sentAt = swaps;
 		const heard = ctx.warsReadAhead;
 		// Older than what has been put on screen since, whatever it answers.
@@ -135,14 +140,18 @@
 					if (older()) return;
 					war = next;
 					warError = '';
-					retry.succeeded();
+					if (mine > lost) retry.succeeded();
 				},
 			});
 		} catch (e) {
 			// A read older than the war on screen says nothing about it by failing either.
 			if (older()) return;
+			// A 404 is an answer (there is no war); anything else is none, and leaves an older read free.
+			const none = e instanceof ApiError && e.status === 404;
+			if (!none) lost = Math.max(lost, mine);
 			landRead({
 				war: true,
+				failed: !none,
 				apply: () => {
 					if (older()) return;
 					// 404 just means the war row hasn't been created yet — fine.
@@ -151,7 +160,7 @@
 					// two wordings for it (plan_make_war.go, wars.go). A third that
 					// didn't happen to contain "no war" would have started showing a
 					// spurious error here.
-					if (e instanceof ApiError && e.status === 404) {
+					if (none) {
 						war = null;
 						return;
 					}
