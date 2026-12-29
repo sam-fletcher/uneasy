@@ -8,12 +8,16 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -123,9 +127,12 @@ func assertWarReadsMatch(t *testing.T, q *dbgen.Queries, got *dbgen.WarReads, tg
 	same("listed wars", listed, err, got.Listed, nil)
 	active, err := q.ListActiveWarsByGame(ctx, gameID)
 	same("active wars", active, err, got.Active, nil)
-	same("active wars by method", active, nil, got.Active, nil)
+	haveActive, haveErr := got.ListActiveWarsByGame(ctx, gameID)
+	same("active wars by method", active, nil, haveActive, haveErr)
 	rankings, err := q.ListRankingsByGame(ctx, gameID)
 	same("rankings", rankings, err, got.Rankings, nil)
+	haveRankings, haveErr := got.ListRankingsByGame(ctx, gameID)
+	same("rankings by method", rankings, nil, haveRankings, haveErr)
 	players, err := q.GetPlayersByGame(ctx, gameID)
 	same("players", players, err, got.Players, nil)
 	assets, err := q.ListAssetsByGame(ctx, gameID)
@@ -244,54 +251,165 @@ func TestWarReadsMatchTheGeneratedQueries(t *testing.T) {
 	assert.Len(t, got.Active, 1)
 	assert.Len(t, got.Claims, 1)
 	assert.NotNil(t, got.OpenRoll)
+	assert.NotEmpty(t, got.Rankings)
+
+	// The reads are one game's: asked for another's, they refuse rather than answer with these.
+	wars2, err := got.ListActiveWarsByGame(ctx, other.Game.ID)
+	require.Error(t, err)
+	assert.Empty(t, wars2)
+	rankings, err := got.ListRankingsByGame(ctx, other.Game.ID)
+	require.Error(t, err)
+	assert.Empty(t, rankings)
 
 	_, err = q.WarReads(ctx, 0)
 	require.ErrorIs(t, err, pgx.ErrNoRows)
 }
 
-// Either war view answers 500 when the batch fails, and nothing of the error's text.
+// failsInBatch breaks the batch's statement named query when the database runs it, not before,
+// and sends it last: everything else is read, so only that answer is missing. Sent in place, the
+// statements behind it would be skipped too, and a war with no plan read is a 500 by itself.
+// query has no LIMIT of its own.
+type failsInBatch struct {
+	*pgxpool.Pool
+
+	query string
+	ran   bool
+}
+
+func (f *failsInBatch) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
+	i := slices.IndexFunc(b.QueuedQueries, func(qq *pgx.QueuedQuery) bool {
+		return strings.Contains(qq.SQL, "-- name: "+f.query+" ")
+	})
+	if i >= 0 {
+		qq := b.QueuedQueries[i]
+		qq.SQL += "\nLIMIT (SELECT -1)" // refused as it runs: LIMIT must not be negative
+		b.QueuedQueries = append(slices.Delete(b.QueuedQueries, i, i+1), qq)
+		f.ran = true
+	}
+	return f.Pool.SendBatch(ctx, b)
+}
+
+// getVia is a GET of one of h's paths through a server over q.
+func getVia(h *planLifecycle, q dbgen.DBTX, path string) *httptest.ResponseRecorder {
+	router := mountedRouter(&db.Store{Pool: h.pool, Q: dbgen.New(q)}, h.manager)
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.AddCookie(&http.Cookie{Name: "player_token", Value: h.tokens[0]})
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
+}
+
+// Either war view answers 500 when a statement of the batch fails, never a list with the ranks or
+// a war's rows missing, and nothing of the error's text.
 func TestWarViews_AFailedReadIsA500(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	planID, _, _, warRow := seedActiveWar(t, h)
 	h.jumpToRow(warRow + 1)
 
-	for _, path := range []string{
-		"/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + "/wars",
-		"/api/plans/" + strconv.FormatInt(planID, 10) + "/war-state",
-	} {
-		broken := &failingQuery{pool: h.pool, name: "ListPeaceVotesByGame"}
-		router := mountedRouter(&db.Store{Pool: h.pool, Q: dbgen.New(broken)}, h.manager)
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		req.AddCookie(&http.Cookie{Name: "player_token", Value: h.tokens[0]})
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, req)
+	for _, query := range []string{"ListRankingsByGame", "ListWarParticipantsByGame", "ListBattleCostsByGame"} {
+		for _, path := range []string{
+			"/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + "/wars",
+			"/api/plans/" + strconv.FormatInt(planID, 10) + "/war-state",
+		} {
+			broken := &failsInBatch{Pool: h.pool, query: query}
+			rec := getVia(h, broken, path)
 
-		require.Truef(t, broken.ran, "%s: the read never failed: %s", path, rec.Body)
-		assert.Equalf(t, http.StatusInternalServerError, rec.Code, "%s: %s", path, rec.Body)
-		assert.NotContains(t, rec.Body.String(), errReadFailed.Error(), path)
+			require.Truef(t, broken.ran, "%s %s: the read never failed: %s", query, path, rec.Body)
+			assert.Equalf(t, http.StatusInternalServerError, rec.Code, "%s %s: %s", query, path, rec.Body)
+			assert.NotContains(t, rec.Body.String(), "LIMIT", path)
+		}
 	}
 }
 
-// An open roll holds the row above the cost of battle, so the view offers no join while one is up.
-func TestWarViews_AnOpenRollClosesTheJoinWindow(t *testing.T) {
-	h := newPlanLifecycle(t, 5)
+// surrenderBetween lands a write between the batch's read of the war list and its read of the
+// claims: whichever is queued first is sent with everything before it, then write, then the rest.
+type surrenderBetween struct {
+	*pgxpool.Pool
+
+	write func()
+	ran   bool
+}
+
+func (s *surrenderBetween) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
+	first := slices.IndexFunc(b.QueuedQueries, func(qq *pgx.QueuedQuery) bool {
+		return strings.Contains(qq.SQL, "-- name: ListActiveOrClaimedWarsByGame ") ||
+			strings.Contains(qq.SQL, "-- name: ListOpenSurrenderClaimsByGame ")
+	})
+	if first < 0 {
+		return s.Pool.SendBatch(ctx, b)
+	}
+	head := &pgx.Batch{QueuedQueries: b.QueuedQueries[:first+1]}
+	if err := s.Pool.SendBatch(ctx, head).Close(); err != nil {
+		return pgx.FailedBatchResults(b, err)
+	}
+	s.write()
+	s.ran = true
+	return s.Pool.SendBatch(ctx, &pgx.Batch{QueuedQueries: b.QueuedQueries[first+1:]})
+}
+
+// A surrender that ends a war between two of the batch's statements leaves the war on the list:
+// read the claims first and the list would find it ended with no claim in hand, and drop it.
+func TestWarViews_ASurrenderDuringTheReadKeepsTheWar(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
 	ctx := context.Background()
-	planID, prepIdx, _, warRow := seedActiveWar(t, h)
+	planID, prepIdx, enemyIdx, warRow := seedActiveWar(t, h)
 	h.jumpToRow(warRow + 1)
 	war, err := h.q.GetWarByOriginPlan(ctx, planID)
 	require.NoError(t, err)
-	before, err := warState(ctx, h.q, war)
-	require.NoError(t, err)
-	require.True(t, before.JoinOpen)
 
-	row := h.currentRow()
-	_, err = h.q.CreateDiceRoll(ctx, dbgen.CreateDiceRollParams{
-		GameID: h.tg.Game.ID, RowNumber: &row, ActorID: h.tg.Players[prepIdx].ID, Difficulty: 3, Stage: stageVoting,
-	})
-	require.NoError(t, err)
+	racing := &surrenderBetween{Pool: h.pool, write: func() {
+		row := warRow + 1
+		require.NoError(t, h.q.EndWar(ctx, dbgen.EndWarParams{ID: war.ID, EndedAtRow: &row}))
+		require.NoError(t, h.q.CreateSurrenderClaim(ctx, dbgen.CreateSurrenderClaimParams{
+			WarID: war.ID, SurrenderedID: h.tg.Players[prepIdx].ID, ClaimantID: h.tg.Players[enemyIdx].ID,
+		}))
+	}}
+	rec := getVia(h, racing, "/api/tables/"+strconv.FormatInt(h.tg.Game.ID, 10)+"/wars")
 
-	during, err := warState(ctx, h.q, war)
-	require.NoError(t, err)
-	assert.False(t, during.JoinOpen)
-	assert.NotEmpty(t, during.OutstandingCosts)
+	require.True(t, racing.ran, "nothing landed between the two reads")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var body struct {
+		Wars []WarStateResponse `json:"wars"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	require.Len(t, body.Wars, 1, "the war dropped off the list")
+	assert.NotEmpty(t, body.Wars[0].OpenClaims)
+}
+
+// What holds the row above the cost of battle shuts the join window, so the view offers no join
+// the server would refuse: an open roll, or a surrender claim waiting while a war still owes.
+func TestWarViews_AHeldRowClosesTheJoinWindow(t *testing.T) {
+	for name, hold := range map[string]func(t *testing.T, h *planLifecycle, war dbgen.War, player int64){
+		"an open roll": func(t *testing.T, h *planLifecycle, _ dbgen.War, player int64) {
+			row := h.currentRow()
+			_, err := h.q.CreateDiceRoll(context.Background(), dbgen.CreateDiceRollParams{
+				GameID: h.tg.Game.ID, RowNumber: &row, ActorID: player, Difficulty: 3, Stage: stageVoting,
+			})
+			require.NoError(t, err)
+		},
+		"a surrender claim": func(t *testing.T, h *planLifecycle, war dbgen.War, player int64) {
+			require.NoError(t, h.q.CreateSurrenderClaim(context.Background(), dbgen.CreateSurrenderClaimParams{
+				WarID: war.ID, SurrenderedID: player, ClaimantID: h.tg.Players[0].ID,
+			}))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newPlanLifecycle(t, 5)
+			ctx := context.Background()
+			planID, prepIdx, _, warRow := seedActiveWar(t, h)
+			h.jumpToRow(warRow + 1)
+			war, err := h.q.GetWarByOriginPlan(ctx, planID)
+			require.NoError(t, err)
+			before, err := warState(ctx, h.q, war)
+			require.NoError(t, err)
+			require.True(t, before.JoinOpen)
+
+			hold(t, h, war, h.tg.Players[prepIdx].ID)
+
+			during, err := warState(ctx, h.q, war)
+			require.NoError(t, err)
+			assert.False(t, during.JoinOpen)
+			assert.NotEmpty(t, during.OutstandingCosts)
+		})
+	}
 }

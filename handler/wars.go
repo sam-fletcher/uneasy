@@ -97,7 +97,7 @@ type WarStateResponse struct {
 	// JoinOpen is whether a player outside a war under way can join it right
 	// now: the table is at the cost of battle and this war's cost is being paid
 	// this row (an open peace proposal included). The join handler refuses
-	// otherwise, off the same function (mwJoinWindowOpen).
+	// otherwise, by the same rule (mwJoinWindow).
 	JoinOpen bool `json:"join_open"`
 	// ShortToJoin is who outside the war can't join which side for lack of assets.
 	ShortToJoin []warShortToJoin `json:"short_to_join"`

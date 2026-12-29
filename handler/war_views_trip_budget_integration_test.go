@@ -20,8 +20,10 @@ const (
 	warStateTripBudget = 5
 )
 
-// countWarViewTrips reads the war list, and a war's state, with the older of `wars` wars owing
-// the cost of battle and the join window open: the states that ask for the most.
+// countWarViewTrips reads the war list, and a war's state, with `wars` wars owing the cost of
+// battle and the join window open. Not the most they can ask: a gate above the cost of battle
+// that fires over a war that owes reads more (an open roll or an ending vote, 2 trips when the
+// roll is on no plan).
 func countWarViewTrips(t *testing.T, wars int) (list, one int) {
 	t.Helper()
 	h, traced := tracedHarness(t, 5)
