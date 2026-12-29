@@ -199,8 +199,8 @@ to the top, which hung on that list, moves to "a step that was on screen has gon
 *Amended 2026-12-29:* a payment passed on leaves the row state's kind and war as they were, so the page also
 reads when the frame says a war changed, and on every resync. The war's panel takes its war from that read, in
 the same frame. A delay vote opens once the wars and the panel's code are in. No frame is drawn while any
-frame's read is out: after two quick payments, the first answer already holds the second. So a payment's new
-step waits for a read, an estimated 1s on the live site (24 database trips for one war, 56 for two), and the
+frame's read is out: after two quick payments, the first answer can already hold the second. So a payment's new
+step waits for a read, an estimated 1s on the live site (24 to 29 database trips for one war, 56 for two), and the
 cap is still 3s.
 
 A page asks for the new form when it connects. An old tab doesn't ask, and gets the same messages one by one,
