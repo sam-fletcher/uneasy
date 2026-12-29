@@ -200,8 +200,8 @@ to the top, which hung on that list, moves to "a step that was on screen has gon
 reads when the frame says a war changed, and on every resync. The war's panel takes its war from that read, in
 the same frame. A delay vote opens once the wars and the panel's code are in. No frame is drawn while any
 frame's read is out: after two quick payments, the first answer can already hold the second. So a payment's new
-step waits for a read, an estimated 1s on the live site (24 to 29 database trips for one war, 56 for two), and the
-cap is still 3s.
+step waits for a read, and the cap is still 3s. When this was built that read took 24 to 29 database trips for one
+war and 56 for two (an estimated 1s on the live site with one war); sam-fletcher/uneasy#668 cuts it to 3.
 
 A page asks for the new form when it connects. An old tab doesn't ask, and gets the same messages one by one,
 together at the end.

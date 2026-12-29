@@ -13,8 +13,9 @@ take the war's panel away under a row state that still names it. If the newer re
 `inSendOrder` drops the old one. Reads that answer before the cap are not affected: their writes wait for each
 other.
 
-The cap is within reach: one war's list is 24 to 29 database round trips and two wars' is 56 (measured 2026-12-29),
-against about 25ms a trip on the live site.
+When this was written, one war's list took 24 to 29 database round trips and two wars' took 56 (measured
+2026-12-29), at about 25ms a trip on the live site, which brought the cap within reach. sam-fletcher/uneasy#668 cuts
+the read to 3 trips.
 
 Likely fix: have a late write wait behind a held frame, as `refreshWars`'s does. The hand-off already tells the
 write it is late (`AheadWrite` in `lib/handOff.ts`), so `war: late` in the write `useReadAhead` builds would do
