@@ -73,7 +73,7 @@
 		/** Tapping a plan line → open chat at that plan. The status decides which
 		 *  post that is (a line sits at the plan's *resolution* row, so anything past
 		 *  'pending' anchors at plan.resolving) — the caller maps it; see jumpToPlan
-		 *  in routes/table/[id]/+page.svelte. */
+		 *  in lib/record/recordJumps.svelte.ts. */
 		onPlanJump?: (planID: number, status: Plan['status']) => void;
 		/** Tapping a scene line → open chat at the row's first scene.started post.
 		 *  (SceneEntry doesn't carry scene_id, so we anchor by row.) */

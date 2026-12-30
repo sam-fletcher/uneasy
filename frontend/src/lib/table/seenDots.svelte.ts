@@ -72,7 +72,7 @@ export function createSeenDots(deps: SeenDotsDeps) {
 	// The server keeps the highest `rev` of each list this player has seen
 	// (lib/record/lawsRumorsSeen). null until the first load says, so nothing lights up
 	// for a marker nobody has read yet. Not snapshotted: a table painted from
-	// the cache shows no dots until the load below has landed.
+	// the cache shows no dots until a load (tableLoad) has landed.
 	let lawsSeenRev = $state<number | null>(null);
 	let rumorsSeenRev = $state<number | null>(null);
 	// The Laws tab lists laws and treaties under one marker, so everything that

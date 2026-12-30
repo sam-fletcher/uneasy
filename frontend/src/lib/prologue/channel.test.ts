@@ -142,10 +142,10 @@ describe('the Prologue does not go back to window events', () => {
 
 	// A reconnect's loadGameState moves only the round store; the view's claims, hands and slot ANYs
 	// are its own, and a phone that slept while others claimed showed its tiles unclaimed until a
-	// reload. The page says so after a resync that follows a load, and the view reads again on it.
+	// reload. The page's load says so after a resync that follows a load, and the view reads again on it.
 	it('a reconnect makes the view read its claims again', () => {
-		const page = read('routes', 'table', '[id]', '+page.svelte');
-		expect(page).toMatch(/if \(wasLoaded && data\.game\.phase === 'prologue'\) prologue\.events\.resync\(\)/);
+		const load = read('routes', 'table', '[id]', 'tableLoad.svelte.ts');
+		expect(load).toMatch(/if \(wasLoaded && data\.game\.phase === 'prologue'\) prologue\.events\.resync\(\)/);
 		const view = read('lib', 'components', 'phases', 'PrologueView.svelte');
 		expect(view).toMatch(/ev\.onResync\(\(\) => \{\s*if \(!snapshot\) void reload\(\)/);
 	});

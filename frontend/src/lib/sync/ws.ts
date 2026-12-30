@@ -48,7 +48,7 @@ export const EventTypes = {
 	// RowStateChanged carries the server-authoritative RowState (which
 	// rulebook step the row is in). The client renders directly off this
 	// instead of inferring from focus/scene/plan events. See lib/api/tables.ts
-	// for the RowState type and routes/table/[id]/+page.svelte for the
+	// for the RowState type and routes/table/[id]/ws-handlers.ts for the
 	// handler.
 	RowStateChanged: 'row_state.changed',
 

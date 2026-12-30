@@ -15,8 +15,8 @@ directions — the bug that produced this section.
 
 The clear goes at the **end of the success path**, not on entry: clearing on
 entry blanks the message mid-flight, so a *failed* retry looks like it did
-nothing. Worked examples: `loadGameState` / `toneError` in
-`routes/table/[id]/+page.svelte`, `loadError` / `actionError` in
+nothing. Worked examples: `loadGameState` in
+`routes/table/[id]/tableLoad.svelte.ts`, the Tones sheet's `error` in `lib/tones/toneSheet.svelte.ts`, `loadError` / `actionError` in
 `PrologueView.svelte` and `ShakeUpView.svelte`.
 
 A load error is held back, not cleared, while a move is out, or while the line
