@@ -1,5 +1,5 @@
 // assetNewsState.svelte.ts — the table page's copy of the viewer's asset news
-// (the blue dot on changed assets; the rules are in #lib/assetNews).
+// (the blue dot on changed assets; the rules are in #lib/assets/assetNews).
 //
 // The server holds the news and both markers (migration 069) and pushes nothing
 // to one player, so the page asks:

@@ -11,7 +11,7 @@
 // information: it is the printed rules, and the plan's own public facts.
 //
 // Every plan also has a short summary, shown before it is prepared and in Help
-// (lib/planSummaries.ts): a ruling that changes a plan must be checked against both.
+// (lib/plans/planSummaries.ts): a ruling that changes a plan must be checked against both.
 
 import type { PlanType } from '#lib/api/index.js';
 import { DEMANDER_SLOT, TARGET_SLOT } from '#lib/slotText.js';

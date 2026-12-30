@@ -22,7 +22,7 @@
                     changed since you last opened it (a note added or torn, a
                     secret you can newly read, an asset new to it). Opening the
                     retinue clears it; the cards inside keep their own dots
-                    (#lib/assetNews; owner, 2026-12-05). The two marks never sit
+                    (#lib/assets/assetNews; owner, 2026-12-05). The two marks never sit
                     on one door (Marks), so on your own chip the red badge wins:
                     it is what you must act on, and the retinue it opens shows
                     the blue on the cards that changed.
@@ -66,7 +66,7 @@
 		 *  whether it is above zero is drawn. */
 		atRiskByPlayer: Map<number, number>;
 		/** The players whose retinue holds an asset changed since the viewer last
-		 *  opened it (#lib/assetNews chipDots). */
+		 *  opened it (#lib/assets/assetNews chipDots). */
 		newByPlayer?: ReadonlySet<number>;
 		/** False until the table's first full load has landed. The viewer's chip is
 		 *  centred once, and only then: a clock that arrives later widens its chip

@@ -27,7 +27,7 @@
 // the server took the draft, when the player cancels, and the moment the player edits it by any
 // amount, the box emptied included, even if they end up with the same words (they have then
 // written something new, and meaning it twice must land twice). Chat empties the box as it sends
-// and hands the key to the queued message (lib/chatOutbox), so what is typed next has a key of its
+// and hands the key to the queued message (lib/chat/chatOutbox), so what is typed next has a key of its
 // own; `restoreSent` puts words and key back together when the player takes a message back.
 //
 // Clearing follows the submit, not the tap: `const sent = field.sending()` before the request,

@@ -11,7 +11,7 @@ import type { Device } from '../../src/lib/notifications/push';
 
 // What the Profile's Notifications section and the lobby's row say about this device (DECISIONS,
 // "Notification help"), at the phone size. A browser is faked by its user agent and by the things
-// lib/push.ts reads: no test browser is a Safari, so this cannot show what a real one does.
+// lib/notifications/push.ts reads: no test browser is a Safari, so this cannot show what a real one does.
 
 const PHONE = { width: 375, height: 812 };
 // Where the top of Safari's share sheet comes on a 375×812 iPhone, in CSS px (read off a screenshot

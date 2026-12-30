@@ -195,7 +195,7 @@ export function createPushTest(deps: PushTestDeps) {
 }
 
 /** The worker's message, sent to every open page once it has shown a test
- *  (lib/pushReceived.ts). */
+ *  (lib/notifications/pushReceived.ts). */
 export function listenForTests(shown: (testID: string) => void): () => void {
 	const worker = typeof navigator === 'undefined' ? undefined : navigator.serviceWorker;
 	if (!worker) return () => {};

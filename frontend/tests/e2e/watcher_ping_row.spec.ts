@@ -26,7 +26,7 @@ const PHONE = { width: 375, height: 812 };
 const track = cleanupGameAfterEach();
 // The space from the row's rule to the who-line, the same in every phase (pingRowLevel).
 const PHASE_GAP = 16;
-// Just past HAND_OFF_MAX_MS (lib/handOff.ts, 3s): the page stops waiting for the row state and takes the
+// Just past HAND_OFF_MAX_MS (lib/sync/handOff.ts, 3s): the page stops waiting for the row state and takes the
 // old step away, so a frame with no copy is painted, for less than the row is held (COPY_HOLD_MS).
 const PAST_THE_CAP = 3120;
 closeContextsAfterEach();
@@ -35,7 +35,7 @@ const ENDPOINT = 'https://push.invalid/x';
 
 type PushStub = 'off' | 'denied' | 'on' | 'unsupported';
 
-/** Makes this context's browser report a push state (lib/push.ts reads these three things). The test
+/** Makes this context's browser report a push state (lib/notifications/push.ts reads these three things). The test
  *  can change it later by setting `window.__push` and firing `focus`, as if the player came back from
  *  the browser's settings. */
 async function stubPush(ctx: BrowserContext, initial: PushStub) {
@@ -55,7 +55,7 @@ async function stubPush(ctx: BrowserContext, initial: PushStub) {
 			const w = window as unknown as { __push: string };
 			w.__push = first;
 			if (first === 'unsupported') {
-				delete (window as unknown as { PushManager?: unknown }).PushManager; // `'PushManager' in window` is what lib/push.ts asks
+				delete (window as unknown as { PushManager?: unknown }).PushManager; // `'PushManager' in window` is what lib/notifications/push.ts asks
 				return;
 			}
 			Object.defineProperty(Notification, 'permission', {
@@ -253,7 +253,7 @@ async function expectRowHeld(page: Page, who: string) {
 	expect(frames.filter((f) => !f.own && !f.row).length, `${who}: frames without the row`).toBe(0);
 }
 
-// A move arrives as one frame and is drawn together (ADR-010, lib/handOff.ts, step_handoff.spec.ts), so the screen
+// A move arrives as one frame and is drawn together (ADR-010, lib/sync/handOff.ts, step_handoff.spec.ts), so the screen
 // is never between a hand-off's two messages. This test used to hold the row state past the page's wait, which left
 // a frame with no copy to prove the row stayed through it; there is no such frame now. What it still proves is the
 // row's: a slow server leaves it on screen throughout, and it goes at once when the move is the watcher's own.

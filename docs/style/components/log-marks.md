@@ -13,7 +13,7 @@ stroke-width 2, round caps/joins; die pips are the one filled/unstroked
 exception. An unknown family renders nothing — every family is meant to have a
 mark, so a blank is the louder bug than a fallback bullet.
 
-`markForCode(code)` in `#lib/chatFeed.ts` routes a `system_code` to a family
+`markForCode(code)` in `#lib/chat/chatFeed.ts` routes a `system_code` to a family
 (covered by `chatFeed.test.ts`). `handler/system_posts_marks_test.go` guards
 the other direction: no mark character may be baked back into a Go body string.
 

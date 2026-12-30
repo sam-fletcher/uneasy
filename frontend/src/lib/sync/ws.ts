@@ -318,7 +318,7 @@ export const BATCH_PARAM = 'batch=1';
 export interface ConnectionOptions {
 	/** Given every frame the socket delivers, as the messages in it: one for a plain frame, a move's
 	 *  all for a `table.batch`, in the order the server made them. Called instead of the connection's
-	 *  `onMessage`, so a move's messages can be applied together (lib/handOff.ts). Held during a resync
+	 *  `onMessage`, so a move's messages can be applied together (lib/sync/handOff.ts). Held during a resync
 	 *  as one unit per frame. */
 	onBatch?: (msgs: WSMessage[]) => void;
 	/** Called each time a socket opens, the first and every reconnect, with a
@@ -492,7 +492,7 @@ export function createConnection(
 			() => false,
 		);
 		// Numbered after the call, so the numbers run in the order the loads took their tickets
-		// (lib/resyncOrder): a load can ask for another before it returns, from a held message it applies.
+		// (lib/sync/resyncOrder): a load can ask for another before it returns, from a held message it applies.
 		const started = ++loadsStarted;
 		// Fire and forget: the outcome arrives here, which settles `ready` on success and failure alike.
 		void outcome.then((landed) => {

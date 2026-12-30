@@ -41,7 +41,7 @@ export type PaneMarkState = Record<PaneId, PaneMark>;
 /** What the Public Record pane shows. Chosen with the chips at its foot. */
 export type RecordTab = 'events' | 'laws' | 'rumors';
 
-/** How many columns the layout draws (lib/tableLayout.svelte.ts). */
+/** How many columns the layout draws (lib/table/tableLayout.svelte.ts). */
 export type LayoutMode = 'phone' | 'two' | 'three';
 
 /**
@@ -91,7 +91,7 @@ export function paneMarksFor(state: {
 	rumorsNew: boolean;
 	yourMove: boolean;
 	unreadChat: boolean;
-	/** An unread message pings you (lib/chatFeed `hasUnreadMention`). */
+	/** An unread message pings you (lib/chat/chatFeed `hasUnreadMention`). */
 	unreadMention?: boolean;
 	/** A message of yours did not get through and waits for you. */
 	unsent?: boolean;

@@ -22,7 +22,7 @@
   row puts no gap of its own before it.
 
   `topic` names what the mark explains, for screen readers: "Help: the tracks".
-  The request carries the sheet's column (#lib/sheetHost), so Help opens over the
+  The request carries the sheet's column (#lib/sheets/sheetHost), so Help opens over the
   column of the sheet this mark is in, and over a screen-wide sheet's whole screen.
 -->
 <script module lang="ts">

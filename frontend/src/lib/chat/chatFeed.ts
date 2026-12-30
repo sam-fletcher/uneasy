@@ -395,7 +395,7 @@ export interface PlanGroupItem {
 
 /**
  * A Prologue claim: the posts one claim made, drawn as one shut row with its lines inside
- * (decisions/the-prologues-chat.md; lib/prologueClaim.ts reads them). It folds only by hand:
+ * (decisions/the-prologues-chat.md; lib/chat/prologueClaim.ts reads them). It folds only by hand:
  * the feed never opens it, so it is not one of the containers a jump or the unread divider opens.
  */
 export interface ClaimGroupItem {
@@ -513,7 +513,7 @@ export function buildFeedItems(
 	// instead of a run of separate log lines. Independent of scene grouping —
 	// a ranking burst never straddles a scene boundary in practice.
 	const units: ChatPost[][] = [];
-	// A Prologue claim's lines are one unit too (lib/prologueClaim.ts).
+	// A Prologue claim's lines are one unit too (lib/chat/prologueClaim.ts).
 	const claims = new Set<ChatPost[]>();
 	for (const post of posts) {
 		const prevUnit = units[units.length - 1];

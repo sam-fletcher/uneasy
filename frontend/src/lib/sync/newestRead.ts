@@ -3,10 +3,10 @@
 // without being asked for (`carried`), and takes its place in the same order.
 //
 // A failure does not count as an answer: it leaves an older read, still out, free to land, which would
-// otherwise be thrown away for an error and the state from before both (`inSendOrder` in lib/handOff keeps the
+// otherwise be thrown away for an error and the state from before both (`inSendOrder` in lib/sync/handOff keeps the
 // same rule for a read marked `failed`, as MakeWarPanel marks its own).
 //
-// A failed read is asked once more (lib/retryOnce); an older answer landing meanwhile leaves that retry
+// A failed read is asked once more (lib/sync/retryOnce); an older answer landing meanwhile leaves that retry
 // waiting. If the retry fails too, nothing asks again until the next `refresh`, so an older answer that lands
 // after it stays on screen, behind, until then.
 

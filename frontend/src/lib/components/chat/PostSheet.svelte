@@ -55,7 +55,7 @@
 		deleteError = '';
 		deletingID = post.id;
 		try {
-			// A second tap while the request is out sends nothing (lib/chatFeed).
+			// A second tap while the request is out sends nothing (lib/chat/chatFeed).
 			if (!(await deleteOwnPost(feed, post.id))) return;
 			edit.forgetSaved(post.id);
 			onDeleted(post);

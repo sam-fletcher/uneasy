@@ -11,7 +11,7 @@
   unasked. A read of the war list that fails changes nothing here: the page keeps
   the last list that loaded (MainEventView).
 
-  `plans` is the live wars' plans (lib/warGate.ts activeWarPlans); `wars` is the
+  `plans` is the live wars' plans (lib/war/warGate.ts activeWarPlans); `wars` is the
   game's war states, for the sheet's lede; `takeoverPlanIDs` are the wars the play
   area is settling right now. Nothing is drawn with no live war.
 -->

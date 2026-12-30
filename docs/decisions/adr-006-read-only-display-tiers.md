@@ -72,7 +72,7 @@ final choice is made.
     relays it to every client past the outbox (`broadcastNowEvent`, ADR-010) —
     explicitly *"a UI hint, not a state change"*: no validation, no DB write.
   - `ws-handlers.ts` files it in `ctx.preparePlanDraft` under its turn, and the
-    page draws it only while that is the turn on screen (`lib/turnDraft.ts`: a
+    page draws it only while that is the turn on screen (`lib/plans/turnDraft.ts`: a
     phone that slept holds a draft no event will clear). Non-focus viewers render from
     `prepDraft` (guarded by `plan_type` so a stale card can't leak). Since PR #254
     (2026-12-02) the form is drawn through `copyContext` as the focus player's own

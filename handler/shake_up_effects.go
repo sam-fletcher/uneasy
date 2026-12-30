@@ -502,7 +502,7 @@ func titleRoomOf(ctx context.Context, q *dbgen.Queries, assetID int64) (titleRoo
 }
 
 // titleRoomOfNotes is titleRoomOf's decision on the marginalia already loaded. The screen makes the
-// same decision live (frontend lib/shakeUpTitle.ts), so both read game/testdata/title_room_cases.json.
+// same decision live (frontend lib/shakeUp/shakeUpTitle.ts), so both read game/testdata/title_room_cases.json.
 func titleRoomOfNotes(notes []dbgen.Marginalium) titleRoom {
 	used := map[int16]bool{}
 	room := titleRoom{}

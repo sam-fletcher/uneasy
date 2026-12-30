@@ -50,7 +50,7 @@ they hold almost no recipes of their own. What they decide:
   them holding the title first and then the picked one's words ("The Spymaster — Proud to a fault"), with the 160 limit said in words,
   headed with the title's name ("Marginalia to carry The Spymaster"). It
   sits above Commit or Pay, which wait on it; Abandon never does (owner, 2026-12-15, RULINGS,
-  Shake-Up). The logic is `lib/shakeUpTitle.ts`. The moment the claim lands (the server titles
+  Shake-Up). The logic is `lib/shakeUp/shakeUpTitle.ts`. The moment the claim lands (the server titles
   the marginalia a beat before the spend's refetch shows it committed) the picker stays exactly as
   it was, the buttons wait, and no notice says the pick was lost: the spend's own title on the
   picked marginalia means success. A cleared field says why Commit waits.

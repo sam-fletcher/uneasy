@@ -1,6 +1,6 @@
 <!--
 	Composer.svelte — the message box and Send, and what belongs to the field: the "is writing" signal,
-	Enter and ↑, and focus. The words and who says them are lib/chatBoxState's.
+	Enter and ↑, and focus. The words and who says them are lib/chat/chatBoxState's.
 -->
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';

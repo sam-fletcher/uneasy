@@ -1,6 +1,6 @@
 <!--
 	MessageEdit.svelte — the field a message's words become while you edit it, with Cancel and Save.
-	The edit itself is lib/chatEditState's; this draws it.
+	The edit itself is lib/chat/chatEditState's; this draws it.
 -->
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';

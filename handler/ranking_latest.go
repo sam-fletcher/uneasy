@@ -23,7 +23,7 @@ import (
 //
 // It drives the podium's blue dot (the "new since you looked" marker is
 // player_laws_rumors_seen.rankings_seen_update, migration 064). The frontend
-// mirrors it as latestRankingUpdate in lib/rankingsSheet.ts, and migration 064's
+// mirrors it as latestRankingUpdate in lib/record/rankingsSheet.ts, and migration 064's
 // backfill writes the same table in SQL; ranking_latest_test.go and
 // rankingsSheet.test.ts pin the same cases.
 func latestRankingUpdate(game dbgen.Game) (update int16, ok bool) {

@@ -14,7 +14,7 @@ const record = (...ids: number[]): RecordRow[] => [
 ];
 const alices = { player_id: ALICE };
 
-describe('a draft is drawn only on the turn it was made on (lib/turnDraft)', () => {
+describe('a draft is drawn only on the turn it was made on (lib/plans/turnDraft)', () => {
 	const held = fileDraft(alices, record(10));
 
 	it('stays while a fresh read of the table says the same turn', () => {
@@ -48,7 +48,7 @@ describe('a draft is drawn only on the turn it was made on (lib/turnDraft)', () 
 
 // The browser cases (draft_reconnect.spec.ts) pin the player and the row. This pins the turns two plans
 // on one row make, which would take four plans to reach in a game of three.
-describe('the scene form’s turn (lib/turnDraft)', () => {
+describe('the scene form’s turn (lib/plans/turnDraft)', () => {
 	const plan = (row_number: number, status: Plan['status']) => ({ row_number, status }) as Plan;
 
 	it('is new for each follow scene a player sets on one row', () => {

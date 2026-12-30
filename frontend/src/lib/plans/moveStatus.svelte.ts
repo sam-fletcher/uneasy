@@ -1,7 +1,7 @@
 // moveStatus.svelte.ts — a control's busy state, and the line of a lost answer, held outside its component.
 // ResolvingCard rebuilds what is drawn under a watcher's copy when the copy moves to the next player, so a
 // request that failed, or is still out, would otherwise leave a filled form with a live button and no word of
-// it. Module state (lib/festivityDraft) outlives that, and a panel leaving the page for a nested duel.
+// it. Module state (lib/plans/festivityDraft) outlives that, and a panel leaving the page for a nested duel.
 //
 // Only the line of an answer that never came belongs here: the move may still be owed. A refusal speaks of the
 // table as it was, and would come back over a form it is no longer true of, so it stays with its component.

@@ -12,7 +12,7 @@ import (
 )
 
 // TestTitleRoomOfNotes_MatchesTheSharedCases holds the server's answer to "where can a claimed title
-// go on this peer?" to the table the screen's copy of the decision (frontend/src/lib/shakeUpTitle.ts)
+// go on this peer?" to the table the screen's copy of the decision (frontend/src/lib/shakeUp/shakeUpTitle.ts)
 // is held to, so the two can't drift: the screen draws live, the server decides at the announce and
 // again at commit.
 func TestTitleRoomOfNotes_MatchesTheSharedCases(t *testing.T) {

@@ -1292,7 +1292,7 @@ func EmitShakeUpEnded(ctx context.Context, q *dbgen.Queries, manager *hub.Manage
 // need in the record. diceCount is how many dice were rolled (base +
 // leveraged); total is their resulting pool. roll_id is for the line's "See
 // the dice", which opens the roll's sheet, and for the roller's own line to
-// keep the result back until then (frontend lib/rollLine.ts).
+// keep the result back until then (frontend lib/roll/rollLine.ts).
 func EmitShakeUpRolled(
 	ctx context.Context,
 	q *dbgen.Queries,

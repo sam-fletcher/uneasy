@@ -1,5 +1,5 @@
 // Helpers for tests that need a step heading: one built by hand, and what a built one reads
-// as once StepHeading.svelte draws it. Real headings come from stepHeading() (lib/stepHeading.ts).
+// as once StepHeading.svelte draws it. Real headings come from stepHeading() (lib/table/stepHeading.ts).
 
 import { render } from 'svelte/server';
 import StepHeading from '#lib/components/shared/StepHeading.svelte';

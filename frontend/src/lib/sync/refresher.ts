@@ -1,5 +1,5 @@
 // A view's read of its own state, as the Shake-Up screen makes it: only the newest answer lands
-// (lib/latestOnly), a failed read assigns nothing and is asked once more a moment later (lib/retryOnce),
+// (lib/sync/latestOnly), a failed read assigns nothing and is asked once more a moment later (lib/sync/retryOnce),
 // and every outside reason to read (an event, a resync, the player's own move) makes that budget whole again.
 // Plain TypeScript so the order of those is unit-tested; the screen holds one and destroys it with itself.
 

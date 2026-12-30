@@ -20,7 +20,7 @@
 
 import type { DiceRoll, DiceRollDie, PlanType, ShakeUpNext } from '#lib/api/index.js';
 
-/** What the store of seen rolls says (lib/rollsSeen): 'asking' until a list has named the roll. */
+/** What the store of seen rolls says (lib/roll/rollsSeen): 'asking' until a list has named the roll. */
 export type SeenState = 'seen' | 'revealed' | 'unseen' | 'asking';
 
 /** The part of that store the sheet uses. `reveal` shows the result on this page only; `mark` tells
@@ -62,7 +62,7 @@ export interface RollSheetState {
 export interface RollSheetDeps {
 	seen: SeenStore;
 	viewerID: () => number | null;
-	/** Rolls closed on this visit, which never open by themselves again (lib/pageCache). */
+	/** Rolls closed on this visit, which never open by themselves again (lib/sync/pageCache). */
 	closed: Set<number>;
 	/** The plan's kind, or undefined when the page doesn't know the plan. */
 	planType: (planID: number) => PlanType | undefined;

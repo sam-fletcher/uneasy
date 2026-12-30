@@ -1,7 +1,7 @@
 // backoffRetry.ts
 // "Ask again, more slowly each time, until one lands" for a single read whose failure mustn't fail the
 // load around it (the table's scene, ws-handlers.ts). A whole load has its own loop, the connection's
-// (lib/ws); a view that only wants one more try has lib/retryOnce.
+// (lib/sync/ws); a view that only wants one more try has lib/sync/retryOnce.
 //
 // At most one retry waits at a time, so failures can't pile up, and nothing runs once its owner is gone.
 

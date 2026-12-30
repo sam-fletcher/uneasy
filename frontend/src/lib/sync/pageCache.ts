@@ -116,7 +116,7 @@ export interface TableSnapshot {
 	// The newest post a list had answered with (ChatFeedContext.syncedTo), so a
 	// restored window still asks for what it never got. null with no posts kept.
 	chatSyncedTo: number | null;
-	// Which rolls the chat's lines may say the result of (#lib/rollsSeen). The page holds the
+	// Which rolls the chat's lines may say the result of (#lib/roll/rollsSeen). The page holds the
 	// store's own sets, so a roll marked since the load is in them too.
 	rollsSeen: RollsSeenMemory;
 }
@@ -139,7 +139,7 @@ export interface ProfileSnapshot {
 
 let profileCache: Entry<ProfileSnapshot> | null = null;
 
-/** Rolls whose sheet was closed on this visit (lib/rollSheet): none opens by itself again, though a
+/** Rolls whose sheet was closed on this visit (lib/roll/rollSheet): none opens by itself again, though a
  *  cached table was painted before the server heard. Cleared with the snapshots. */
 export const closedRolls = new Set<number>();
 

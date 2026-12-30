@@ -16,7 +16,7 @@
   arrow mark because it opens somewhere else): the preparer's shape, the name,
   at most one status word, the arrow. Tapping it opens Chat at that point (on a
   phone the page switches to the Chat tab; in columns it scrolls the chat column).
-  While a tap's jump waits on the server (lib/recordJump), what was tapped says "…":
+  While a tap's jump waits on the server (lib/record/recordJump), what was tapped says "…":
   a pip in place of its number or letter, a line in place of its arrow.
   A row's number and an empty row do nothing. Besides a line, only a PIP responds
   to a tap: the Prologue's row has one a round (1, 2, 3) and the Shake-Up's one an
@@ -29,7 +29,7 @@
   two marks instead, since "prepare here" is the blue cue.
 
   What a line says about its plan (the status word) is decided in
-  #lib/recordLines, where a test pins it.
+  #lib/record/recordLines, where a test pins it.
 
   The Prologue (and the lobby before it) shows the same thirteen blank rows. The list starts with
   its heading, "Events" with the "?" that opens Help at this tab (RecordHeading), and a row for

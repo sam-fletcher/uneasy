@@ -1,6 +1,6 @@
 # Naming an asset in chat
 
-Ruled by the owner on 2026-12-27, in two passes (yes to all five questions, then to all four), on [the board's canvas](https://claude.ai/artifact/7B5d6UWaNDhRQuXxMc5jmv): page `p1` the symbol and the list, `p2` how a name reads. Built in `lib/chatMentions.ts` and `handler/mentions.go`.
+Ruled by the owner on 2026-12-27, in two passes (yes to all five questions, then to all four), on [the board's canvas](https://claude.ai/artifact/7B5d6UWaNDhRQuXxMc5jmv): page `p1` the symbol and the list, `p2` how a name reads. Built in `lib/chat/chatMentions.ts` and `handler/mentions.go`.
 
 The owner asked for it after playing scenes: "it would be valuable to be able to reference assets beyond the peers in the scene. I think a separate symbol might be warranted for them (not @)." Until then only a peer in the scene, or a player, could be named ([Chat and the action log](chat-and-the-action-log.md), "Pings").
 

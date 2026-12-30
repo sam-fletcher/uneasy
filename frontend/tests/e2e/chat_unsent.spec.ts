@@ -7,7 +7,7 @@ import { E2E } from './baseUrl';
 
 // Your own chat message, from the tap (DECISIONS): on screen before the server has it, and what
 // happens when it is slow, fails or is refused. What each failure proves, two tabs and the
-// hour-long visit are in lib/chatOutbox.test.ts; here is what is drawn, at a phone's width.
+// hour-long visit are in lib/chat/chatOutbox.test.ts; here is what is drawn, at a phone's width.
 
 const track = cleanupGameAfterEach();
 

@@ -1,8 +1,8 @@
-// lib/push.ts — web push permission/subscription orchestration
+// lib/notifications/push.ts — web push permission/subscription orchestration
 // (adr/NOTIFICATIONS_PLAN.md Session 4). Wraps the browser Push API +
 // service worker registration + the POST/DELETE /api/push-subscriptions
 // round trip, and picks the steps each browser needs (below). What this
-// browser's reading means beside the server's list is lib/pushDevices.ts.
+// browser's reading means beside the server's list is lib/notifications/pushDevices.ts.
 
 import { createPushSubscription, createPushTest, deletePushSubscription } from '#lib/api/index.js';
 import type { Account, PushTestAnswer } from '#lib/api/index.js';

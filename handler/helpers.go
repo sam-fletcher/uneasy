@@ -181,7 +181,7 @@ func requirePlayerInGame(w http.ResponseWriter, r *http.Request, q *dbgen.Querie
 
 // codeNotMember marks the refusal of somebody with no seat at the table, beside its words. It
 // shares its 403 with refusals that changing the request can fix ("isn't yours to speak for"),
-// and the chat offers Edit only for those (frontend lib/chatOutbox).
+// and the chat offers Edit only for those (frontend lib/chat/chatOutbox).
 const codeNotMember = "not_member"
 
 // respondNotMember answers a seat lookup that failed: 403 with codeNotMember when there is no

@@ -2,7 +2,7 @@
 
 What the pane shows once a chip is chosen. Both lists are plain text between hairlines: boxes are
 for controls, and a record is read, not pressed. `PublicRecord.svelte` and
-`LawsRumors.svelte`; the pure rules are in `lib/recordLines.ts`.
+`LawsRumors.svelte`; the pure rules are in `lib/record/recordLines.ts`.
 
 **The heading** (`RecordHeading.svelte`) starts each of the three tabs: "Events", "Laws" or "Rumors"
 as written, in sentence case at `--text-heading` (18px, weight 400, `--color-text-gold`), like a step's
@@ -12,7 +12,7 @@ Record tab, the same for all three. It is 44px tall on every tab and sits at the
 scroller with no padding above it, so switching tabs never moves it. It scrolls away with its list. **These
 three are the exception to "a screen has one 18px heading"** (the table page's): the size follows the
 owner's signed-off drawing, not the sub-heading recipe the first build used. The words it points at are
-`lib/lawsRumorsWords.ts`, the owner's (DECISIONS, Screen anatomy, "Laws and rumors explained").
+`lib/record/lawsRumorsWords.ts`, the owner's (DECISIONS, Screen anatomy, "Laws and rumors explained").
 
 **Events**
 
@@ -56,7 +56,7 @@ owner's signed-off drawing, not the sub-heading recipe the first build used. The
   waits at a time: tapping another moves the "…", a second tap on the same one does nothing, and it
   goes when the jump lands, fails or is overtaken ("Return to now" included). A line whose post is
   already loaded jumps at once, with no "…". The wait outlasts a look at Laws, Rumors or another
-  pane, and a late landing still takes a phone to Chat (`lib/recordJump.svelte.ts`). A jump that
+  pane, and a late landing still takes a phone to Chat (`lib/record/recordJump.svelte.ts`). A jump that
   finds nothing to land on says nothing: the "…" goes.
   An answer can be lost without ever failing, so the wait has an end: after 10 s the request is
   cancelled, the record's error line says the server couldn't be reached, and a tap asks again.
@@ -87,7 +87,7 @@ owner's signed-off drawing, not the sub-heading recipe the first build used. The
   its writer.
 - **Edit** is the house secondary button (`action-btn secondary`, 44px), shown only on an entry
   you may still edit: your own words, until the next row begins (RULINGS, Turns, scenes and the record). The
-  server says which (`lib/recordEditable.ts`); nothing on the entry does. The form replaces the entry and holds
+  server says which (`lib/record/recordEditable.ts`); nothing on the entry does. The form replaces the entry and holds
   a field only for what you may change: where a law's text and addendum have two typers, the other part stays as
   plain text in its place. A truthful answer's question stays as text above its field. A form open when the row
   ends stays open with its words, and Save says why it can't, but only while the player stays on Laws or

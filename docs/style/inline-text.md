@@ -153,7 +153,7 @@ it (`TrackBoard`'s `plansPeek`); the Prologue's screens and the end screen keep 
   other control and grows nothing.
 
 **A plan's name in Help's Plans tab** (DECISIONS "Plan summaries", 2026-12-15): the twelve names
-press, and open `peek/PlanCard`, that plan's short summary (`lib/planSummaries.ts`), placed and
+press, and open `peek/PlanCard`, that plan's short summary (`lib/plans/planSummaries.ts`), placed and
 closed as an asset's card is. It needs no table data, so it works on the landing page too.
 
 - **It reads as a pressable name** (`.plan-link`: the same underline and states), in the grid's
@@ -164,7 +164,7 @@ closed as an asset's card is. It needs no table data, so it works on the landing
   one-line row's box to 46.5px at 375px.
 
 A track's heading and a plan's name are both elements of their own, so both get their behaviour from
-`usePeekAnchor` (`lib/peekAnchor.svelte.ts`); a new one of that kind uses it too.
+`usePeekAnchor` (`lib/peek/peekAnchor.svelte.ts`); a new one of that kind uses it too.
 
 **A quote in the action log.** The log body is server-written markup (`**asset**`, `@@id|name@@`), so a
 player's quoted words are fenced with two invisible characters, and `renderLogBody` shows what lies

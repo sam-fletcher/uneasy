@@ -10,7 +10,7 @@
   target may accept (a nested Propose Duel, the host as challenger) or decline.
 
   The draft (the option, the rumor, the new peer, the asset or target picked)
-  lives in lib/festivityDraft.svelte.ts, not here: this card is unmounted while a
+  lives in lib/plans/festivityDraft.svelte.ts, not here: this card is unmounted while a
   duel is pending, and a guest's challenge or the nested duel it becomes would
   take a half-written make with it. A Make Demands perform-steps winner drives
   these makes for the host, so the header names the host, "Your" only to the host.

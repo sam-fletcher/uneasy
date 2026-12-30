@@ -49,7 +49,7 @@ const (
 	// silently (a network switch leaves the socket "open" but dead) cannot tell
 	// from it. The heartbeat is a message the page can see: if the page hears
 	// nothing for well over this interval, it closes the socket and reconnects.
-	// The page's limit (HEARTBEAT_SILENCE_MS in lib/ws.ts) must stay comfortably
+	// The page's limit (HEARTBEAT_SILENCE_MS in lib/sync/ws.ts) must stay comfortably
 	// above this.
 	//
 	// It is memory only, sent to the sockets the hub already holds. Nothing here

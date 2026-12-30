@@ -27,7 +27,7 @@ import (
 // words each one (the owner's ruling, "Preparing a plan", 2026-11-29: the
 // server's sentences were written for developers, so the grid gets a code and
 // a faint row opens on one plain sentence of the client's own). The strings are
-// part of the API: frontend/src/lib/planRows.ts words each, and the
+// part of the API: frontend/src/lib/plans/planRows.ts words each, and the
 // eligibility tests pin them. The reason beside a code stays a developer
 // sentence — it is what prepare-plan answers a direct call with.
 type ineligibleCode string

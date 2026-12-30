@@ -48,7 +48,7 @@ interface Sources {
 	/** The list and your own posts it doesn't have yet. */
 	allPosts: () => ChatPost[];
 	outbox: () => ChatOutboxState;
-	/** A span you folded opens for your own send (lib/chatFoldState). */
+	/** A span you folded opens for your own send (lib/chat/chatFoldState). */
 	showSent: (requestID: string) => void;
 	/** The chat's error line. */
 	onError: (message: string) => void;
@@ -139,7 +139,7 @@ export function useChatBox(sources: Sources) {
 	});
 
 	// Both kept on this device (lib/savedText): the words in the box, and who speaks them.
-	// lib/chatSpeaker says who that is, from the words, the player's pick and the list.
+	// lib/chat/chatSpeaker says who that is, from the words, the player's pick and the list.
 	const newBody = useSavedText(() => 'game:chat');
 	const savedSpeaker = new SavedJson(
 		useSavedText(() => 'game:chat:speaker'),
@@ -252,7 +252,7 @@ export function useChatBox(sources: Sources) {
 		),
 	);
 
-	// The tap puts the message in the queue, which draws it, stores it and sends it (lib/chatOutbox);
+	// The tap puts the message in the queue, which draws it, stores it and sends it (lib/chat/chatOutbox);
 	// then the box is empty and ready for the next. In that order: the queue has the words before the
 	// box lets them go. False if nothing was taken.
 	function send(): boolean {

@@ -2,7 +2,7 @@
   THE sheet. A raised surface, rounded on its top corners, that rises over the
   screen with a scrim behind it and a soft shadow (the only shadow in the app).
   Dismissed via ESC, phone Back, backdrop tap, close button, or — when it is a
-  bottom sheet — a swipe down (#lib/sheetSwipe). While it is open the page
+  bottom sheet — a swipe down (#lib/sheets/sheetSwipe). While it is open the page
   behind it can't be pulled to refresh (overscroll-behavior, below).
 
   Put a <h3 class="sheet-title"> first in the body (modalShell.css) and the
@@ -26,7 +26,7 @@
   it and shades only that column, so the other panes stay readable and live: Tones over
   Chat, the war's panel over Play, and Help or a player's retinue over Play (or
   the left column when there are two). The column is found through context
-  (#lib/sheetHost), measured when the sheet opens, and followed if the window
+  (#lib/sheets/sheetHost), measured when the sheet opens, and followed if the window
   resizes. On a phone there is one column, so the sheet covers the screen.
   Anywhere with no host (the profile page, the landing page) it covers the
   viewport: a bottom sheet on a phone and a centred dialog from two columns up.
@@ -80,7 +80,7 @@
 		above?: boolean;
 		/** Takes all the height a sheet may, however little it holds. */
 		tall?: boolean;
-		/** In the list the roll's sheet waits on (#lib/sheetList). False for the roll's own. */
+		/** In the list the roll's sheet waits on (#lib/sheets/sheetList). False for the roll's own. */
 		listed?: boolean;
 		/** A tap on the backdrop, and Escape, where they do more than close. */
 		onBackdrop?: () => void;
@@ -105,10 +105,10 @@
 
 	// Escape closes the sheet, except from a text field in it (the words typed
 	// there stay) or when something has already handled the key. The decision
-	// is in #lib/sheetEscape, with its cases in sheetEscape.test.ts.
+	// is in #lib/sheets/sheetEscape, with its cases in sheetEscape.test.ts.
 	function onKeyDown(e: KeyboardEvent) {
 		// Only the top sheet answers, and it marks the key handled: a sheet beneath this one (Help is
-		// over it) must not close on the same key (#lib/sheetEscape).
+		// over it) must not close on the same key (#lib/sheets/sheetEscape).
 		if (open && e.key === 'Escape' && sheetAnswersEscape(openSheets, id, e)) onEscape();
 	}
 

@@ -43,7 +43,7 @@ const (
 // heretic, visiting_royal, lawyer, spymaster. A title not in this list never
 // confers a place in the succession, no matter how it is stamped.
 //
-// The client's copy (frontend/src/lib/succession.ts) is held to this one by
+// The client's copy (frontend/src/lib/assets/succession.ts) is held to this one by
 // testdata/succession_cases.json: change the order there too.
 var SuccessionOrder = []string{
 	TitleMonarch,

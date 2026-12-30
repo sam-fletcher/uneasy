@@ -1,10 +1,10 @@
 <!-- InstallRow.svelte
   "Play on the app", with "Install": under "Turn on" on the Profile and in the lobby's row, and first
   on a blocked screen (DECISIONS "Notification help", board NH3). Where it stands and what a tap does
-  are lib/install.ts's; this draws it.
+  are lib/notifications/install.ts's; this draws it.
 
   A button that can't be pressed keeps the focus (aria-disabled), so a keyboard player stays on it
-  while the browser's prompt is open. lib/installFocus.svelte.ts finds them a place when the row goes.
+  while the browser's prompt is open. lib/notifications/installFocus.svelte.ts finds them a place when the row goes.
 -->
 <script lang="ts">
 	import './actionButton.css';

@@ -11,7 +11,7 @@ import (
 
 // The boundaries are the point: a row 4 → 5 advance crosses the engrailed line
 // and runs the update, so row 4 is still the Prologue's board and row 5 the first
-// update's. The same cases are in frontend/src/lib/rankingsSheet.test.ts.
+// update's. The same cases are in frontend/src/lib/record/rankingsSheet.test.ts.
 func TestLatestRankingUpdate(t *testing.T) {
 	cases := []struct {
 		name   string

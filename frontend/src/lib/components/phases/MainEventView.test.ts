@@ -167,7 +167,7 @@ describe('the open step always has a heading', () => {
 
 // The page can hold row 0 in the Main Event until its opening load lands (no `row.advanced` announces
 // row 1), and the server is at row 1 or later from the first moment. The scene form's saved words and
-// opening-scene wording must not change when the 1 arrives (lib/turnDraft.ts, sceneFormRow). Its turn
+// opening-scene wording must not change when the 1 arrives (lib/plans/turnDraft.ts, sceneFormRow). Its turn
 // is pinned beside that function's tests.
 describe('the scene form before row 1 has reached the page', () => {
 	const form = (current_row: number, context?: Map<symbol, unknown>) =>

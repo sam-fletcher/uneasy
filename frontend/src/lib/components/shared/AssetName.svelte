@@ -17,13 +17,13 @@
   at the heading size. Everywhere else an asset takes the colour around it.
 
   A NAME THAT PRESSES wears a dotted underline and opens a peek at its card (DECISIONS
-  "Asset peeks", owner, 2026-12-11; #lib/assetPeek). It presses when the client knows which
+  "Asset peeks", owner, 2026-12-11; #lib/peek/assetPeek). It presses when the client knows which
   asset it is (`id`: names aren't unique, so a name alone is never looked up) on a table page,
   and it is not inside a control or a set piece. Inside a control, say `inControl` on a raw
   <button> or <label>; <Chip>, <OptionCard> and <InControl> say it for everything they hold.
   It is a <span role="button">, not a <button>, which would stay inline-block and could not
   wrap mid-sentence. Its `aria-expanded` is also what keeps it working in a watcher's copy
-  (#lib/copyGuard blocks every other role=button).
+  (#lib/plans/copyGuard blocks every other role=button).
 -->
 <script lang="ts">
 	import '#lib/components/shared/inlineText.css';

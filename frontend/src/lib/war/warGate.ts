@@ -29,7 +29,7 @@ import { parseMakeWarData } from '#lib/plans/resolutionData/make_war.js';
 const WAR_GATE_KINDS: ReadonlySet<string> = new Set(['await_battle_cost', 'await_surrender_claim']);
 
 /** What the row is waiting for when the war costs are being settled by a vote, in
- *  the same lower-case grammar as lib/waitingOn.ts's step labels. */
+ *  the same lower-case grammar as lib/table/waitingOn.ts's step labels. */
 export const PEACE_VOTE_LABEL = 'vote on the peace proposal';
 
 /**
@@ -44,7 +44,7 @@ function owesNow(w: WarStateResponse): boolean {
 
 /**
  * Whether the viewer's own spoils to take are all in wars other than the ones leaving the page, so that
- * their leaving takes no picker from them and they keep their place (lib/handOff, `keepsPlace`).
+ * their leaving takes no picker from them and they keep their place (lib/sync/handOff, `keepsPlace`).
  */
 export function choosesElsewhere(
 	leaving: readonly WarStateResponse[],
@@ -116,7 +116,7 @@ export function dedupeWars(wars: WarStateResponse[]): WarStateResponse[] {
 /**
  * Do these wars hold what this row state names, so that the war's panel can be drawn from them? The cost
  * of battle names the war that owes it now; a claim is named by its id. Any other row state asks nothing
- * of the wars. The hand-off gate asks this of a row state about to be applied (lib/handOff.ts, `readAhead`),
+ * of the wars. The hand-off gate asks this of a row state about to be applied (lib/sync/handOff.ts, `readAhead`),
  * and reads the wars first when the answer is no: the row state falls on a row after the war's own, where
  * the list on the page, read before, knows nothing of the cost or the claim. A yes does not show the list is
  * up to date (a payment passed on leaves the same war owing), so the gate reads it anyway when the move's
@@ -163,7 +163,7 @@ export function warIsLater(a: WarStateResponse, b: WarStateResponse): boolean {
  * holds, and those the page's list of wars holds for it. They can differ. The panel reads its war on
  * mounting, the page reads the list on loading, and a take that lands between the two leaves the panel
  * without the claim while the row state read before it still names it. A read that then ends the war
- * would not be held for that row state (lib/handOff, `holds`), and the war's area would be drawn bare
+ * would not be held for that row state (lib/sync/handOff, `holds`), and the war's area would be drawn bare
  * until the row state came. Neither list is fresher in the claims it has lost, so the claims are joined.
  */
 export function warOnScreen(

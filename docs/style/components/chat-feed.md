@@ -3,7 +3,7 @@
 One chronology, no threads. What each thing in it looks like is decided by what it
 *is* (the [shared recipes](recipes.md) supply the pieces); the files are
 `components/ChatPanel.svelte` and, beside it, `components/chat/`; what they keep is in
-`lib/chat*State.svelte.ts`.
+`lib/chat/chat*State.svelte.ts`.
 
 - **Dividers are centred, in three weights** (`chat/FeedDivider.svelte`). The day
   ("Yesterday") is faint and 12px. Where the new messages start is main parchment,
@@ -30,7 +30,7 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   plan](../../decisions/screen-anatomy/a-demand-on-someone-elses-plan.md)). **An asset line
   wears its asset's type icon** (see [Log marks](log-marks.md)).
 - **A roll's line keeps its result back until you've seen the dice** ([The roll's sheet](../../decisions/screen-anatomy/the-rolls-sheet.md);
-  `lib/rollLine.ts` has the words, `lib/rollsSeen.svelte.ts` who has seen what). It says "alice rolled
+  `lib/roll/rollLine.ts` has the words, `lib/roll/rollsSeen.svelte.ts` who has seen what). It says "alice rolled
   five dice against difficulty 4." until then, and the result after. Seen or not, a secondary "See the
   dice" button sits under it, in line with the words, and opens the roll's sheet (owner, 2026-12-28).
   It has `--space-3` under it, more than the gap over it, so that in a run of log lines it reads as its
@@ -60,12 +60,12 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   word and the caret. The status word is "Resolving" while it runs; once it ends,
   Make (green) or Mar (red), or "Fell through" / "No effect" in plain text; Make War
   and Clandestinely Liaise show none, since the book gives them neither
-  (`#lib/chatView.ts`). The plan's closing sentence stays under the rule even when
+  (`#lib/chat/chatView.ts`). The plan's closing sentence stays under the rule even when
   the span is folded, so a shut span still says what comes next. A folded span with
   something unread carries the blue dot, on the name's corner. A scene in progress is locked open: its
   header is disabled, says "Live" and has no caret.
 - **A Prologue claim is one row** (`chat/ClaimRow.svelte`, read from the claim's posts by
-  `lib/prologueClaim.ts`; [The Prologue's chat](../../decisions/the-prologues-chat.md)). A
+  `lib/chat/prologueClaim.ts`; [The Prologue's chat](../../decisions/the-prologues-chat.md)). A
   `tapRow.css` disclosure row, 44px over a hairline: the player's shape and name, the tile's glyph
   and name in deep gold, "2 made, 1 taken" in secondary 14px, the caret. A long name sends the tile
   to a second line; two claims in a row touch. It opens **only by a tap**, carries **no blue dot**
@@ -119,7 +119,7 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   reads as a ping. Copied text has the bare name; the edit field shows "#Name" again.
 - **Your own message is on screen from the tap** (DECISIONS,
   [Your own chat message, from the tap](../../decisions/your-own-chat-message.md)). The queue of
-  unsent messages is `lib/chatOutbox.ts`; `lib/chatUnsent.ts` turns each into a stand-in post that
+  unsent messages is `lib/chat/chatOutbox.ts`; `lib/chat/chatUnsent.ts` turns each into a stand-in post that
   the feed draws after the list and never in it, so the byline, a Says' quotes, a Does sentence,
   grouping and a running scene's indent are the message's own. Ones on their way come first, then
   failed ones, each as tapped, so nothing moves when one settles. A stand-in has no
@@ -144,7 +144,7 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   chip), seen on hover or keyboard focus and never on a touch screen. Its title is "Your message · 9:40" or the speaker's
   name, then the message as drawn, then Edit, Copy text, Unread from here and Delete, each a
   44px row. Edit and Delete are on your own messages while the rules allow (`messageRights` in
-  `lib/chatEdit`, offering what the server will accept): both until the next row begins, and
+  `lib/chat/chatEdit`, offering what the server will accept): both until the next row begins, and
   after that Edit on your latest only. When one is missing from your own message a faint line
   under the rows says why, in the refusal's words: a new row has started, or, for a message
   from before windows were recorded, that it is from before this could be done. In a history
@@ -153,7 +153,7 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   once, inside the sheet:** the rows give way to a question and a `.step-actions` row, Delete
   and Cancel. `-webkit-touch-callout: none` stops the browser's own menu,
   text selection is off only while a touch is held (`data-pressing`), and the tap that
-  ends a long-press is swallowed so it can't also toggle the time (`lib/longPress.ts`).
+  ends a long-press is swallowed so it can't also toggle the time (`lib/sheets/longPress.ts`).
   **Editing happens on the message**: it becomes the box's own field (`chat/ComposerField`,
   shared with the message box, so the list and a peer's grey Says / Does frame work in
   it) under a small "EDITING" label, with Cancel (the secondary look) and Save (the main
@@ -212,7 +212,7 @@ One chronology, no threads. What each thing in it looks like is decided by what 
 - **The Tones sheet has two shapes.** Before the Main Event it is the grid of tiles
   you set tones on. Once tones lock it lists only the topics someone set, grouped
   Include, Avoid detail, Never (a swatch and a word each), with one line counting
-  the rest (`#lib/toneGroups.ts`).
+  the rest (`#lib/tones/toneGroups.ts`).
 - **Each player keeps their own setting, and the tile shows the strictest.** A tile
   someone else holds above your own setting (the floor, everyone else's strictest,
   isn't No opinion and is stricter than yours) wears the floor arrow in its top

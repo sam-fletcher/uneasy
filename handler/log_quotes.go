@@ -8,7 +8,7 @@ import (
 
 // The two invisible fences around a fenced span in a log body. The chat shows
 // what lies between them exactly as typed, with or without curly marks inside,
-// and parses names and assets everywhere else (frontend/src/lib/logMarkup.ts:
+// and parses names and assets everywhere else (frontend/src/lib/chat/logMarkup.ts:
 // keep the two in step).
 //
 // A span is an open fence, text holding no fence, and a close fence. curlyQuote

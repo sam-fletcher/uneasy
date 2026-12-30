@@ -35,7 +35,7 @@ their top.
 
 **The roll's fall** ([The roll's sheet](../decisions/screen-anatomy/the-rolls-sheet.md))
 is the one piece that runs from a script of its own rather than from a change on
-the page: `lib/rollSteps.ts` says when each die shows its number and when it moves,
+the page: `lib/roll/rollSteps.ts` says when each die shows its number and when it moves,
 pure and unit tested; `roll/rollLayout.ts` says what any moment of that looks like;
 `RollSheetCard.svelte` runs the clock. So "Skip" jumps to the end by drawing the
 last moment, and CSS transitions run only while the clock does, which is why a

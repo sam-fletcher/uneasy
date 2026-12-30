@@ -15,7 +15,7 @@ import type { Game, Player, ProjectedRankings, Ranking } from '#lib/api/index.js
  * svelte/server (no DOM). The sheet's contents sit in RetinueSheet, which draws
  * nothing while shut, so the board itself is rendered here through TrackBoard
  * with the same props the sheet gives it; the sheet's own logic (which chip is
- * shown) is in lib/rankingsSheet.test.ts.
+ * shown) is in lib/record/rankingsSheet.test.ts.
  */
 
 const read = (...rel: string[]) => readFileSync(join(__dirname, ...rel), 'utf8');

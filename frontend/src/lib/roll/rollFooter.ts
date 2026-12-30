@@ -69,7 +69,7 @@ export function rollRosterStatus(
  *
  *  A roll with every participant ready is nobody's to watch: nothing waits on anyone, so there is no
  *  first waitee to copy, and a roll left that way (its settling failed) gives each participant their
- *  own screen, whose button tries the roll again (lib/rollRetry.ts).
+ *  own screen, whose button tries the roll again (lib/roll/rollRetry.ts).
  *
  *  `heading` is the open step's heading the roll draws (null while a takeover holds the heading, which
  *  means the roll isn't the open step). */

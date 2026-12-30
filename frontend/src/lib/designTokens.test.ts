@@ -69,7 +69,7 @@ describe('design tokens (ADR-009)', () => {
 	});
 
 	// Player identity colours (COLOR_ROLES_PLAN.md follow-up) are categorical,
-	// not ramped, so they live in lib/playerColor.ts rather than app.css's
+	// not ramped, so they live in lib/players/playerColor.ts rather than app.css's
 	// --<family>-<step> tiers — the guard above doesn't (and shouldn't) cover
 	// that file. Instead app.css carries a reference-only --player-* block
 	// (never consumed via var()) so a colour audit sees every hex in one

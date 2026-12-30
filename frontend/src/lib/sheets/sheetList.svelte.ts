@@ -1,7 +1,7 @@
 // sheetList.svelte.ts — which sheets are open, over which column, and how to close each. The roll's
 // sheet waits for one over Play, and closes them when it is asked for from the chat (DECISIONS "The
 // roll's sheet"). RetinueSheet lists itself. An asset peek is not a sheet, and isn't here
-// (lib/sheetEscape has the stack Escape reads, which counts peeks and isn't reactive).
+// (lib/sheets/sheetEscape has the stack Escape reads, which counts peeks and isn't reactive).
 
 import { untrack } from 'svelte';
 

@@ -148,7 +148,7 @@
 	// which reveals + commits them all at once. Until then nothing is broadcast,
 	// so there's no information for opponents to react to.
 	//
-	// They live in a store keyed by the roll (lib/rollDraft), not in this
+	// They live in a store keyed by the roll (lib/roll/rollDraft), not in this
 	// component: the roll is drawn inside the plan's card or alone on the page and
 	// can move from the one to the other (a plan panel that was still loading when
 	// the roll opened), and a component's own state is lost when it does.
@@ -379,7 +379,7 @@
 	// The last Ready settles the roll in its own request, so "open, every participant ready" lasts
 	// an instant unless that request failed or the server stopped before it finished. Then nobody is
 	// waited on and nothing on the page would settle it: this button sends the Ready again, which
-	// the server accepts from any participant and settles the roll on (lib/rollRetry.ts). It shows only
+	// the server accepts from any participant and settles the roll on (lib/roll/rollRetry.ts). It shows only
 	// after the roll has been in that state for RETRY_AFTER_MS, whoever's tap failed: a tap whose answer
 	// was lost, or a settling that is merely slow, must not flash it on an ordinary roll. The timer is
 	// keyed on `stuck` alone, so a retry that fails does not restart it and the button stays up.
@@ -430,7 +430,7 @@
 	// whether they have dice to add. Whether they have pressed Ready is not said here, because
 	// the who-line and the chips already name who the roll waits on (DECISIONS, Screen anatomy,
 	// "Several players acting"; the Prologue's closing ruled out a roster the same way).
-	// A participant who is ready with nothing to add says "no dice left" (lib/rollFooter.ts). The
+	// A participant who is ready with nothing to add says "no dice left" (lib/roll/rollFooter.ts). The
 	// viewer's own banked dice are known, so only their row counts them; a copy has none.
 	const rosterStatus = (p: RollParticipant): string =>
 		rollRosterStatus(p, roll.actor_id, assets, copy ? null : bankedDice, copy ? null : currentPlayerID);

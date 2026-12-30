@@ -135,7 +135,7 @@ test('a failed eligibility load still leaves Refresh, and Try again loads the ro
 	await ctx.close();
 });
 
-// Each plan's open row carries its own short summary (lib/planSummaries.ts; DECISIONS "Plan
+// Each plan's open row carries its own short summary (lib/plans/planSummaries.ts; DECISIONS "Plan
 // summaries"): the fiction line in view, the rest behind "About this plan". A plan the player
 // can't pick still opens on its one reason sentence alone. The words are the file's, never
 // written here.

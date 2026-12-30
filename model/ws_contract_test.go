@@ -15,7 +15,7 @@ import (
 
 // The WebSocket event names are written twice: as Event* constants in ws.go, which
 // the server sends, and as string literals in the client, the EventTypes object in
-// frontend/src/lib/ws.ts and the key map of the Prologue's channel in
+// frontend/src/lib/sync/ws.ts and the key map of the Prologue's channel in
 // frontend/src/lib/prologue/channel.ts. Nothing compares the two, and a rename on
 // one side silently drops the event on the other. This test reads the two client
 // files as text and fails when a client name matches no server constant.

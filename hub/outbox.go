@@ -47,7 +47,7 @@ import (
 )
 
 // OutboxLimit is how long an entry waits, and how long a request counts, before the outbox lets go
-// of both. The page's own wait for a row state (HAND_OFF_MAX_MS in lib/handOff.ts) is the same
+// of both. The page's own wait for a row state (HAND_OFF_MAX_MS in lib/sync/handOff.ts) is the same
 // 3s: past it the page can draw half a step, as it always could.
 const OutboxLimit = 3 * time.Second
 

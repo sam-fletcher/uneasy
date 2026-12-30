@@ -12,7 +12,7 @@
       scan for the few that matter, and its tiles can't be pressed any more yet
       are drawn as controls. So it lists only the topics someone set, grouped by
       position (Include first, as inspiration for scenes; Never last), with one
-      line counting the rest. The grouping is `#lib/toneGroups.js`.
+      line counting the rest. The grouping is `#lib/tones/toneGroups.js`.
 
   The page owns the data and the writes (they are shared with the live-update
   handler, which drops this client's own echoes); this owns the sheet and the

@@ -870,7 +870,7 @@ describe('a span header with a long banner', () => {
 	});
 });
 
-// The poster's own post is drawn from a copy beside the list (ADR-010, lib/chatFeed `holdOwnPost`).
+// The poster's own post is drawn from a copy beside the list (ADR-010, lib/chat/chatFeed `holdOwnPost`).
 describe('the poster’s own post, beside the list', () => {
 	const words = (body: string) => post({ author_id: 1, body });
 

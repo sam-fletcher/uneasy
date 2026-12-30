@@ -108,7 +108,7 @@ symptom first, then the
   a message left the frame: a send made with no request on its context
   (`hub.SendEvent(ctx, …)` takes the request's; the integration harness fails a
   stray), or a read that took the step away alone (it goes through
-  `lib/handOff.ts`, `read`). Make it happen every time by holding the frame
+  `lib/sync/handOff.ts`, `read`). Make it happen every time by holding the frame
   that carries `row_state.changed` back (`slowRowState` in
   `frontend/tests/e2e/helpers/stepFrames.ts`).
 - **One plan shows or reads another plan's roll:** the table holds one active
@@ -118,7 +118,7 @@ symptom first, then the
   `rollOutcome` must go through that, not the page's raw roll.
 - **Waiting On names the wrong players:** a new wait not wired into all
   three of `ComputeRowState`, the plan's `ResolvingWaitees`, and
-  `frontend/src/lib/waitingOn.ts`.
+  `frontend/src/lib/table/waitingOn.ts`.
 - **A step resets or can be repeated after reload:** its done-state lives in
   client `$state` rather than in `resolution_data` behind a server guard.
 - **An effect with no log line:** a raw effect helper used without its

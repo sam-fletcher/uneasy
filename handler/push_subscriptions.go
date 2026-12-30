@@ -9,7 +9,7 @@ package handler
 // The account's answers (GET /api/accounts/me and both routes here) say which
 // devices are saved, so a page never works that out for itself: turning this
 // phone off may leave a laptop on (DECISIONS "Notification help";
-// frontend/src/lib/pushDevices.ts reads it).
+// frontend/src/lib/notifications/pushDevices.ts reads it).
 
 import (
 	"context"

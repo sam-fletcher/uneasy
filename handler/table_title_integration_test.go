@@ -4,7 +4,7 @@
 // on the row state (the table page) and on GET /api/accounts/me/tables (the
 // profile's row), which must say the same at every moment: title_step,
 // plan_type, outer_plan_type and, in the other phases, the games row's own
-// fields. The words are built client-side (frontend/src/lib/tableTitle.ts); the
+// fields. The words are built client-side (frontend/src/lib/table/tableTitle.ts); the
 // kind-by-kind choice is pinned without a database in table_title_test.go.
 
 package handler

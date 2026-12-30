@@ -1,6 +1,6 @@
 <!-- ReasonText.svelte
   The one plain sentence a faint plan row opens on: why this plan can't be
-  picked. The wording is lib/planRows.ts (reasonParts); this only draws it, with
+  picked. The wording is lib/plans/planRows.ts (reasonParts); this only draws it, with
   each player's name in their colour (PlayerName) and everything else as text.
 -->
 <script lang="ts">

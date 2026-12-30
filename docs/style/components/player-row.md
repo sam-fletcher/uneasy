@@ -62,7 +62,7 @@ in the private marker table. The ruling, with its limits and reasons: [Public Re
 and Chat](../../decisions/screen-anatomy/public-record-and-chat.md), "The Tones row in
 the chat header carries the blue dot".
 
-**The changed-asset dot has three layers** (owner, 2026-12-05; `#lib/assetNews`). It lights
+**The changed-asset dot has three layers** (owner, 2026-12-05; `#lib/assets/assetNews`). It lights
 for a note added, a note torn (the tear that destroys the asset included), a secret the
 viewer can newly read, and an asset newly in a retinue; not for edits, and never for the
 viewer's own change. (1) The **chip** of whichever retinue now holds the asset, in the

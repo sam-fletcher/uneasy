@@ -4,7 +4,7 @@
   for a browser with no push at all. The Profile's Notifications section and the lobby's row both
   draw it, so the two say the same (owner, 2026-12-26, DECISIONS "Notification help").
 
-  lib/push.ts picks which lines a browser gets, and shared/StepList.svelte draws them.
+  lib/notifications/push.ts picks which lines a browser gets, and shared/StepList.svelte draws them.
 
   Nothing here waits: which lines to show is read from the browser once, as the component is made.
   The one exception is Android's version, which the screen reads and passes down.

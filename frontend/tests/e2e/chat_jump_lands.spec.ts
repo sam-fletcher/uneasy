@@ -23,7 +23,7 @@ import { E2E } from './baseUrl';
 //
 // One test per thing a reader would notice. A long history costs 160 posts to seed,
 // so add a case to a test that already has the board it needs before writing a new one, and
-// cover pure window logic in lib/chatFeed.test.ts. The page's clock is faked, so
+// cover pure window logic in lib/chat/chatFeed.test.ts. The page's clock is faked, so
 // the 2s read report and the jump's 1.2s settle are run out (`afterReadReport`),
 // never slept through.
 

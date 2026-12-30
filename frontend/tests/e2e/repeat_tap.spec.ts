@@ -394,7 +394,7 @@ test('a new table whose answer was lost is one table, and a deliberate second on
 });
 
 // A reader who has moved on is not moved by a send of their own. The send's answer is drawn as a copy
-// beside the feed's list (lib/chatFeed `holdOwnPost`, ADR-010), so no read of the feed is made for it; the
+// beside the feed's list (lib/chat/chatFeed `holdOwnPost`, ADR-010), so no read of the feed is made for it; the
 // catch-up after a reconnect is the only read, and it must leave a reader where they are. (The tests here
 // held a read that a send used to make, and now make no read at all: they say so, and prove the same for
 // the reader by holding the reconnect's read instead.)

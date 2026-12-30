@@ -18,7 +18,7 @@ import (
 
 // UsedMemory is how long a use counts against a reminder: the notification tick
 // skips a table used within it (handler's tableUseWindow is this), and the page
-// reports nothing older (USE_MEMORY_MS in lib/tableUse.ts).
+// reports nothing older (USE_MEMORY_MS in lib/table/tableUse.ts).
 const UsedMemory = time.Hour
 
 // usedKept is how long a use is held in memory, longer than it counts so that
@@ -28,7 +28,7 @@ const usedKept = 2 * UsedMemory
 const (
 	// usedMinGap is the least time between two reports taken from one client.
 	// The page sends one at most every five minutes (USE_REPORT_GAP_MS in
-	// lib/tableUse.ts); the page knows this gap too (SERVER_MIN_GAP_MS).
+	// lib/table/tableUse.ts); the page knows this gap too (SERVER_MIN_GAP_MS).
 	usedMinGap = time.Minute
 )
 

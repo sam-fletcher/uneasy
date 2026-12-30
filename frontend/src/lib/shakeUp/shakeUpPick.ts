@@ -1,9 +1,9 @@
 // A reactor's sealed pick in a Shake-Up spend, once the server has accepted the tap.
 //
 // The announce and pay screens file an accepted answer under its step and lock until the step ends
-// (lib/shakeUpStep.ts). A pick's step doesn't end when it's accepted, since it can be taken back, so
+// (lib/shakeUp/shakeUpStep.ts). A pick's step doesn't end when it's accepted, since it can be taken back, so
 // the answer is held under its spend and round, with the controls shut, until a read says what is
-// there now. The screen sends that read right after the answer, and lib/latestOnly drops every read
+// there now. The screen sends that read right after the answer, and lib/sync/latestOnly drops every read
 // sent before it, so whatever lands or fails from then on went out after the server committed:
 //  - a read lands: the held answer is dropped and the read drawn;
 //  - a read fails: the answer is drawn on the spend on screen and the controls open again. Not for a

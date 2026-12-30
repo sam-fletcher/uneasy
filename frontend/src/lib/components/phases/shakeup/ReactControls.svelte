@@ -7,7 +7,7 @@
               raises" (two lines) while the extra is 0, "Lower" once it is above 0. Right: "Raise",
               or "Counteract any lowers" (two lines) when the round starts at CAN'T AFFORD.
               The lit word says which way the number goes.
-    The button  centred, one line, and it says what the move does (lib/shakeUpReact.ts mainLabel).
+    The button  centred, one line, and it says what the move does (lib/shakeUp/shakeUpReact.ts mainLabel).
     After picking  the button is the Prologue's green "Ready ✓ (tap to undo)", -/+ are shut until it
               is tapped, and a line under it says what you picked. Tapping it takes the pick back
               (a pick is sealed, so undoing it tells nobody anything).

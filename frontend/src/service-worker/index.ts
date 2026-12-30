@@ -26,7 +26,7 @@ sw.addEventListener('activate', (event) => {
 	event.waitUntil(sw.clients.claim());
 });
 
-// The fields are lib/pushReceived.ts's PushPayload.
+// The fields are lib/notifications/pushReceived.ts's PushPayload.
 function parsePayload(event: PushEvent): PushPayload | null {
 	if (!event.data) return null;
 	try {

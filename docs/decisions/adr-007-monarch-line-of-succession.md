@@ -259,7 +259,7 @@ Each phase is independently shippable with tests.
 - Crown markers + live succession numbering; current-vs-heir styling; hidden when
   no throne; mobile-legible.
 - Implemented frontend-only (no backend/protocol change): succession is computed
-  client-side in the pure `frontend/src/lib/succession.ts` (`computeCrowns`,
+  client-side in the pure `frontend/src/lib/assets/succession.ts` (`computeCrowns`,
   unit-tested), delivered to the marginalia surfaces via `successionContext.ts`
   (mirrors the secret-counts seam), and rendered by the reusable `CrownGlyph`
   component in three places — the asset picker cards (`AssetCardSelectable`), the

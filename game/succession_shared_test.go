@@ -9,7 +9,7 @@ import (
 )
 
 // TestSuccessionCases pins the order of the line of succession to
-// testdata/succession_cases.json, which frontend/src/lib/succession.test.ts
+// testdata/succession_cases.json, which frontend/src/lib/assets/succession.test.ts
 // reads too: the server decides who reigns and the client draws the crowns, each
 // from its own copy of the order. "order" is the whole list, so a title added or
 // dropped on one side fails there; the cases say which claim ranks higher.

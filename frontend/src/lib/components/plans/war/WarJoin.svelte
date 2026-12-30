@@ -3,7 +3,7 @@
   "Stay out", the pick's cost under them, and the main button that commits it. WarStatus draws it for a
   player outside the war; a watcher's copy of a war step draws it below the copy as the viewer's own
   optional move (round 16: "an optional move of your own", MakeWarPanel). It sends nothing until the
-  main button is pressed. The rules of joining are in WarStatus's header and `lib/warText`.
+  main button is pressed. The rules of joining are in WarStatus's header and `lib/war/warText`.
 -->
 <script lang="ts">
 	import SlotText from '#lib/components/shared/SlotText.svelte';
@@ -104,7 +104,7 @@
 		selections = {};
 		// Staying out when the war can't be joined needs no button: it is the only live chip.
 		// It commits nothing the server hears of: `stayOutOfWar` writes a per-session note
-		// in a client store (lib/warStayOuts), so a tap here is not a commit on selection.
+		// in a client store (lib/war/warStayOuts), so a tap here is not a commit on selection.
 		if (id === 'stay' && joinClosed) stayOutOfWar(planID);
 	}
 

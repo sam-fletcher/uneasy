@@ -78,7 +78,7 @@
 	let warError = $state('');
 	// What the panel's own controls report (a payment, a peace vote, a claim), drawn in the copy part and
 	// cleared when the copy moves on, as the remount used to, or once this player's own part in the war
-	// does (#lib/warStep). The viewer's own move reports apart (`ownError`), beside that move, so a
+	// does (#lib/war/warStep). The viewer's own move reports apart (`ownError`), beside that move, so a
 	// refused Join is never drawn inside the next payer's copy.
 	const actionLine = new StepLine(() => warStepKey(war, ctx.currentPlayerID));
 	let ownError = $state('');
@@ -101,7 +101,7 @@
 	const warReads = inSendOrder(useLandRead());
 	const handOffIdle = useHandOffIdle();
 	// A failed read is asked again once, a moment later, counted from the last success or the last outside
-	// reason to read (lib/retryOnce); after that the next war event, step change or resync reads it anyway.
+	// reason to read (lib/sync/retryOnce); after that the next war event, step change or resync reads it anyway.
 	const retry = retryOnce(() => void refreshWar(true), 3000);
 	onDestroy(() => retry.destroy());
 	// How many times the page's war has been put on screen in place of this panel's own (below). A read sent
@@ -117,7 +117,7 @@
 		if (!plan) return;
 		// Don't ask for a war that cannot exist yet: the server's 404 is the right
 		// answer, but the browser prints a console error for every 4xx, so a normal
-		// state looked like a fault. See lib/warGate.ts (warCanExist).
+		// state looked like a fault. See lib/war/warGate.ts (warCanExist).
 		if (!warCanExist(plan)) {
 			war = null;
 			warError = '';
@@ -133,7 +133,7 @@
 			const next = await getWarState(plan.id);
 			if (older()) return;
 			// A read that ends the war hides this panel, which may have to wait for the row state
-			// (lib/handOff).
+			// (lib/sync/handOff).
 			const hides = war != null && !warPanelHidden(plan, war) && warPanelHidden(plan, next);
 			landRead({
 				war: true,
@@ -179,7 +179,7 @@
 	}
 
 	// A move of this player's own: read the war, and stay busy until the page draws the step the move made,
-	// which may be waiting for the wars (lib/handOff.ts, `idle`).
+	// which may be waiting for the wars (lib/sync/handOff.ts, `idle`).
 	async function moved() {
 		await refreshWar();
 		await handOffIdle();
@@ -314,7 +314,7 @@
 
 	// What the viewer's own Withdraw said about peace terms goes when they do: a rejection can land under
 	// the proposer's finger, and "proposal is already resolved" would be left beside terms that are gone.
-	// The copy part's line is filed under the terms too (#lib/warStep).
+	// The copy part's line is filed under the terms too (#lib/war/warStep).
 	const termsID = $derived(war?.open_proposal?.id ?? null);
 	let seenTermsID = untrack(() => termsID);
 	$effect.pre(() => {

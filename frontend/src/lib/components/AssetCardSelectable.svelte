@@ -35,7 +35,7 @@
 	In the dice roll's leverage mode the locked chip says "leveraged" in the left
 	slot, so the die is dropped from the right-hand cluster there.
 
-	THE BLUE "NEW" DOT (owner, 2026-12-05; #lib/assetNews), opt-in and passed by
+	THE BLUE "NEW" DOT (owner, 2026-12-05; #lib/assets/assetNews), opt-in and passed by
 	the retinue only: a card in a picker (scene setup, a roll, a plan's pick) never
 	wears it, since pickers are for choosing and dots there would light Play up
 	constantly. On the shut row it sits on the mark that changed, as a small corner
@@ -222,7 +222,7 @@
 		 */
 		nameEditor?: Snippet;
 		/**
-		 * The marks on the shut row that wear the blue "new" dot (#lib/assetNews
+		 * The marks on the shut row that wear the blue "new" dot (#lib/assets/assetNews
 		 * cardMarks). The retinue only: leave it off in every picker.
 		 */
 		newMarks?: CardMarks | null;

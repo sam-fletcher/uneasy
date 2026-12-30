@@ -1,4 +1,4 @@
-// handOffContext.ts — the table page's hand-off gate (lib/handOff), for the reads that components
+// handOffContext.ts — the table page's hand-off gate (lib/sync/handOff), for the reads that components
 // below it make for themselves. Kept apart so handOff stays free of Svelte.
 
 import { getContext, onDestroy, setContext } from 'svelte';
@@ -29,7 +29,7 @@ export function provideReadAhead(): ReadAheadSlot {
 }
 
 /** A component that draws from reads of its own says here what a row state needs read before it is drawn
- *  (lib/handOff.ts, `readAhead`), for as long as it is on the page. A no-op with no table page above it. */
+ *  (lib/sync/handOff.ts, `readAhead`), for as long as it is on the page. A no-op with no table page above it. */
 export function useReadAhead(read: ReadAhead) {
 	const slot = getContext<ReadAheadSlot | undefined>(AHEAD);
 	if (!slot) return;
@@ -39,7 +39,7 @@ export function useReadAhead(read: ReadAhead) {
 	});
 }
 
-/** Resolves once no move's frame is waiting to be drawn (lib/handOff.ts, `idle`): at once with no table
+/** Resolves once no move's frame is waiting to be drawn (lib/sync/handOff.ts, `idle`): at once with no table
  *  page above. */
 export function useHandOffIdle(): Idle {
 	return getContext<Idle | undefined>(IDLE) ?? (() => Promise.resolve());

@@ -7,7 +7,7 @@ import { clearPageCache } from '#lib/sync/pageCache.js';
 import { clearAllSaved } from '#lib/savedText.svelte.js';
 import { stopChatOutboxes } from '#lib/chat/chatOutbox.js';
 
-/** Told of each read of the account as it is sent, and of a sign-in or -out (lib/pushDevices.ts). */
+/** Told of each read of the account as it is sent, and of a sign-in or -out (lib/notifications/pushDevices.ts). */
 export interface AccountReads {
 	send: () => { answered: (account: Account | null) => void; failed: () => void };
 	signedInOrOut: () => void;

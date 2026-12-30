@@ -10,7 +10,7 @@
       MAKE      Break or leverage it; …
       MAR       The same, …
 
-  The words are lib/planSummaries.ts, which the preparation page reads too. It needs none of the
+  The words are lib/plans/planSummaries.ts, which the preparation page reads too. It needs none of the
   table's data, so it works on the landing page. The name stays put when the card is capped to the
   screen and the rest scrolls. Nothing in here opens another peek.
 -->

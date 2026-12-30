@@ -164,10 +164,10 @@
 	//
 	// The row shows in every browser and claims nothing until this one has been
 	// read, bar what can be told at once (an iPhone without the app, a browser
-	// with no push). lib/pushReads.ts has the read's time limit and the order it
+	// with no push). lib/notifications/pushReads.ts has the read's time limit and the order it
 	// keeps with a tap.
 	let reading = $state<PushReading | null>(pushReadingAtOnce());
-	// Whether this browser is on, by the server's list (lib/pushDevices.ts). A switched-off account
+	// Whether this browser is on, by the server's list (lib/notifications/pushDevices.ts). A switched-off account
 	// (DECISIONS, "Quieter reminders") reads off: it gets nothing from a subscribed browser until the
 	// device is saved again, which is what the button does.
 	const pushState = $derived(browserState(reading, $pushDevices, accountOn));
@@ -179,7 +179,7 @@
 	// A server without push keys, once the account has answered (`accountOn` is null until it has).
 	const unconfigured = $derived(accountOn !== null && vapidPublicKey === '');
 
-	// "Play on the app" (lib/install.ts). Opening the row takes a new drawing, as a return does.
+	// "Play on the app" (lib/notifications/install.ts). Opening the row takes a new drawing, as a return does.
 	install.draw();
 	const installing = $derived(installScreen(pushState, !unconfigured, $install));
 	keepInstallFocus(() => installing.row.place, '[aria-controls="lobby-push-body"]');

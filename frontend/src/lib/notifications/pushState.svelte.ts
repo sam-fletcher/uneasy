@@ -1,13 +1,13 @@
 // pushState.svelte.ts
 // Whether this browser is on, read once and kept current, for the "Ping me when it's my move" row
-// (lib/pingMe.ts). Called while a component initialises: the table page holds it for as long as the
+// (lib/notifications/pingMe.ts). Called while a component initialises: the table page holds it for as long as the
 // page is open, so the row can appear in the same frame as a copy instead of mounting and then
 // waiting on `readPush()` (which awaits the service worker) at every hand-off.
 //
 // Re-read when the state can have changed behind our back: the permission event (Chrome, Firefox:
 // browser settings, another tab, the Profile) and the page becoming visible or focused again
 // (Safari, which rejects the permission query). It reads the browser, so each fire is free, unless
-// there is a lost subscription to report (lib/pushDevices.ts); there is no timer.
+// there is a lost subscription to report (lib/notifications/pushDevices.ts); there is no timer.
 
 import { fromStore } from 'svelte/store';
 import { onPushPermissionChange, readPush, type PushState } from './push';

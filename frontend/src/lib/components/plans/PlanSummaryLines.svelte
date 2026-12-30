@@ -1,7 +1,7 @@
 <!-- PlanSummaryLines.svelte
   The lines of one plan's summary: "Involves", "Delay", then what can come of it. Drawn in two
   places, the preparation page's "About this plan" row and the card a plan's name opens in Help, so
-  that both say the same thing the same way. The words are lib/planSummaries.ts; the number of rows
+  that both say the same thing the same way. The words are lib/plans/planSummaries.ts; the number of rows
   in the delay is PLAN_DELAY.
 
   A label column as wide as its longest label, and the text beside it: the lines scan down, and a

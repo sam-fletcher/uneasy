@@ -12,7 +12,7 @@
 // The step label never has to finish a sentence: it is the step alone, capitalised.
 //
 // This replaces the page-level Waiting On bar. The facts come from the same
-// derivation as before (lib/waitingOn.ts, which reads the server's
+// derivation as before (lib/table/waitingOn.ts, which reads the server's
 // acting_player_ids), so who the game waits on can't drift. The other places that
 // show it do so through a mark, not words: the clock on a player's chip.
 //

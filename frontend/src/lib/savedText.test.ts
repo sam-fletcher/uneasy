@@ -504,7 +504,7 @@ describe('the send key', () => {
 	});
 
 	describe('chat, which empties the box as it sends and puts the words back', () => {
-		/** What the box's send (lib/chatBoxState) does up to the answer. */
+		/** What the box's send (lib/chat/chatBoxState) does up to the answer. */
 		function send(field: SavedText) {
 			const key = field.sendKey();
 			field.value = '';
@@ -537,7 +537,7 @@ describe('the send key', () => {
 			const key = send(field);
 
 			field.value = 'second'; // the player types on, the box is never disabled
-			// the first fails; the box is not empty, so its words are not put back (lib/chatBoxState)
+			// the first fails; the box is not empty, so its words are not put back (lib/chat/chatBoxState)
 			expect(field.sendKey()).not.toBe(key);
 		});
 

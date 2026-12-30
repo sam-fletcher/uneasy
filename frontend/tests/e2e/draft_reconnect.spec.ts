@@ -5,7 +5,7 @@ import { closeContextsAfterEach, runScene, seedWarGame, type WarGame, type Who }
 import { bringBack, cutSocket, holdReads, openSockets, watchSockets } from './helpers/sockets';
 
 // What a watcher sees of the focus player's half-filled form is a broadcast draft, which the server
-// keeps no copy of (lib/turnDraft.ts). A phone that slept through a turn change still holds the last
+// keeps no copy of (lib/plans/turnDraft.ts). A phone that slept through a turn change still holds the last
 // draft it heard, and must not draw it on the next turn. Each case cuts carol's socket for real
 // (helpers/sockets.ts) and makes the moves over the API while the phone is quiet. The scene setup
 // form also holds state of its own (picks, an idea walk), which must belong to the turn it was mounted
@@ -230,7 +230,7 @@ test('a draft that arrives while the Main Event’s opening load is out is kept'
 });
 
 // The form's own state. Its ideas are asked for when it is mounted, and its picks live only in it, so
-// there is one form to each turn (lib/turnDraft.ts, sceneTurnKey). Row 3 is an open row, which the two
+// there is one form to each turn (lib/plans/turnDraft.ts, sceneTurnKey). Row 3 is an open row, which the two
 // noted peers give more than one idea, so there is a reroll.
 
 const form = (page: Page) => page.locator('.scene-setup');

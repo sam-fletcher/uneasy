@@ -1,6 +1,6 @@
 <!--
   RollSheet.svelte — the table page's one roll sheet, over Play (DECISIONS "The roll's sheet"). What
-  it holds and when it shows is lib/rollSheet; this draws it, and catches what goes wrong: a throw
+  it holds and when it shows is lib/roll/rollSheet; this draws it, and catches what goes wrong: a throw
   inside lets everything go, so a fault here can't keep a player from their table.
 
   Leaving by the button leaves a finger over Play, so for a moment after, taps go nowhere.

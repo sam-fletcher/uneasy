@@ -1058,7 +1058,7 @@ async function seedPeerScene(browser: import('@playwright/test').Browser) {
 	return { tableId, aliceCtx, bobCtx, bobMC: mc('bob'), aliceMC: mc('alice') };
 }
 
-// Who the box starts as, in a scene (owner, 2026-12-27; lib/chatSpeaker has the rules).
+// Who the box starts as, in a scene (owner, 2026-12-27; lib/chat/chatSpeaker has the rules).
 
 test('a scene starts the box on your first peer; your pick holds through a reload, and the next scene starts over', async ({
 	browser,

@@ -485,7 +485,7 @@ test('the lobby\'s "Skim the basic rules" row opens Help on its first tab, not a
 
 // ── Help's plan names ─────────────────────────────────────────────────────────
 // Each name in the Plans tab opens its plan's summary (DECISIONS "Plan summaries"). The card is
-// a peek over the Help sheet, so it closes alone. The words are lib/planSummaries.ts's.
+// a peek over the Help sheet, so it closes alone. The words are lib/plans/planSummaries.ts's.
 
 /** The plan types with the names Help prints, in the words file's order (the grid's columns). */
 const PLAN_NAMES: [keyof typeof PLAN_SUMMARIES, string][] = [

@@ -10,7 +10,7 @@
 // takes the controls off the page until the target answers, and an accepted
 // challenge becomes a nested Propose Duel that takes the whole festivity panel
 // off the page until it ends. A component's own state does not survive that; this
-// does, because it is keyed by the plan. (The same shape as lib/rollDraft.svelte.ts,
+// does, because it is keyed by the plan. (The same shape as lib/roll/rollDraft.svelte.ts,
 // and the "state moved into a child an {#if} can unmount" entry in the decisions
 // file's recurring bug shapes.)
 //

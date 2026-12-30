@@ -5,7 +5,7 @@ package handler
 // A table has one title, shown in its title bar and on the profile page's row
 // for it: "Row 6 · Seek Answers", "Row 6 · Prepare", "Prologue · Round 2",
 // "Lobby", "Game Over". The words are built client-side from a handful of
-// fields (frontend/src/lib/tableTitle.ts); this file picks the ones that are not
+// fields (frontend/src/lib/table/tableTitle.ts); this file picks the ones that are not
 // plain columns of the games row: which step of the row the table is on, and,
 // when that step is a plan, which plan.
 //

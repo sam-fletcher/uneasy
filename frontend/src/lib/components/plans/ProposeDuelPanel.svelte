@@ -92,7 +92,7 @@
 
 	// A move asks for this read from its event, and again from the plan row when it changed one. With two
 	// duellists staking moments apart, an older answer can land last: only the newest-sent one is drawn, and a
-	// failed read is asked once more, keeping what is drawn (lib/newestRead). A bout's move brings what everyone
+	// failed read is asked once more, keeping what is drawn (lib/sync/newestRead). A bout's move brings what everyone
 	// may see in its own message (onDuelEvent), so the hand-off has nothing to hold for this read.
 	const duelRead = newestRead({
 		ask: () => getDuelState(plan!.id),

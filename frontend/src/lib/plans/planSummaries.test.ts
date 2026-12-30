@@ -62,6 +62,6 @@ describe('the words', () => {
 			const word = BANNED.exec(text)?.[0];
 			return word ? [`${where} says "${word}"`] : [];
 		});
-		expect(found, 'words the app never says to players, in lib/planSummaries.ts').toEqual([]);
+		expect(found, 'words the app never says to players, in lib/plans/planSummaries.ts').toEqual([]);
 	});
 });

@@ -37,7 +37,7 @@
   The owner's shape sits beside the title, once, since every card on this
   sheet has the same owner.
 
-  THE BLUE "NEW" DOT (#lib/assetNews; owner, 2026-12-05). A shut card wears it
+  THE BLUE "NEW" DOT (#lib/assets/assetNews; owner, 2026-12-05). A shut card wears it
   on the mark that changed. Opening the card clears those (onCardSeen) and, on
   that opening only, lights each new line at its end: a note added or torn, a
   secret newly the viewer's to read. Shut the card and they're gone. A change
@@ -162,7 +162,7 @@
 		/** A marginalia the player added, as the server answered it: put on the asset at once, for a
 		 *  phone that missed the live event. */
 		onMarginaliaAdded?: (assetID: number, marginalia: Marginalium) => void;
-		/** The viewer's unseen asset changes (#lib/assetNews). Empty draws no dots. */
+		/** The viewer's unseen asset changes (#lib/assets/assetNews). Empty draws no dots. */
 		assetNews?: AssetNewsItem[];
 		/** A card with news on it is open: clear its news, and return what was
 		 *  cleared so its lines can wear the dot on this opening. */
@@ -269,7 +269,7 @@
 	// the main character's card and shuts the peer's.
 	let openState = $state<Record<number, boolean>>({});
 
-	// ── The blue "new" dot (#lib/assetNews) ─────────────────────────────────
+	// ── The blue "new" dot (#lib/assets/assetNews) ─────────────────────────────────
 	// The lines lit on each card's current opening. A card that shuts loses its
 	// lines; one that opens again starts with none (its news was cleared the
 	// first time). Watching openState, not the card's own toggle, so the swap's

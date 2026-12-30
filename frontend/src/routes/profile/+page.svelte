@@ -151,12 +151,12 @@
 
 	// ── Table list ───────────────────────────────────────────────────────────
 	// Where you're needed, where others are, what's over, what's gone quiet. Each
-	// keeps the server's most-recently-joined-first order (lib/tableGroups.ts).
+	// keeps the server's most-recently-joined-first order (lib/table/tableGroups.ts).
 	const groups = $derived(groupTables(tables));
 
 	// ── The mute sheet ───────────────────────────────────────────────────────
 	// One sheet for the page: over the table whose bell was tapped, or for every
-	// table (lib/muteWrites.ts has the write path).
+	// table (lib/notifications/muteWrites.ts has the write path).
 
 	// The mute on every table, as the last read or answer had it.
 	let everyUntil = $state<string | null>(null);
@@ -290,7 +290,7 @@
 
 	// ── Notifications ────────────────────────────────────────────────────────
 	// What the server says about the account's devices waits for its own answer, never the stored
-	// copy of the account the page paints from (lib/pushDevices.ts).
+	// copy of the account the page paints from (lib/notifications/pushDevices.ts).
 	pushDevices.screenOpened();
 	let reading = $state<PushReading | null>(pushReadingAtOnce());
 	// What the section was drawn from at the tap on "Try again", held until that change is over: the
@@ -299,7 +299,7 @@
 	/** Null until this browser and the account have been read, so the section claims nothing before
 	 *  then. */
 	const pushState = $derived(frozen ?? browserState(reading, $pushDevices, me?.notifications_on));
-	// "Play on the app" (lib/install.ts): the section waits for its first drawing too, and a return to
+	// "Play on the app" (lib/notifications/install.ts): the section waits for its first drawing too, and a return to
 	// the page takes a new one.
 	install.draw();
 	const installing = $derived(installScreen(pushState, me?.vapid_public_key !== '', $install));
@@ -371,7 +371,7 @@
 		seededDrafts = { username: acct.username, email: acct.email ?? '' };
 	}
 
-	/** Takes a read of the tables, sent at `sent` (lib/muteWrites.ts). */
+	/** Takes a read of the tables, sent at `sent` (lib/notifications/muteWrites.ts). */
 	function showTables(read: { tables: MyTable[]; muted_until: string | null }, sent: number) {
 		const settled = muteWrites.settle(read, sent);
 		tables = settled.tables;
@@ -554,7 +554,7 @@
 		try {
 			const sent = muteWrites.readSent();
 			// The account with the tables: a device turned on or off elsewhere shows here
-			// (lib/pushDevices.ts takes the answer; a failed read leaves the last one).
+			// (lib/notifications/pushDevices.ts takes the answer; a failed read leaves the last one).
 			void getMe().catch(() => {});
 			const res = await withTimeout(listMyTables());
 			showTables(res, sent);
@@ -573,13 +573,13 @@
 
 	// Push state is read from the browser, not the server, so it's free of the
 	// debounce and the DB-cost reasoning above — re-read it on every return. (A read
-	// that finds a lost subscription does send a request: lib/pushDevices.ts.)
+	// that finds a lost subscription does send a request: lib/notifications/pushDevices.ts.)
 	// Fixing a block happens in browser settings, i.e. necessarily away from
 	// this page; without a re-read the row keeps insisting they're blocked
 	// after they've allowed us. permissions.query's change event covers the
 	// same-tab case (Chrome's settings bubble doesn't blur the page), and
 	// Safari, which rejects that query, is covered by the visibility path.
-	// The page's own reads (a failed change makes its own, in deviceFailed): lib/pushReads.ts has
+	// The page's own reads (a failed change makes its own, in deviceFailed): lib/notifications/pushReads.ts has
 	// the order they keep with a change, and what a browser that never answers reads as.
 	const pushReads = createPushReads({
 		current: () => reading,
@@ -714,7 +714,7 @@
 
 	// ── "Not getting them?" ──────────────────────────────────────────────────
 	// The page holds it, not the row: the row's body is gone while it is closed, and the service
-	// worker's message is listened for from the start (lib/pushTest.ts).
+	// worker's message is listened for from the start (lib/notifications/pushTest.ts).
 	const pushTest = createPushTest({
 		send: sendTest,
 		renew: renewDevice,
@@ -775,7 +775,7 @@
 		// device is already off. Re-read the real state so the control
 		// isn't lying while the error explains what didn't happen. The row
 		// left on the server is reported again from that reading
-		// (lib/pushDevices.ts).
+		// (lib/notifications/pushDevices.ts).
 		reading = await readPush().catch(() => reading);
 	}
 

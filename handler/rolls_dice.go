@@ -134,7 +134,7 @@ func calculateRollResult(
 // ready (from any participant: the server accepts it and finds everyone ready) or
 // the next player's. When the failed request was the last ready, every participant is
 // ready, the row waits on nobody, and nothing else would run it, so the page offers
-// "Try the roll again" (lib/rollRetry.ts), which sends that ready again.
+// "Try the roll again" (lib/roll/rollRetry.ts), which sends that ready again.
 //
 // The lock is taken before any write, so two requests that land the last "ready" at
 // once settle it once: the second finds the roll resolved and says nothing.

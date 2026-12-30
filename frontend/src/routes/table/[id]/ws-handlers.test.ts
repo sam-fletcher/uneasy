@@ -449,7 +449,7 @@ describe('single-plan refetch ordering', () => {
 	});
 });
 
-// The page's reads go to the hand-off gate (lib/handOff), which may hold one until the row state
+// The page's reads go to the hand-off gate (lib/sync/handOff), which may hold one until the row state
 // comes. Its own orders are tested there; here, that what the handlers give it cannot go backwards.
 describe('reads through the hand-off gate', () => {
 	const tick = () => new Promise((r) => setTimeout(r, 0));

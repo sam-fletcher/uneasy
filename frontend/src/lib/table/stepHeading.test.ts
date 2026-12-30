@@ -7,7 +7,7 @@ import { readHeading } from './stepHeadingTestKit';
 // The heading is the one place the game says, in words, what it asks of whom: a
 // who-line ("Your move · also alice", "Waiting on otto and Wren") over the step alone
 // ("Aid or interfere"). It reads the same derivation as the clocks on the player row
-// (lib/waitingOn.ts), so these tests pin the grammar only.
+// (lib/table/waitingOn.ts), so these tests pin the grammar only.
 
 const players = [
 	{ id: 1, display_name: 'Ash' },

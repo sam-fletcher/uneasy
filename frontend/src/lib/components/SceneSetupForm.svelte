@@ -240,7 +240,7 @@
 	}
 	// The focus player fetches the list once per mount and walks it here. MainEventView mounts one
 	// form to each turn; the exception is a reload that wakes straight into a follow scene, which can
-	// mount two (lib/turnDraft.ts, sceneTurnKey). A reload of the page starts a fresh walk, and table
+	// mount two (lib/plans/turnDraft.ts, sceneTurnKey). A reload of the page starts a fresh walk, and table
 	// changes while the form is open are not picked up: an idea naming something just changed only
 	// inspires, so it is harmless.
 	let ideaMode = $state<'row1' | 'follow' | 'open' | null>(null);

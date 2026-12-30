@@ -11,7 +11,7 @@
   players nor assets, only how a row reads.
 
   A watcher's mirror draws the same list, the chosen row in the grey of someone else's pick
-  and every row inert (lib/copyGuard.ts: a copy's controls are drawn and never live).
+  and every row inert (lib/plans/copyGuard.ts: a copy's controls are drawn and never live).
 -->
 <script lang="ts">
 	import '#lib/components/shared/optionCard.css';

@@ -1,7 +1,7 @@
 <!--
 	SpeakerPicker.svelte — "Speaking as": the control above the message box, its list (CLAIM AND SPEAK AS
 	included), and Says | Does while you speak as a peer. Who may speak, who does and what a choice
-	changes are lib/chatBoxState's.
+	changes are lib/chat/chatBoxState's.
 -->
 <script lang="ts">
 	import type { Player } from '#lib/api/index.js';
@@ -117,7 +117,7 @@
 						</li>
 					{/each}
 					{#if box.claimable.length > 0}
-						<!-- Peers nobody plays: picking one claims them (lib/chatBoxState). -->
+						<!-- Peers nobody plays: picking one claims them (lib/chat/chatBoxState). -->
 						<li role="presentation" class="persona-part">Claim and speak as</li>
 						{#each box.claimable as peer (peer.id)}
 							{@const owner = playerByID(players, peer.owner_id)}

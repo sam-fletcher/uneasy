@@ -1,4 +1,4 @@
-// lib/playerActivity.ts — the words for the Retinue header's two status
+// lib/players/playerActivity.ts — the words for the Retinue header's two status
 // lines: how long since a player had the table on screen, and whether a turn
 // reminder can actually reach them.
 //

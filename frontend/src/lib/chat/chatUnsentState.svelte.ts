@@ -1,7 +1,7 @@
 // chatUnsentState.svelte.ts — your messages that the list doesn't have yet, as the chat panel draws
 // them: the queue, their stand-ins in the feed, the rows under them, their sheet, and what a row and
-// the sheet do. There is one for the panel, made in its setup. The queue itself is lib/chatOutbox's,
-// and what a stand-in and a row say is lib/chatUnsent's.
+// the sheet do. There is one for the panel, made in its setup. The queue itself is lib/chat/chatOutbox's,
+// and what a stand-in and a row say is lib/chat/chatUnsent's.
 
 import { untrack } from 'svelte';
 import type { Asset, ChatPost, Player } from '#lib/api/index.js';
@@ -21,7 +21,7 @@ interface Sources {
 	posts: () => ChatPost[];
 	/** Where an unsent message's words go back to. */
 	box: ChatBox;
-	/** A span you folded opens for your own send (lib/chatFoldState). */
+	/** A span you folded opens for your own send (lib/chat/chatFoldState). */
 	showSent: (requestID: string) => void;
 	/** Takes the feed to what was just sent. */
 	goToSent: () => void;
@@ -41,8 +41,8 @@ export function useChatUnsent(sources: Sources) {
 	const feed = $derived(sources.feed());
 	const posts = $derived(sources.posts());
 
-	// The queue holds them (lib/chatOutbox); here they are drawn, at the foot of the feed, as
-	// stand-ins that are never in the list (lib/chatUnsent). The server's copy takes over from the
+	// The queue holds them (lib/chat/chatOutbox); here they are drawn, at the foot of the feed, as
+	// stand-ins that are never in the list (lib/chat/chatUnsent). The server's copy takes over from the
 	// answer or the live message, whichever comes first, and is held beside the list until the list
 	// has it (`holdOwnPost`).
 	const outbox = useChatOutbox(
@@ -85,7 +85,7 @@ export function useChatUnsent(sources: Sources) {
 		goToSent();
 	}
 
-	/** Back into the box (lib/chatBoxState's `putBack`). */
+	/** Back into the box (lib/chat/chatBoxState's `putBack`). */
 	function putBack(id: string) {
 		closeUnsentSheet();
 		const message = outbox.take(id);

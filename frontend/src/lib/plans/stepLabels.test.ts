@@ -45,7 +45,7 @@ interface Case {
 
 // One list per plan, in the order a player meets the steps. A step that rides one of
 // the server's own row-state kinds (the roll, a target's answer, a vote) is not here:
-// that kind already has its label (lib/waitingOn.ts).
+// that kind already has its label (lib/table/waitingOn.ts).
 const CASES: Array<[string, Case[]]> = [
 	[
 		'chronicle_histories',

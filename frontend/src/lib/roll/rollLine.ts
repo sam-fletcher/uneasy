@@ -3,7 +3,7 @@
 // Until they have, the line says how many dice were thrown and against what, and not how they came out.
 // It is for suspense, not secrecy: the post goes on carrying the result.
 //
-// Pure: no Svelte, no fetches. Whether this player has seen the roll is lib/rollsSeen's to say.
+// Pure: no Svelte, no fetches. Whether this player has seen the roll is lib/roll/rollsSeen's to say.
 
 import type { ChatPost, Plan } from '#lib/api/index.js';
 import { countWord } from '#lib/components/plans/duel/shared.js';
@@ -11,7 +11,7 @@ import { capitalise } from '#lib/table/stepHeading.js';
 
 export interface RollLine {
 	rollID: number;
-	/** The words that keep the result back, in the body's own markup (#lib/logMarkup). Null for a line that
+	/** The words that keep the result back, in the body's own markup (#lib/chat/logMarkup). Null for a line that
 	 *  always says its result: a roll from before posts counted their dice, all marked seen when the sheet
 	 *  shipped, and another player's Shake-Up roll. */
 	keptBack: string | null;

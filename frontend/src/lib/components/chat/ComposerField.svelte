@@ -49,7 +49,7 @@
 		assets: Asset[];
 		scene: Scene | null;
 		scenePeers: ScenePeerView[];
-		/** Assets named with "#" lately, newest first (lib/chatMentions `recentlyNamed`). */
+		/** Assets named with "#" lately, newest first (lib/chat/chatMentions `recentlyNamed`). */
 		recentIDs: number[];
 		/** The list's DOM id: two fields can be on screen at once. */
 		menuID?: string;
@@ -109,7 +109,7 @@
 	// Typing "@" or "#" at the start or after a space opens the list, and what
 	// follows the symbol filters it: "@" is who you can ping (as a peer the scene's
 	// other peers, as yourself the other players), "#" every asset at the table
-	// (lib/chatMentions `mentionLayer`). A pick puts the plain name in the box; each
+	// (lib/chat/chatMentions `mentionLayer`). A pick puts the plain name in the box; each
 	// picked name still there on send becomes the server's id token. The list is a
 	// layer over the feed, a listbox the field points at (aria-activedescendant), so
 	// the field keeps the focus and the phone's keyboard stays up.

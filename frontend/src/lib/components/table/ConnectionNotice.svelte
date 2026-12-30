@@ -9,7 +9,7 @@
   screen, above everything, because under the player row it implied the chips
   below it were still live when nothing on the page updates once the socket is
   gone. +layout.svelte draws it there, above UpdateBanner, from
-  #lib/connectionStatus (the table page publishes the state; this component only
+  #lib/sync/connectionStatus (the table page publishes the state; this component only
   draws it).
 
   Like the update banner it stands on the raised grey (`--color-surface`), the

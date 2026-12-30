@@ -4,7 +4,7 @@
 // decide it, and each is read in one place:
 //
 //   1. the viewer sees a copy right now  -> `copyPresence`, read off the fade's own switch
-//   2. this device won't get a push      -> `pingRowVisible`, from lib/pushDevices.ts `browserState`
+//   2. this device won't get a push      -> `pingRowVisible`, from lib/notifications/pushDevices.ts `browserState`
 //
 // Nothing here fires the browser's permission prompt: the row only links to the Profile.
 
@@ -22,7 +22,7 @@ export type CopyPresence = 'on' | 'held' | 'off';
  * A step hands over in several messages: the first takes the old panel away (`scene.ended`,
  * `plan.resolved`) and `row_state.changed` brings the next, after the server's database work in
  * between. Painted apart, a frame had no copy at all, and the row blinked in it. The server now sends
- * them as one frame and the page applies it in one run (ADR-010, lib/handOff.ts), so this covers what is
+ * them as one frame and the page applies it in one run (ADR-010, lib/sync/handOff.ts), so this covers what is
  * left: a next step still loading, or a read that lands after its frame. It waits by the clock; nobody
  * sees a row leave 250ms late.
  */

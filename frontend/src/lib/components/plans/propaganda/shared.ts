@@ -56,7 +56,7 @@ export function spHoldings(assets: Asset[], preparerID: number) {
 
 /** How many times each mar option has a live target. "Choose options equal to (difficulty − result)",
  *  but if fewer picks have a valid target than that, every one they can: the picker asks for the
- *  smaller number (PickOptions), and the roll's sheet names it (lib/rollNext.ts). */
+ *  smaller number (PickOptions), and the roll's sheet names it (lib/roll/rollNext.ts). */
 export function spMarCaps({ peers, breaks, coOpt }: { peers: number; breaks: number; coOpt: boolean }) {
 	return { lay_low: 1, counter_prop: coOpt ? 1 : 0, give_peer: peers, break_self: breaks } as Record<string, number>;
 }

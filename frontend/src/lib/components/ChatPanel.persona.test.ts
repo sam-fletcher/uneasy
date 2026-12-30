@@ -116,7 +116,7 @@ describe('the "Speaking as" picker', () => {
 	});
 });
 
-describe('who the box starts as (lib/chatSpeaker)', () => {
+describe('who the box starts as (lib/chat/chatSpeaker)', () => {
 	it("is the focus player's main character, with the Says / Does toggle, though others are listed", () => {
 		const body = renderAs(1, { peers: [{ peer_asset_id: 14, controller_player_id: 1 }] });
 		expect(body).toContain('aria-label="Speaking as Ash\'s main character"');

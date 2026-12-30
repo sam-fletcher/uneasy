@@ -9,7 +9,7 @@ import { text } from '#lib/testing/html.js';
 
 /*
  * A plan's name in Help's Plans tab and the card of its summary (DECISIONS "Plan summaries",
- * 2026-12-15). Every expected word is read from lib/planSummaries.ts, so an edit there breaks
+ * 2026-12-15). Every expected word is read from lib/plans/planSummaries.ts, so an edit there breaks
  * nothing here. Rendered through svelte/server (no DOM): pressing a name is e2e (help_marks.spec.ts).
  */
 

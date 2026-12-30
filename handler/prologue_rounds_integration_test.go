@@ -637,7 +637,7 @@ func TestPrologueRounds_TheLastTwoClaimsEnterRankingOnce(t *testing.T) {
 
 // The table's title says "Prologue · Round 2" while the choosing is open, on the table's own
 // state and on the profile list, from one place: the claim counts. Each surface sends the round
-// itself and the client builds the words (frontend/src/lib/tableTitle.ts). A game parked part
+// itself and the client builds the words (frontend/src/lib/table/tableTitle.ts). A game parked part
 // way through is in the round its counts say, and once the choosing is over nothing names one.
 func TestPrologueRounds_TheRoundIsSentWhereATableIsTitled(t *testing.T) {
 	h := newRoundsHarness(t, 3)

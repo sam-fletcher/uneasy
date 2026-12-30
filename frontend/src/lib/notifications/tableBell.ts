@@ -1,4 +1,4 @@
-// lib/tableBell.ts — what the profile card shows about a table's reminders, if
+// lib/notifications/tableBell.ts — what the profile card shows about a table's reminders, if
 // anything: the bell, or the line that stands in for it once they have ended.
 //
 // Pure over a MyTable so the rules are unit-testable away from the card's

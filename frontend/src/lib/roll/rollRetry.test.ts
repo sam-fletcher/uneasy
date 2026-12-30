@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { RETRY_AFTER_MS, everyoneReady } from './rollRetry';
 import type { DiceRoll, RollParticipant } from '#lib/api/index.js';
 
-// "Try the roll again": the state it waits on (lib/rollRetry.ts). The wait itself is the panel's timer,
+// "Try the roll again": the state it waits on (lib/roll/rollRetry.ts). The wait itself is the panel's timer,
 // checked in the browser (roll_retry.spec.ts).
 
 const roll = (over: Partial<DiceRoll> = {}) => ({ id: 9, stage: 'leverage', ...over }) as DiceRoll;

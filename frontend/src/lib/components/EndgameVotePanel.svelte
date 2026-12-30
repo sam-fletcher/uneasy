@@ -71,7 +71,7 @@
 	// ── The ballot ────────────────────────────────────────────────────────────
 	// Fetched on mount, after a resync and after every vote event, and patched at once by the event too.
 	// Merging is keyed by player_id because the vote is an upsert: a changed vote replaces that player's
-	// entry rather than adding a second one. Only the newest read lands (lib/refresher.ts, lib/latestOnly.ts):
+	// entry rather than adding a second one. Only the newest read lands (lib/sync/refresher.ts, lib/sync/latestOnly.ts):
 	// an event sends no read of its own, so each one asks for a new read, and a slower older answer (a resync's,
 	// held up while others voted) is dropped instead of putting the ballot back. A failed read assigns nothing
 	// and is asked once more.

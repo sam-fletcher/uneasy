@@ -34,7 +34,7 @@ test.use({ passRollSheets: true });
 
 // A phone that slept through a move must show it once the socket is back, without a reload. The socket
 // replays nothing after a reconnect: the table page reads its own data again and announces it
-// (lib/ws.ts, TABLE_RESYNCED), and a view that holds state of its own, fetched for itself and patched by
+// (lib/sync/ws.ts, TABLE_RESYNCED), and a view that holds state of its own, fetched for itself and patched by
 // live events, has to read it again on that announcement. One spec per such view, each cutting a real
 // socket (helpers/sockets.ts) and making the move over the API while the phone is quiet.
 
@@ -689,7 +689,7 @@ test('a war that fell through while the socket was down shows as attempted on th
 	await expect(war).not.toContainText('Attempted');
 
 	// Declared and voted past row 13 with her phone asleep: the plan is cancelled, the turn stays hers, and
-	// the row is where it was. Read again two ways: the plans are in the reload key (lib/planEligibility), and
+	// the row is where it was. Read again two ways: the plans are in the reload key (lib/plans/planEligibility), and
 	// the page's own announcement asks. Red only with both gone.
 	await cutSocket(alice);
 	await declareWar(g);

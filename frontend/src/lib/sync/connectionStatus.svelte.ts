@@ -1,7 +1,7 @@
 // connectionStatus.svelte.ts — whether the table's live connection is down, for
 // the strip at the very top of the screen.
 //
-// The table page owns the connection (createConnection in lib/ws.ts), so it is
+// The table page owns the connection (createConnection in lib/sync/ws.ts), so it is
 // the only place that knows it dropped. The warning that says so is drawn by
 // routes/+layout.svelte, above the update banner, because it is about the app
 // and not about one pane: so the page publishes into this module and the layout

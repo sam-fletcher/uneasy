@@ -13,7 +13,7 @@
   the card keeps its place and names the wait in place of its picker, as the
   host's Make picker does (HostChoosing). The picker's draft survives the wait,
   and a duel challenge that takes the card off the page: it lives in
-  lib/festivityDraft.svelte.ts, not here, because this component is unmounted
+  lib/plans/festivityDraft.svelte.ts, not here, because this component is unmounted
   whenever a duel is pending.
 
   The mar lands on the HOST. A Make Demands perform-steps winner may drive the

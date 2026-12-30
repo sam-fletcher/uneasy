@@ -7,7 +7,7 @@
 // step while the first, still waiting, then writes the step it read ("Pay the cost of battle", no war panel)
 // and nothing says otherwise until a reload.
 //
-// The rule is the one the page's lists already follow (#lib/listReads, `createNewestReads`), per group of
+// The rule is the one the page's lists already follow (#lib/sync/listReads, `createNewestReads`), per group of
 // what a resync writes, and judged in the tick that writes:
 //
 //  - It is judged against the newest resync that LANDED, not the newest sent. A newer one that failed
@@ -19,7 +19,7 @@
 // the rest) and the row state, which the Main Event writes later, after the reads that can be slow. A
 // resync that lands the first group but not the second leaves the second to an older one that was already
 // past its first. One whose first answer comes after a newer one's has landed stands down whole: the
-// newer one is the later load, and the connection settles it (lib/ws).
+// newer one is the later load, and the connection settles it (lib/sync/ws).
 //
 // Pure (no Svelte), so the page and its tests share one rule.
 

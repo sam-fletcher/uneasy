@@ -28,7 +28,7 @@ import type { PlanContext } from '../types';
 // resolves, up to the roll, so players can weigh the trade / make / mar consequences before
 // they commit. Every player reads it, the stand-in and the keep-assets winner among them,
 // so it never says "you" for the preparer. Before a plan is prepared there is only its short
-// summary (lib/planSummaries.ts). The level numbers and margin caps mirror the handler's
+// summary (lib/plans/planSummaries.ts). The level numbers and margin caps mirror the handler's
 // ecMakeLevels/ecMarLevels and ValidateChoices.
 export const EC_BUFFET_TABS: BuffetTab[] = [
 	{

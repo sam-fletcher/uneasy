@@ -13,7 +13,7 @@ import (
 
 // chatPost is a post with the request id it was sent under (its Idempotency-Key,
 // move_requests.go). The page draws a message from the tap and keeps sending it until it sees
-// a post with that id, in the answer, the live message or a list (frontend lib/chatOutbox;
+// a post with that id, in the answer, the live message or a list (frontend lib/chat/chatOutbox;
 // DECISIONS "Your own chat message, from the tap"). Matching on the words would not do: the
 // same words sent twice are two messages.
 //
