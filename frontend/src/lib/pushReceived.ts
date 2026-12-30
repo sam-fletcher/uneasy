@@ -3,6 +3,7 @@
 // unit-tested; the worker passes itself in.
 
 import { setBadge, type BadgeTarget } from './appBadge.js';
+import crown from './notification-crown.png?inline';
 
 /** handler/push_wording.go's pushPayload. */
 export interface PushPayload {
@@ -17,6 +18,16 @@ export interface PushPayload {
 	/** A test notification's id, made by the page that asked for it. */
 	test_id?: string;
 }
+
+/** The crown Chrome on Android draws in the status bar. Without one the phone showed
+ *  a plain bell. Android keeps only the picture's transparency and colours the shape
+ *  itself, so it is a white crown on nothing: icon-192.png, on its dark tile, would
+ *  come out as a solid square. iPhones and Firefox ignore it.
+ *
+ *  Inlined into the worker (`?inline` makes it a data: URL) because the browser loads
+ *  the picture before it shows the notification: from an address, every push would
+ *  wait on a download (docs/decisions/notifications.md, "No new round trips"). */
+export const STATUS_BAR_ICON = crown;
 
 /** Posted to every open page once a test notification has been shown, so that the
  *  page that asked for it knows it reached this browser. */
@@ -62,6 +73,9 @@ export async function receivePush(payload: PushPayload, worker: PushWorker, badg
 	// typings (6.0 dropped it), so the type adds it back.
 	const options: NotificationOptions & { renotify?: boolean } = {
 		body: payload.body,
+		// The status bar's picture. Not payload.badge, which is the count on the
+		// app's icon: the web platform calls both of them "badge".
+		badge: STATUS_BAR_ICON,
 		tag: payload.tag,
 		// Repeat pings for the same table replace the old one instead of
 		// stacking (settled decisions table, adr/NOTIFICATIONS_PLAN.md).
