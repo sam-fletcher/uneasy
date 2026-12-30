@@ -245,6 +245,14 @@ type AfterResolver interface {
 	AfterResolved(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan dbgen.Plan)
 }
 
+// NestedPlanHost is an optional PlanHandler capability for a plan that pauses while a
+// plan it spawned resolves. Two plans are then 'resolving' at once, but the table is
+// playing only the inner one. SuspendedByNested reports whether plan is paused for one
+// of plans; it reads nothing beyond its arguments.
+type NestedPlanHost interface {
+	SuspendedByNested(plan *dbgen.Plan, plans []dbgen.Plan) bool
+}
+
 // Per-player submission-state convention (read before adding a plan sub-flow).
 //
 // When a plan's resolution waits on one or more players to each submit

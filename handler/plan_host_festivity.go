@@ -253,16 +253,9 @@ func hfRefuseMarOwed(state *gamepkg.FestivityResolutionData, roster []int64, act
 	)
 }
 
-// planSuspendedByNested reports whether plan is a Host Festivity paused for a
-// duel it spawned that is itself still resolving. Two plans are then 'resolving'
-// at once, but the table is playing only the inner one: the waiting bar must name
-// the duel's actors, not the party's. Everything that has to pick "the" resolving
-// plan (this, and the play area via activeResolvingPlan in the frontend) uses
-// the same rule.
-func planSuspendedByNested(plan *dbgen.Plan, plans []dbgen.Plan) bool {
-	if plan.PlanType != model.PlanHostFestivity {
-		return false
-	}
+// SuspendedByNested implements NestedPlanHost: a festivity is paused for a duel it
+// spawned that is itself still resolving.
+func (hfHandler) SuspendedByNested(plan *dbgen.Plan, plans []dbgen.Plan) bool {
 	nested := gamepkg.LoadFestivityData(plan.ResolutionData).PendingDuelPlanID
 	if nested == nil {
 		return false

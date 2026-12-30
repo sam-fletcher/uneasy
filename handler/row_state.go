@@ -584,6 +584,19 @@ func uniqueClaimantIDs(claims []dbgen.WarSurrenderClaim) []int64 {
 	return ids
 }
 
+// planSuspendedByNested reports whether plan is paused for a plan it spawned that is
+// itself still resolving (NestedPlanHost). The waiting bar must then name the inner
+// plan's actors. Everything that has to pick "the" resolving plan (this, and the play
+// area via activeResolvingPlan in the frontend) uses the same rule.
+func planSuspendedByNested(plan *dbgen.Plan, plans []dbgen.Plan) bool {
+	h, ok := GetHandler(plan.PlanType)
+	if !ok {
+		return false
+	}
+	host, hosts := h.(NestedPlanHost)
+	return hosts && host.SuspendedByNested(plan, plans)
+}
+
 // planResolvingGate reports the row-state for the plan currently in 'resolving'
 // status, if any. Some plan types have sub-phases that block on a *different*
 // player than the focus player (e.g. Make Demands' counter-demand window blocks
