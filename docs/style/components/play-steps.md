@@ -28,7 +28,7 @@ all on `/dev/styleguide` under "Play steps":
 It is covered only while something is really in front of it (the roll's sheet, or another sheet
 over Play) or Play is away, so a sheet that never opens or crashes leaves Play as it was. Someone
 typing on Play keeps the page as it is, and the sheet waits for them to leave the field. A new way
-a result can reach the page has to go through the roll setter in the table page's `wsCtx`, which is
+a result can reach the page has to go through the roll setter of the table page's socket context (`wsContext.svelte.ts`), which is
 where a roll is held.
 
 **The order is decided once**, in `ResolvingCard`: who prepared the plan, what

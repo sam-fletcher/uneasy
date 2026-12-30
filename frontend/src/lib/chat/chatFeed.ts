@@ -5,7 +5,7 @@
 // functions that fetch/merge/report against the Phase 1 server endpoints.
 //
 // Follows the same shape as the table page's live handlers: `ChatFeedContext` is an interface
-// the caller (routes/table/[id]/+page.svelte) implements with get/set
+// the caller (lib/chat/chatFeedState.svelte.ts) implements with get/set
 // accessors backed by its own $state runes, so these plain functions stay
 // unit-testable (construct a fake ctx, call, assert on its fields) while
 // still driving real component reactivity in the app.

@@ -10,7 +10,7 @@ import { E2E } from './baseUrl';
 // each in-flight PUT's echo repainted the tile with a status the player had
 // already moved past. The unit tests pin the coalescer and the echo filter
 // in isolation; only an end-to-end run covers the wiring between them —
-// +page.svelte's context, ws-handlers' dispatch, and a live WebSocket.
+// the table page's socket context, ws-handlers' dispatch, and a live WebSocket.
 //
 // The assertion that matters is the *sequence* of statuses the tile takes
 // on, not just where it lands: the old code reached the right final value

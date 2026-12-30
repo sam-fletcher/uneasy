@@ -777,6 +777,6 @@ describe('"Make main character" is offered only while the game is being played',
 		// Not prologueRound: that is null at the Prologue's closing step too.
 		expect(retinueSrc).not.toMatch(/mainCharacterOffered\(prologueRound/);
 		const page = readFileSync(join(__dirname, '../../routes/table/[id]/+page.svelte'), 'utf8');
-		expect(page).toMatch(/<RetinueView[\s\S]*?\sphase=\{game\?\.phase \?\? null\}/);
+		expect(page).toMatch(/<RetinueView[\s\S]*?\sphase=\{table\.game\?\.phase \?\? null\}/);
 	});
 });

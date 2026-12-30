@@ -15,7 +15,7 @@ import { E2E } from './baseUrl';
 // marker the server keeps for that player, and the blue "new" dot should go on
 // the other one too. The marker is private to the player, so nothing is pushed:
 // the other device asks for it when the player comes back to it (ws.ts's
-// onForeground, wired in the table page).
+// onForeground, wired in tableLoad).
 //
 // The "laptop" is a 1280px window where the Public Record and Chat are columns
 // that are simply on screen; the "phone" is 375px, where each is a pane behind a
@@ -71,7 +71,7 @@ async function open(page: Page, gameID: number) {
 /** Opens the table on the phone and waits out the page's own one-shot look at
  *  the Laws and Rumors markers. A table with something new in either list asks
  *  the server for its markers once, half a second after loading, to catch up an
- *  author's own entry (the table page's `markerRereads`). Against a local server
+ *  author's own entry (`markerRereads` in lib/table/seenDots). Against a local server
  *  the other device can read the list inside that half second, and then that
  *  look, not the return under test, would clear the dot. So let it pass first. */
 async function openPhone(page: Page, gameID: number) {

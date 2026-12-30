@@ -99,7 +99,7 @@ async function readsOnOpening(browser: Parameters<typeof playerContext>[0], who:
 	await ctx.close();
 	// Not held: the account read (without it nothing draws at all, so holding it proves nothing about the
 	// phase), and /laws and /rumors, which a table with laws or rumors reads again for its "seen" markers
-	// after a 500ms beat (routes/table/[id]/+page.svelte). A timer starts that read, not a mount, and it
+	// after a 500ms beat (lib/table/seenDots.svelte.ts). A timer starts that read, not a mount, and it
 	// only moves a dot, so visitTable (which sees what starts within two frames) leaves it be.
 	return [...keys].filter((k) => k !== '/api/accounts/me' && !/\/(laws|rumors)$/.test(k)).sort();
 }
