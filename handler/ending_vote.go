@@ -511,7 +511,7 @@ func resolveEndingVoteIfComplete(
 		return err
 	}
 	if advanced && !ended {
-		mwBroadcastBattleCostsDue(ctx, s.Q, manager, game.ID, newRow)
+		broadcastBattleCostsDue(ctx, s.Q, manager, game.ID, newRow)
 	}
 	return nil
 }

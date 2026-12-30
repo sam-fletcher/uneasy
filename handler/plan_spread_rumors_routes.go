@@ -1604,3 +1604,15 @@ func srRequesterActor(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, r
 func srRequesterName(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, req *gamepkg.TakeConsentRequest) string {
 	return playerDisplayName(ctx, q, srRequesterSeat(plan, req))
 }
+
+// SavePrepData implements PrepDataSaver: Spread Rumors "keep it secret for now" moves
+// the rumor text into a hidden Secret on one of the preparer's own assets (see
+// stashSecretRumor) so other players can't read it until a Make publishes it.
+func (srHandler) SavePrepData(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, body *PreparePlanRequest,
+) (*dbgen.Asset, error) {
+	if body.SecretAssetID == nil {
+		return nil, nil
+	}
+	return stashSecretRumor(ctx, q, plan.GameID, plan.PreparerID, *body.SecretAssetID, plan)
+}

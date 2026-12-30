@@ -56,6 +56,7 @@ import (
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
+	"uneasy/hub"
 	"uneasy/model"
 )
 
@@ -888,4 +889,60 @@ func duelBoutActor(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, stat
 		return *state.InitiativePlayerID
 	}
 	return 0
+}
+
+// AimLocked implements AimLocker. A duel that has not started resolving has no phase
+// yet (the struct exists from preparation, the phase is set in OnResolve), so an
+// empty phase means "not begun". A stake already laid also locks it, even though the
+// duel stays in setup until both sides have staked and champion election is
+// optional: re-aiming then would strand that stake.
+func (pduelHandler) AimLocked(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, resData *ResolutionData,
+) (bool, error) {
+	d := resData.Duel
+	if d == nil {
+		return false, nil
+	}
+	if (d.Phase != "" && d.Phase != duelPhaseSetup) || d.PreparerChampionDeclared || d.TargetChampionDeclared {
+		return true, nil
+	}
+	stakes, err := q.ListDuelStakesByPlan(ctx, plan.ID)
+	return len(stakes) > 0, err
+}
+
+// ChoiceDecided implements ChoiceDecider. A duel's make-choice with an empty claim
+// records the choice with nothing decided (the claimant still owes which stakes to
+// take), so the choice is made only when the duel is done.
+func (pduelHandler) ChoiceDecided(resData *ResolutionData) bool {
+	return resData.Duel != nil && resData.Duel.Phase == duelPhaseDone
+}
+
+// AfterResolved implements AfterResolver. A festivity that spawned this duel is paused
+// on it, and a duel strips its players. It opens a transaction of its own that locks
+// the festivity (hfFestivityAfterDuel), so it runs after the duel's close has
+// committed, never inside it: the duel's transaction would hold the duel's lock while
+// taking the festivity's.
+func (pduelHandler) AfterResolved(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan dbgen.Plan) {
+	if err := hfFestivityAfterDuel(ctx, q, manager, plan); err != nil {
+		loggerFromContext(ctx).WarnContext(ctx,
+			"could not refresh the festivity a duel resolved inside",
+			"duel_plan_id", plan.ID, "err", err)
+	}
+}
+
+// CheckPrepRequest implements PrepRequestChecker.
+func (pduelHandler) CheckPrepRequest(body *PreparePlanRequest) string {
+	return pduelDuelTypeError(body.DuelType)
+}
+
+// SavePrepData implements PrepDataSaver: the duel's type.
+func (pduelHandler) SavePrepData(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, body *PreparePlanRequest,
+) (*dbgen.Asset, error) {
+	resData := loadResolutionData(plan.ResolutionData)
+	resData.EnsureDuel().DuelType = body.DuelType
+	if err := saveResolutionData(ctx, q, plan.ID, resData); err != nil {
+		return nil, failedErr(ctx, "could not save duel type", err)
+	}
+	return nil, reloadPlan(ctx, q, plan)
 }

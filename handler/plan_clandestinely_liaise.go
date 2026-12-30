@@ -409,3 +409,37 @@ func liaiseRedelaySubmitters(ctx context.Context, q *dbgen.Queries, ld *game.Lia
 	}
 	return submitted
 }
+
+// AimLocked implements AimLocker. A liaison that has not started resolving has no
+// phase yet, so an empty phase means "not begun", and so does the opening "together
+// at last", where nobody has moved.
+func (clHandler) AimLocked(
+	_ context.Context, _ *dbgen.Queries, _ *dbgen.Plan, resData *ResolutionData,
+) (bool, error) {
+	l := resData.Liaise
+	return l != nil && l.Phase != "" && l.Phase != LiaiseTogetherAtLast, nil
+}
+
+// DelayRevealType implements DelayRevealPlan.
+func (clHandler) DelayRevealType() string { return revealTypeLiaiseDelay }
+
+// ApplyDelayResult implements DelayRevealPlan.
+func (clHandler) ApplyDelayResult(ctx context.Context, tx *PlanDeps, planID int64, resultDelay int16) error {
+	return applyLiaiseDelayResult(ctx, tx, planID, resultDelay)
+}
+
+// SavePrepData implements PrepDataSaver: the two meeting peers. OnPrepare has no
+// access to the request body, so they are stored here; it then loads and augments
+// this resolution_data with the partner pointer and delay reveal.
+func (clHandler) SavePrepData(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, body *PreparePlanRequest,
+) (*dbgen.Asset, error) {
+	resData := loadResolutionData(plan.ResolutionData)
+	ld := resData.EnsureLiaise()
+	ld.PreparerPeerID = body.PreparerPeerID
+	ld.PartnerPeerID = body.PartnerPeerID
+	if err := saveResolutionData(ctx, q, plan.ID, resData); err != nil {
+		return nil, failedErr(ctx, "could not save liaise meeting peers", err)
+	}
+	return nil, reloadPlan(ctx, q, plan)
+}

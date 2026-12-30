@@ -1,14 +1,14 @@
 package handler
 
-// handler/plan_make_war_costs.go — Shared cost-of-battle queries used by the
-// row-advance gate (turn.go) and the /pay-battle-cost route. Splitting this
-// out of plan_make_war.go keeps the core plan handler readable.
+// handler/wars_costs.go — the cost of battle as the whole game reads it: who owes
+// whom on a row, who must act, and the event that says so. A war outlasts the plan
+// that declared it, so the row advance, the row state, the endgame vote and the war
+// views read these, as Make War's own moves do.
 
 import (
 	"context"
 	"errors"
 	"maps"
-	"net/http"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -35,9 +35,9 @@ type warReader interface {
 	ListPeaceVotes(ctx context.Context, proposalID int64) ([]dbgen.WarPeaceVote, error)
 }
 
-// mwPowerRanks returns a player_id → power rank map for the game. Empty rank
+// warPowerRanks returns a player_id → power rank map for the game. Empty rank
 // slots (PlayerID == nil) are skipped. Used for reverse-power ordering.
-func mwPowerRanks(ctx context.Context, q warReader, gameID int64) (map[int64]int16, error) {
+func warPowerRanks(ctx context.Context, q warReader, gameID int64) (map[int64]int16, error) {
 	rankings, err := q.ListRankingsByGame(ctx, gameID)
 	if err != nil {
 		return nil, err
@@ -52,23 +52,23 @@ func mwPowerRanks(ctx context.Context, q warReader, gameID int64) (map[int64]int
 	return out, nil
 }
 
-// mwWarSnapshot captures what the cost-of-battle calculation needs for one war.
+// warSnapshot captures what the cost-of-battle calculation needs for one war.
 //
 // A participant is in the war or not: a late joiner pays as they join
 // (plan_make_war_join.go), so no one stands half in.
-type mwWarSnapshot struct {
+type warSnapshot struct {
 	War         dbgen.War
 	Active      []int64         // non-surrendered participants
 	Sides       map[int64]int16 // participants → side (incl. surrendered)
 	Surrendered map[int64]bool
 }
 
-func mwSnapshotWar(ctx context.Context, q warReader, war dbgen.War) (mwWarSnapshot, error) {
+func snapshotWar(ctx context.Context, q warReader, war dbgen.War) (warSnapshot, error) {
 	parts, err := q.ListWarParticipants(ctx, war.ID)
 	if err != nil {
-		return mwWarSnapshot{}, err
+		return warSnapshot{}, err
 	}
-	snap := mwWarSnapshot{
+	snap := warSnapshot{
 		War:         war,
 		Sides:       map[int64]int16{},
 		Surrendered: map[int64]bool{},
@@ -84,17 +84,17 @@ func mwSnapshotWar(ctx context.Context, q warReader, war dbgen.War) (mwWarSnapsh
 	return snap, nil
 }
 
-// mwOutstandingCostsForWar returns the unpaid (payer, opponent) pairs for this
+// outstandingCostsForWar returns the unpaid (payer, opponent) pairs for this
 // war on the given row, in reverse-power + ascending-opponent order.
 //
 // Returns no costs while the war hasn't actually begun: a Make War plan sits
 // in the public record until its delay reveal closes (plan.row_number stays
 // NULL), and the rules state cost of battle starts the row *after* the
 // declaration scene resolves — i.e. only when row > plan.row_number.
-func mwOutstandingCostsForWar(
+func outstandingCostsForWar(
 	ctx context.Context,
 	q warReader,
-	snap mwWarSnapshot,
+	snap warSnapshot,
 	ranks map[int64]int16,
 	row int16,
 ) ([]gamepkg.BattleCostKey, error) {
@@ -122,11 +122,11 @@ func mwOutstandingCostsForWar(
 	return gamepkg.MissingBattleCosts(snap.Active, snap.Sides, ranks, snap.Surrendered, paid), nil
 }
 
-// mwOutstandingCostsForWars aggregates outstanding costs on `row` across the
+// outstandingCostsForWars aggregates outstanding costs on `row` across the
 // game's active wars, which the caller has read (the row-state snapshot, the
 // row-advance gate). The returned map is war_id → missing payments. With no wars
 // it reads nothing — the common case on every row-state computation.
-func mwOutstandingCostsForWars(
+func outstandingCostsForWars(
 	ctx context.Context,
 	q warReader,
 	gameID int64,
@@ -136,17 +136,17 @@ func mwOutstandingCostsForWars(
 	if len(wars) == 0 {
 		return map[int64][]gamepkg.BattleCostKey{}, nil
 	}
-	ranks, err := mwPowerRanks(ctx, q, gameID)
+	ranks, err := warPowerRanks(ctx, q, gameID)
 	if err != nil {
 		return nil, err
 	}
 	out := map[int64][]gamepkg.BattleCostKey{}
 	for _, w := range wars {
-		snap, err := mwSnapshotWar(ctx, q, w)
+		snap, err := snapshotWar(ctx, q, w)
 		if err != nil {
 			return nil, err
 		}
-		missing, err := mwOutstandingCostsForWar(ctx, q, snap, ranks, row)
+		missing, err := outstandingCostsForWar(ctx, q, snap, ranks, row)
 		if err != nil {
 			return nil, err
 		}
@@ -157,11 +157,11 @@ func mwOutstandingCostsForWars(
 	return out, nil
 }
 
-// mwBattleCostWaitees names the players the cost-of-battle gate can act on: the
+// battleCostWaitees names the players the cost-of-battle gate can act on: the
 // OLDER war's turn only, whichever war that is. The game waits on one step at a
 // time (RULINGS, Make War), so with two wars owing on the row the older one (the
 // lowest war id) pays first and the younger waits, however many payers it has.
-// `outstanding` is mwOutstandingCostsForWars' war_id → missing-payments map.
+// `outstanding` is outstandingCostsForWars' war_id → missing-payments map.
 //
 // Within that war it is usually the next payer: payment runs in strict
 // reverse-power order and mwPayBattleCostHandler takes a payment only from the
@@ -174,7 +174,7 @@ func mwOutstandingCostsForWars(
 // voter who hasn't accepted, and holds its own war's turn, so a younger war still
 // waits behind it. Naming the payers there told the player holding Accept/Reject
 // that the table was waiting on everyone but them.
-func mwBattleCostWaitees(
+func battleCostWaitees(
 	ctx context.Context,
 	q warReader,
 	outstanding map[int64][]gamepkg.BattleCostKey,
@@ -183,7 +183,7 @@ func mwBattleCostWaitees(
 		return nil, nil
 	}
 	warID := slices.Min(slices.Collect(maps.Keys(outstanding)))
-	awaiting, open, err := mwPeaceAwaitees(ctx, q, warID)
+	awaiting, open, err := warPeaceAwaitees(ctx, q, warID)
 	if err != nil {
 		return nil, err
 	}
@@ -196,11 +196,11 @@ func mwBattleCostWaitees(
 	return []int64{outstanding[warID][0].PayerID}, nil
 }
 
-// mwEarlierWarOwesCosts reports whether a war older than `war` still has costs of
+// earlierWarOwesCosts reports whether a war older than `war` still has costs of
 // battle outstanding on `row`. The older war's turn comes first, so a payment or
 // a peace proposal in the younger war is refused until the older is paid
 // (RULINGS, Make War: the cost of battle is paid one war at a time).
-func mwEarlierWarOwesCosts(
+func earlierWarOwesCosts(
 	ctx context.Context,
 	q warReader,
 	war dbgen.War,
@@ -216,47 +216,27 @@ func mwEarlierWarOwesCosts(
 			earlier = append(earlier, w)
 		}
 	}
-	owed, err := mwOutstandingCostsForWars(ctx, q, war.GameID, earlier, row)
+	owed, err := outstandingCostsForWars(ctx, q, war.GameID, earlier, row)
 	if err != nil {
 		return false, err
 	}
 	return len(owed) > 0, nil
 }
 
-// mwWaitsOnOlderWar reports whether `war` has something owed this row (a cost, or a
+// warWaitsOnOlder reports whether `war` has something owed this row (a cost, or a
 // peace proposal left open: owes) but must wait behind an older war that owes costs.
 // A war with nothing owed waits on nobody.
-func mwWaitsOnOlderWar(ctx context.Context, q warReader, war dbgen.War, row int16, owes bool) (bool, error) {
+func warWaitsOnOlder(ctx context.Context, q warReader, war dbgen.War, row int16, owes bool) (bool, error) {
 	if war.Status != warStatusActive || !owes {
 		return false, nil
 	}
-	return mwEarlierWarOwesCosts(ctx, q, war, row)
+	return earlierWarOwesCosts(ctx, q, war, row)
 }
 
-// mwRefuseWhileOlderWarOwes is the refusal, as an error ready to answer with, while
-// an older war still owes its cost of battle on row; nil once it is settled.
-func mwRefuseWhileOlderWarOwes(ctx context.Context, q *dbgen.Queries, war dbgen.War, row int16) error {
-	earlier, err := mwEarlierWarOwesCosts(ctx, q, war, row)
-	if err != nil {
-		return failedErr(ctx, "could not check the older war's costs", err)
-	}
-	if earlier {
-		return httpErr(http.StatusConflict, mwEarlierWarMsg)
-	}
-	return nil
-}
-
-// mwEarlierWarMsg is the 409 for a payer or proposer in a younger war while an
-// older war's cost of battle is still owed.
-const mwEarlierWarMsg = "the older war pays its cost of battle first: wait until it is settled"
-
-// mwWarOverMsg is the 409 for a move in a war that has ended.
-const mwWarOverMsg = "war is no longer active"
-
-// mwPeaceAwaitees returns the active participants who still owe a vote on this
+// warPeaceAwaitees returns the active participants who still owe a vote on this
 // war's open peace proposal, and whether a proposal is open at all. No open
 // proposal is the common case, not an error.
-func mwPeaceAwaitees(ctx context.Context, q warReader, warID int64) ([]int64, bool, error) {
+func warPeaceAwaitees(ctx context.Context, q warReader, warID int64) ([]int64, bool, error) {
 	prop, err := q.GetOpenPeaceProposal(ctx, warID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -285,9 +265,9 @@ func mwPeaceAwaitees(ctx context.Context, q warReader, warID int64) ([]int64, bo
 	return gamepkg.PeaceAwaiting(activeIDs, accepted), true, nil
 }
 
-// mwBroadcastBattleCostsDue sends war.battle_cost_due for each active war on
+// broadcastBattleCostsDue sends war.battle_cost_due for each active war on
 // the game. Silent on DB errors — this is best-effort notification.
-func mwBroadcastBattleCostsDue(
+func broadcastBattleCostsDue(
 	ctx context.Context,
 	q *dbgen.Queries,
 	manager *hub.Manager,
@@ -298,7 +278,7 @@ func mwBroadcastBattleCostsDue(
 	if err != nil || len(wars) == 0 {
 		return
 	}
-	ranks, err := mwPowerRanks(ctx, q, gameID)
+	ranks, err := warPowerRanks(ctx, q, gameID)
 	if err != nil {
 		return
 	}
@@ -307,11 +287,11 @@ func mwBroadcastBattleCostsDue(
 		return
 	}
 	for _, w := range wars {
-		snap, err := mwSnapshotWar(ctx, q, w)
+		snap, err := snapshotWar(ctx, q, w)
 		if err != nil {
 			continue
 		}
-		missing, err := mwOutstandingCostsForWar(ctx, q, snap, ranks, row)
+		missing, err := outstandingCostsForWar(ctx, q, snap, ranks, row)
 		if err != nil || len(missing) == 0 {
 			continue
 		}

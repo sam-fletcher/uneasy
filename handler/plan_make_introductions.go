@@ -261,12 +261,18 @@ func miLog(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, severity int32
 		map[string]any{"plan_id": plan.ID})
 }
 
-// miStoreResData stores peer_count in resolution_data during plan preparation.
-func miStoreResData(ctx context.Context, q *dbgen.Queries, planID int64, peerCount int16) error {
+// SavePrepData implements PrepDataSaver: it stores peer_count in resolution_data. The
+// plan is not reloaded, so the prepare answer carries no resolution_data.
+func (miHandler) SavePrepData(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, body *PreparePlanRequest,
+) (*dbgen.Asset, error) {
 	d := ResolutionData{
-		MakeIntroductions: &MakeIntroductionsResolutionData{PeerCount: peerCount},
+		MakeIntroductions: &MakeIntroductionsResolutionData{PeerCount: body.PeerCount},
 	}
-	return saveResolutionData(ctx, q, planID, d)
+	if err := saveResolutionData(ctx, q, plan.ID, d); err != nil {
+		return nil, failedErr(ctx, "could not save plan data", err)
+	}
+	return nil, nil
 }
 
 // ── Pre-roll peer naming extra route ─────────────────────────────────────────

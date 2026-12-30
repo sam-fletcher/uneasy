@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -368,22 +369,47 @@ func typeCheck(t *testing.T, fset *token.FileSet, path string, srcs map[string]s
 	return files, info
 }
 
-func TestTransactionsAnnounceOnlyThroughAHeldManager(t *testing.T) {
-	entries, err := os.ReadDir(".")
-	require.NoError(t, err)
-	srcs := map[string]string{}
-	for _, entry := range entries {
-		name := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		src, err := os.ReadFile(name)
+// handlerSources is this package as typeCheck read it, without its tests.
+type handlerSources struct {
+	fset  *token.FileSet
+	files []*ast.File
+	info  *types.Info
+}
+
+var (
+	handlerOnce    sync.Once
+	handlerChecked handlerSources
+)
+
+// handlerPackage parses and type-checks the package once for every guard that reads
+// it: the source importer takes seconds. A failure fails the test that ran it, and
+// each guard after it fails here, having nothing to read.
+func handlerPackage(t *testing.T) handlerSources {
+	t.Helper()
+	handlerOnce.Do(func() {
+		entries, err := os.ReadDir(".")
 		require.NoError(t, err)
-		srcs[name] = string(src)
-	}
-	fset := token.NewFileSet()
-	files, info := typeCheck(t, fset, "uneasy/handler", srcs)
-	leaks, checked := transactionLeaks(fset, files, info)
+		srcs := map[string]string{}
+		for _, entry := range entries {
+			name := entry.Name()
+			if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			src, err := os.ReadFile(filepath.Clean(name))
+			require.NoError(t, err)
+			srcs[name] = string(src)
+		}
+		fset := token.NewFileSet()
+		files, info := typeCheck(t, fset, "uneasy/handler", srcs)
+		handlerChecked = handlerSources{fset, files, info}
+	})
+	require.NotNil(t, handlerChecked.info, "the package did not type-check: see the guard that ran first")
+	return handlerChecked
+}
+
+func TestTransactionsAnnounceOnlyThroughAHeldManager(t *testing.T) {
+	pkg := handlerPackage(t)
+	leaks, checked := transactionLeaks(pkg.fset, pkg.files, pkg.info)
 	require.Positive(t, checked, "the guard found no transaction closures: its detection is broken")
 	assert.Empty(t, leaks, "a transaction's code reaches a Manager that is not its own, so what it "+
 		"broadcasts goes out before the commit. Use what the closure was handed (tx.Manager, tx) and open "+

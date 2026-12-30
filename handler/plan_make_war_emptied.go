@@ -37,7 +37,7 @@ func mwWithdrawEmptied(
 		return fmt.Errorf("list wars: %w", err)
 	}
 	for _, war := range wars {
-		snap, err := mwSnapshotWar(ctx, q, war)
+		snap, err := snapshotWar(ctx, q, war)
 		if err != nil {
 			return fmt.Errorf("load war participants: %w", err)
 		}

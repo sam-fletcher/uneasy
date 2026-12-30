@@ -575,7 +575,7 @@ func TestMakeWarHTTP_PeaceProposeAcceptEnds(t *testing.T) {
 // TestMakeWarHTTP_ContinuingWar_NoCostAgainstSurrenderedOpponent is the
 // integration-level regression for the cost-of-battle/surrendered-opponent bug
 // (game.MissingBattleCosts). It builds a 2v2 war, surrenders one enemy while
-// their ally fights on (war continues), then drives the real DB → mwSnapshotWar
+// their ally fights on (war continues), then drives the real DB → snapshotWar
 // → MissingBattleCosts path and asserts no active player owes the cost of battle
 // against the surrendered player. Pre-fix, the declarer side was charged a cost
 // against the surrendered ally.
@@ -1053,5 +1053,5 @@ func mwOutstandingCostsForGame(
 	if err != nil {
 		return nil, err
 	}
-	return mwOutstandingCostsForWars(ctx, q, gameID, wars, row)
+	return outstandingCostsForWars(ctx, q, gameID, wars, row)
 }

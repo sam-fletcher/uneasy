@@ -120,7 +120,7 @@ func phaseGate(game *dbgen.Game) (model.RowState, bool) {
 // gatesToBattleCost is the top of the precedence chain, down to the cost of battle: the phase, an
 // open roll, the endgame vote, an open surrender claim, then a war that owes. The row state runs it
 // first. The war views run it on their own reads, to learn whether the row is held for the cost of
-// battle (mwJoinWindow) without working out the rest; a gate that fires above it reads what it
+// battle (warJoinWindow) without working out the rest; a gate that fires above it reads what it
 // needs through q.
 func gatesToBattleCost(
 	ctx context.Context,
@@ -406,10 +406,14 @@ func hasOpenDelayReveal(p *dbgen.Plan) bool {
 }
 
 // isDelayRevealPlanType reports whether plan_type uses a simultaneous
-// reveal to set its landing row. Centralised so adding a new plan type
-// with this pattern is a one-line change.
+// reveal to set its landing row (DelayRevealPlan).
 func isDelayRevealPlanType(t model.PlanType) bool {
-	return t == model.PlanMakeWar || t == model.PlanClandestinelyLiaise
+	h, ok := GetHandler(t)
+	if !ok {
+		return false
+	}
+	_, delayed := h.(DelayRevealPlan)
+	return delayed
 }
 
 // openDelayRevealPlan returns the first plan whose landing row is still
@@ -524,7 +528,7 @@ func isNoRows(err error) bool {
 //
 // For a battle cost, ActingPlayerIDs is the older war's next payer alone: payment
 // is strictly ordered, and with two wars owing the older one goes first
-// (mwBattleCostWaitees) — except that a war with an open peace proposal
+// (battleCostWaitees) — except that a war with an open peace proposal
 // contributes its unvoted participants instead, because that war is waiting on the
 // vote, not on a payment.
 func warConflictGate(
@@ -549,14 +553,14 @@ func warConflictGate(
 		}, true, nil
 	}
 
-	outstanding, err := mwOutstandingCostsForWars(ctx, q, gameID, wars, currentRow)
+	outstanding, err := outstandingCostsForWars(ctx, q, gameID, wars, currentRow)
 	if err != nil {
 		return model.RowState{}, false, err
 	}
 	if warID, ok := oldestWarID(outstanding); ok {
 		// Who is owed depends on the war, not just the ledger: a war under an
 		// open peace proposal waits on its voters, not its payers.
-		waitees, wErr := mwBattleCostWaitees(ctx, q, outstanding)
+		waitees, wErr := battleCostWaitees(ctx, q, outstanding)
 		if wErr != nil {
 			return model.RowState{}, false, wErr
 		}
@@ -582,6 +586,19 @@ func uniqueClaimantIDs(claims []dbgen.WarSurrenderClaim) []int64 {
 		}
 	}
 	return ids
+}
+
+// planSuspendedByNested reports whether plan is paused for a plan it spawned that is
+// itself still resolving (NestedPlanHost). The waiting bar must then name the inner
+// plan's actors. Everything that has to pick "the" resolving plan (this, and the play
+// area via activeResolvingPlan in the frontend) uses the same rule.
+func planSuspendedByNested(plan *dbgen.Plan, plans []dbgen.Plan) bool {
+	h, ok := GetHandler(plan.PlanType)
+	if !ok {
+		return false
+	}
+	host, hosts := h.(NestedPlanHost)
+	return hosts && host.SuspendedByNested(plan, plans)
 }
 
 // planResolvingGate reports the row-state for the plan currently in 'resolving'

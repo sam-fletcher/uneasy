@@ -68,7 +68,7 @@ func mwProposePeaceHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		// An open proposal swaps who the cost-of-battle gate waits on — from the
-		// payers to the voters (mwBattleCostWaitees) — so the bar must be
+		// payers to the voters (battleCostWaitees) — so the bar must be
 		// recomputed now, not at the next unrelated transition.
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{
@@ -106,15 +106,15 @@ func mwProposePeaceInTx(
 	if err != nil {
 		return 0, failedErr(ctx, "could not load game", err)
 	}
-	snap, err := mwSnapshotWar(ctx, q, war)
+	snap, err := snapshotWar(ctx, q, war)
 	if err != nil {
 		return 0, failedErr(ctx, "could not load war participants", err)
 	}
-	ranks, err := mwPowerRanks(ctx, q, plan.GameID)
+	ranks, err := warPowerRanks(ctx, q, plan.GameID)
 	if err != nil {
 		return 0, failedErr(ctx, "could not load rankings", err)
 	}
-	missing, err := mwOutstandingCostsForWar(ctx, q, snap, ranks, game.CurrentRow)
+	missing, err := outstandingCostsForWar(ctx, q, snap, ranks, game.CurrentRow)
 	if err != nil {
 		return 0, failedErr(ctx, "could not compute outstanding costs", err)
 	}
@@ -256,7 +256,7 @@ func mwVotePeaceInTx(
 	}
 	// A proposal left open in a younger war while an older one pays is not voted on
 	// yet: the game waits on one war at a time, and Waiting On names only the older
-	// war (mwBattleCostWaitees), so a vote here would be nobody's turn. Its voters are
+	// war (battleCostWaitees), so a vote here would be nobody's turn. Its voters are
 	// named, and may vote, once the older war is settled.
 	if err := mwRefuseWhileOlderWarOwes(ctx, q, war, game.CurrentRow); err != nil {
 		return none, err

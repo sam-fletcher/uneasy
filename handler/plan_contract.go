@@ -204,6 +204,107 @@ type ForcedChoicer interface {
 	ForcedChoice(result string, rollResult, difficulty int16) (choices []string, forced bool)
 }
 
+// AimLocker is an optional PlanHandler capability for a plan whose first step fixes
+// its aim: there is no roll of the preparer's to hold, so a Make Demands
+// keep_or_change_target winner settles the aim before that step instead, and the
+// retarget form and route close once it has been taken (demandAimSettlesFirst).
+//
+// AimLocked reports whether that step has been taken. resData is the plan's state as
+// the caller read it, and any further read goes through q, which may be a
+// transaction's. A failed read is an error, never "not locked" or "locked": the
+// first would let the aim change under the step, the second would skip the winner's
+// hold.
+type AimLocker interface {
+	AimLocked(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, resData *ResolutionData) (bool, error)
+}
+
+// ChoiceDecider is an optional PlanHandler capability for a plan where recording a
+// make/mar choice is not the same as deciding it, so a second make-choice must still
+// be let through after the first. A plan without it is decided the moment its choice
+// is recorded (ResolutionData.ChoicesCommitted). ChoiceDecided is read on the plan's
+// locked row and reads nothing else.
+type ChoiceDecider interface {
+	ChoiceDecided(resData *ResolutionData) bool
+}
+
+// CloseFollower is an optional PlanHandler capability for a plan with lines that must
+// follow its "resolved" line. AfterCloseInTx runs only for a close stored by
+// storeCloseInTx, inside that transaction, after the plan.resolved event and line:
+// write through tx, and an error rolls the close back. A close through resolvePlan (a
+// one-step resolve of Make War, the end of a festivity, a fizzled re-aim) and Clandestinely
+// Liaise's own store skip it.
+type CloseFollower interface {
+	AfterCloseInTx(ctx context.Context, tx *PlanDeps, closed *dbgen.Plan) error
+}
+
+// AfterResolver is an optional PlanHandler capability for a plan that leaves work on
+// another part of the board once it has resolved. AfterResolved runs after the close's
+// plan.resolved event, for a cancelled plan too. announcePlanResolved runs it before
+// writing the "resolved" log line; a locked move's close has written that line already.
+// It is apart from CloseFollower: it cannot undo the close, and logs its own
+// failures. A locked move's close and a settled roll's have committed by then, so it may
+// open a transaction and lock another plan. resolvePlan passes its caller's queries,
+// which can be a transaction's: a plan that resolves that way can't count on that.
+type AfterResolver interface {
+	AfterResolved(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan dbgen.Plan)
+}
+
+// NestedPlanHost is an optional PlanHandler capability for a plan that pauses while a
+// plan it spawned resolves. Two plans are then 'resolving' at once, but the table is
+// playing only the inner one. SuspendedByNested reports whether plan is paused for one
+// of plans; it reads nothing beyond its arguments.
+type NestedPlanHost interface {
+	SuspendedByNested(plan *dbgen.Plan, plans []dbgen.Plan) bool
+}
+
+// LateResolvingLine is an optional PlanHandler capability for a plan whose "is
+// resolving" line can be posted after it starts, or not at all. ResolvingAnchor names
+// where the record lands for it meanwhile, and returns pgx.ErrNoRows for a plan with
+// no such place (the answer for any plan without this capability).
+type LateResolvingLine interface {
+	ResolvingAnchor(ctx context.Context, q *dbgen.Queries, gameID int64, plan *dbgen.Plan) (int64, error)
+}
+
+// DelayRevealPlan is an optional PlanHandler capability for a plan whose row is fixed
+// after preparation by a delay vote, a simultaneous reveal. It is prepared with no
+// row, holds the preparer's focus and the row's advance until the vote closes, and is
+// declared in the log meanwhile.
+//
+// DelayRevealType is the reveal_type its vote is stored under. ApplyDelayResult runs
+// inside the transaction that closed the reveal, on its tx, and places the plan or
+// lets it fall through; an error rolls the last face back with it.
+//
+// Implementing it is not all a third such plan needs. delayRevealPendingSubmitters
+// (row_state.go) names who still owes a face, and declaredLogBody (system_posts.go)
+// words the declaration, each naming by hand the two plans there are: a third would
+// hold the row with nobody named, and be declared as a secret meeting.
+type DelayRevealPlan interface {
+	DelayRevealType() string
+	ApplyDelayResult(ctx context.Context, tx *PlanDeps, planID int64, resultDelay int16) error
+}
+
+// PrepRequestChecker is an optional PlanHandler capability for a last check of the
+// prepare request, made after ValidatePreparation and the turn-end gate, so their
+// refusals win, and before the preparation's transaction. Return a user-facing
+// message (400), or "".
+type PrepRequestChecker interface {
+	CheckPrepRequest(body *PreparePlanRequest) string
+}
+
+// PrepDataSaver is an optional PlanHandler capability for a plan whose prepare
+// request carries data of its own. SavePrepData runs inside the preparation's
+// transaction, after the plan row is created and before OnPrepare, writing through q.
+// Each implementation words its own errors and, when the answer and the
+// plan.prepared event should carry what it saved, reloads *plan itself.
+//
+// The asset returned is one it hid a secret on, for the caller to announce. Only
+// Spread Rumors returns one.
+type PrepDataSaver interface {
+	SavePrepData(
+		ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, body *PreparePlanRequest,
+	) (stashed *dbgen.Asset, err error)
+}
+
 // Per-player submission-state convention (read before adding a plan sub-flow).
 //
 // When a plan's resolution waits on one or more players to each submit

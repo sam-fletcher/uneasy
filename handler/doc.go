@@ -51,6 +51,9 @@
 //     plan_preroll.go is shared by Spread Propaganda and Spread Rumors. Multi-file plans split by
 //     concern, e.g. plan_host_festivity.go (contract) /
 //     _options.go (host spoils/guest IOUs) / _routes.go (HTTP routes).
+//     No shared file uses what a plan's file declares: general code goes in a
+//     shared file, and shared code asks a plan through a capability
+//     (plan_links_guard_test.go, which lists the exceptions).
 //   - late_arrivals.go — a newcomer whom a Make Introductions mar delays: the
 //     arrival is put on a later row, which waits for it. Not a plan; it has its
 //     own table.
@@ -63,6 +66,9 @@
 //     rankings.go, endgame.go, tone.go — later-game and cross-plan
 //     mechanics (succession, war state, decree/rumor records, secret
 //     reveals, standings, ending a game, table tone settings).
+//   - wars_costs.go (the cost of battle) and wars_join.go (who may join a war,
+//     and when); demands_held.go (a counter-demand held for your next
+//     preparation). Each outlasts the plan it came from.
 //   - ended.go (once a game has ended nothing in it changes), ending_vote.go
 //     and finale.go (the endgame vote and Explosive Finale),
 //     ranking_latest.go and ranking_projection.go (the last rank update, and

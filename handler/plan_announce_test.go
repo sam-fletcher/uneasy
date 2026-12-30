@@ -50,7 +50,7 @@ var planWriteAllowed = map[string]struct {
 		[]string{"ShiftRowOrderAtOrAfter"},
 		"re-ranks neighbours while a plan is prepared",
 	},
-	"plan_make_demands_counter.go": {[]string{"ShiftRowOrderAtOrAfter"}, "slots a counter-plan in"},
+	"demands_held.go": {[]string{"ShiftRowOrderAtOrAfter"}, "slots a counter-plan in"},
 }
 
 func TestPlanStateSavedThroughOnePath(t *testing.T) {

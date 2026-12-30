@@ -48,23 +48,6 @@ type mwJoinPayment struct {
 	AssetID2     int64  `json:"asset_id_2"`
 }
 
-// mwNextJoinRow is the first row whose cost of battle a player outside a war can
-// still join in: the row after the one being played, or after the war's own row
-// when that is later (the cost of battle starts the row AFTER the declaration
-// resolves, mwOutstandingCostsForWar). ok is false when that row is past the
-// record, so the war can't be joined again.
-//
-// The join handler's refusal and the war-state view both read this, so the
-// line a player sees and the row the server names can't disagree.
-func mwNextJoinRow(plan *dbgen.Plan, game dbgen.Game) (row int16, ok bool) {
-	row = game.CurrentRow
-	if plan.RowNumber != nil && *plan.RowNumber > row {
-		row = *plan.RowNumber
-	}
-	row++
-	return row, row <= publicRecordRowCount
-}
-
 // mwJoinClosedMessage is the 409 for a join outside the cost step, naming when it
 // is next possible.
 func mwJoinClosedMessage(plan *dbgen.Plan, game dbgen.Game, owes bool) string {
@@ -80,26 +63,13 @@ func mwJoinClosedMessage(plan *dbgen.Plan, game dbgen.Game, owes bool) string {
 		return "the cost of battle can't be joined at this moment: something else has to be " +
 			"settled first (a roll, a vote or a surrender claim). Try again once it is"
 	}
-	row, ok := mwNextJoinRow(plan, game)
+	row, ok := warNextJoinRow(plan, game)
 	if !ok {
 		return "a war under way can only be joined in the cost of battle at the start of a row, " +
 			"and the record has no row left to start"
 	}
 	return fmt.Sprintf("a war under way can only be joined in the cost of battle at the start of a row: "+
 		"you can join at the start of row %d", row)
-}
-
-// msgTooFewAssetsToJoin refuses a joiner who owns too few assets for the side. The war state
-// sends it with short_to_join, and the page shows it in place of that side's join control.
-const msgTooFewAssetsToJoin = "You need an asset left for each opponent to join this side."
-
-// mwJoinOpponentIDs are the players playerID would owe the cost of battle to on that side.
-func mwJoinOpponentIDs(snap mwWarSnapshot, playerID int64, side int16) []int64 {
-	return gamepkg.ActiveOpponents(
-		playerID,
-		gamepkg.MergeSides(snap.Sides, map[int64]int16{playerID: side}),
-		snap.Surrendered,
-	)
 }
 
 const (
@@ -251,15 +221,15 @@ func mwJoinInTx(
 	}); err == nil {
 		return nil, dbgen.Game{}, mwJoinRefusalError{http.StatusConflict, "you are already a participant in this war"}
 	}
-	snap, err := mwSnapshotWar(ctx, q, war)
+	snap, err := snapshotWar(ctx, q, war)
 	if err != nil {
 		return nil, dbgen.Game{}, fmt.Errorf("load participants: %w", err)
 	}
-	ranks, err := mwPowerRanks(ctx, q, plan.GameID)
+	ranks, err := warPowerRanks(ctx, q, plan.GameID)
 	if err != nil {
 		return nil, dbgen.Game{}, fmt.Errorf("load rankings: %w", err)
 	}
-	missing, err := mwOutstandingCostsForWar(ctx, q, snap, ranks, g.CurrentRow)
+	missing, err := outstandingCostsForWar(ctx, q, snap, ranks, g.CurrentRow)
 	if err != nil {
 		return nil, dbgen.Game{}, fmt.Errorf("outstanding costs: %w", err)
 	}
@@ -279,7 +249,7 @@ func mwJoinInTx(
 	if err := q.LockAssetsByOwner(ctx, player.ID); err != nil {
 		return nil, dbgen.Game{}, fmt.Errorf("lock assets: %w", err)
 	}
-	opponents := mwJoinOpponentIDs(snap, player.ID, side)
+	opponents := warJoinOpponentIDs(snap, player.ID, side)
 	if status, msg := mwCheckAssetsToJoin(ctx, q, player.ID, 0, len(opponents)); status != 0 {
 		return nil, dbgen.Game{}, mwJoinRefusalError{status, msg}
 	}
@@ -335,19 +305,13 @@ type mwJoinRefusalError struct {
 
 func (e mwJoinRefusalError) Error() string { return e.msg }
 
-// mwJoinWindow is the join window's rule, from the row state (or as far down its chain as the cost
-// of battle, gatesToBattleCost) and the war's outstanding costs. See mwJoinWindowOpen.
-func mwJoinWindow(rs model.RowState, missing []gamepkg.BattleCostKey) bool {
-	return len(missing) > 0 && rs.Kind == model.RowStateAwaitBattleCost
-}
-
 // mwJoinWindowOpen is the window a war under way can be joined in: the game is at
 // the cost of battle (the row state, so nothing above it in the chain, such as an open
 // roll, the endgame vote or a surrender claim, is holding the table) AND this war still
 // owes a cost this row. Both matter: the ruling is that a joiner's break can't land
 // inside anything else, and a war that has paid its cost has no step left to join.
 // `missing` is this war's outstanding costs on the row being played. The war-state view
-// decides by the same rule (mwJoinWindow), so the chips and the refusal agree.
+// decides by the same rule (warJoinWindow), so the chips and the refusal agree.
 func mwJoinWindowOpen(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -361,7 +325,7 @@ func mwJoinWindowOpen(
 	if err != nil {
 		return false, err
 	}
-	return mwJoinWindow(rs, missing), nil
+	return warJoinWindow(rs, missing), nil
 }
 
 // mwJoinDuringDelayVote adds a free joiner to the delay vote, in one transaction
@@ -419,11 +383,11 @@ func mwJoinDuringDelayVote(
 		if err != nil {
 			return fmt.Errorf("load game: %w", err)
 		}
-		snap, err := mwSnapshotWar(ctx, q, current)
+		snap, err := snapshotWar(ctx, q, current)
 		if err != nil {
 			return fmt.Errorf("load participants: %w", err)
 		}
-		opponents := len(mwJoinOpponentIDs(snap, player.ID, side))
+		opponents := len(warJoinOpponentIDs(snap, player.ID, side))
 		if status, msg := mwCheckAssetsToJoin(ctx, q, player.ID, 0, opponents); status != 0 {
 			return httpErr(status, msg)
 		}

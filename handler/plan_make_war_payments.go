@@ -4,7 +4,7 @@ package handler
 // War: /pay-battle-cost and /take-surrender-asset, plus the surrender handling
 // those routes trigger. A joiner's payments are made by /join-war itself
 // (plan_make_war_join.go), through mwApplyCostChoice below. Outstanding-cost queries live in
-// plan_make_war_costs.go; peace negotiation lives in plan_make_war_peace.go.
+// wars_costs.go; peace negotiation lives in plan_make_war_peace.go.
 
 import (
 	"context"
@@ -196,15 +196,15 @@ func mwPayBattleCostInTx(
 	if err != nil {
 		return dbgen.Game{}, fmt.Errorf("load game: %w", err)
 	}
-	snap, err := mwSnapshotWar(ctx, q, locked)
+	snap, err := snapshotWar(ctx, q, locked)
 	if err != nil {
 		return dbgen.Game{}, fmt.Errorf("load war participants: %w", err)
 	}
-	ranks, err := mwPowerRanks(ctx, q, plan.GameID)
+	ranks, err := warPowerRanks(ctx, q, plan.GameID)
 	if err != nil {
 		return dbgen.Game{}, fmt.Errorf("load rankings: %w", err)
 	}
-	missing, err := mwOutstandingCostsForWar(ctx, q, snap, ranks, game.CurrentRow)
+	missing, err := outstandingCostsForWar(ctx, q, snap, ranks, game.CurrentRow)
 	if err != nil {
 		return dbgen.Game{}, fmt.Errorf("compute outstanding costs: %w", err)
 	}
@@ -214,7 +214,7 @@ func mwPayBattleCostInTx(
 	if len(missing) == 0 {
 		return refuse("no battle costs are outstanding this row")
 	}
-	earlier, err := mwEarlierWarOwesCosts(ctx, q, locked, game.CurrentRow)
+	earlier, err := earlierWarOwesCosts(ctx, q, locked, game.CurrentRow)
 	if err != nil {
 		return dbgen.Game{}, fmt.Errorf("check the older war's costs: %w", err)
 	}
@@ -361,7 +361,7 @@ func mwApplySurrender(
 	deps *PlanDeps,
 	plan *dbgen.Plan,
 	war dbgen.War,
-	snap mwWarSnapshot,
+	snap warSnapshot,
 	payerID int64,
 	game dbgen.Game,
 ) error {
@@ -681,3 +681,23 @@ func mwTakeSurrenderInTx(
 		mainCharacterNote(ctx, q, asset.IsMainCharacter, surrenderedID)))
 	return mwWithdrawEmptied(ctx, tx, plan, game, surrenderedID)
 }
+
+// mwRefuseWhileOlderWarOwes is the refusal, as an error ready to answer with, while
+// an older war still owes its cost of battle on row; nil once it is settled.
+func mwRefuseWhileOlderWarOwes(ctx context.Context, q *dbgen.Queries, war dbgen.War, row int16) error {
+	earlier, err := earlierWarOwesCosts(ctx, q, war, row)
+	if err != nil {
+		return failedErr(ctx, "could not check the older war's costs", err)
+	}
+	if earlier {
+		return httpErr(http.StatusConflict, mwEarlierWarMsg)
+	}
+	return nil
+}
+
+// mwEarlierWarMsg is the 409 for a payer or proposer in a younger war while an
+// older war's cost of battle is still owed.
+const mwEarlierWarMsg = "the older war pays its cost of battle first: wait until it is settled"
+
+// mwWarOverMsg is the 409 for a move in a war that has ended.
+const mwWarOverMsg = "war is no longer active"
