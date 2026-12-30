@@ -147,6 +147,20 @@
 		if (mode === 'resolve' && plan) void refreshDuelState(); // catches its own errors
 	});
 
+	// ResolvingCard's line is the read's. When a move's line would say the same, as with no connection, only the
+	// move's is drawn: it is beside the button the player is looking at (docs/style/errors.md, rule 2). Each
+	// step's `speaksFor` says when.
+	let setupPhase = $state<ReturnType<typeof SetupPhase> | null>(null);
+	let boutsPhase = $state<ReturnType<typeof BoutsPhase> | null>(null);
+	let rollPhase = $state<ReturnType<typeof RollPhase> | null>(null);
+	const stepError = $derived(
+		setupPhase?.speaksFor(duelStateError) ||
+			boutsPhase?.speaksFor(duelStateError) ||
+			rollPhase?.speaksFor(duelStateError)
+			? ''
+			: duelStateError,
+	);
+
 	const stakes = $derived<DuelStake[]>(duelState?.stakes ?? []);
 	const bouts = $derived<DuelBout[]>(duelState?.bouts ?? []);
 
@@ -172,7 +186,7 @@
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
 {:else if plan}
-	<ResolvingCard {plan} {players} error={duelStateError} step={body}>
+	<ResolvingCard {plan} {players} error={stepError} step={body}>
 		<!-- Setup is a finished step once the bouts begin, and carries what it settled: the
 		     pairing, as plain text (the set piece is for the setup step itself). Owner
 		     ruling 2026-11-25. -->
@@ -243,6 +257,7 @@
 		{:else if body === 'setup'}
 			{@const viewerStakes = ctx.copy ? stakes.filter((s) => s.player_id === viewerOf(ctx)) : []}
 			<SetupPhase
+				bind:this={setupPhase}
 				{plan}
 				{duelRes}
 				{players}
@@ -263,6 +278,7 @@
 			{/if}
 		{:else if body === 'bouts'}
 			<BoutsPhase
+				bind:this={boutsPhase}
 				{plan}
 				{duelRes}
 				{players}
@@ -279,6 +295,7 @@
 			/>
 		{:else if body === 'roll'}
 			<RollPhase
+				bind:this={rollPhase}
 				{plan}
 				{plans}
 				{duelRes}

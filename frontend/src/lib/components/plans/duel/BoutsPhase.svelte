@@ -214,6 +214,12 @@
 	let boutBusy = $state(false);
 	const boutLine = new StepLine(() => boutStep);
 
+	/** Whether the panel leaves its read's line `words` unsaid: the button here is saying them, or a move is out
+	 *  and its answer will say what is wrong (a failed move reads the duel again). One lost connection, one line. */
+	export function speaksFor(words: string): boolean {
+		return boutBusy || boutLine.text === words;
+	}
+
 	async function submitDeclare() {
 		if (boutBusy || pickedStakeID == null) return;
 		boutBusy = true;

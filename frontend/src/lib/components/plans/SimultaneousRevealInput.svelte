@@ -215,6 +215,12 @@
 		}
 	}
 
+	/** Whether a panel above leaves its own read's line `words` unsaid: a line here is saying them, or a face is
+	 *  out and its answer will say what is wrong. One lost connection, one line. */
+	export function speaksFor(words: string): boolean {
+		return busy || words === line.text || words === loadError;
+	}
+
 	function onRevealEvent(e: Event) {
 		const detail = (e as CustomEvent<{ reveal_id: number }>).detail;
 		if (detail.reveal_id === revealID) void refresh(); // catches its own errors
@@ -311,7 +317,9 @@
 		{/if}
 	{/if}
 
-	{#if loadError}<ErrorText message={loadError} />{/if}
+	<!-- A failed submit reads the reveal again, and with no connection both say the same: the submit's line is
+	     the one drawn. While a submit is out the read's line waits, since its answer will say what is wrong. -->
+	{#if loadError && !busy && loadError !== line.text}<ErrorText message={loadError} />{/if}
 	{#if line.text}<ErrorText message={line.text} />{/if}
 </div>
 
