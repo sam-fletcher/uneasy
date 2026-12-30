@@ -69,13 +69,8 @@
 		refetchSecrets,
 		type WSContext,
 	} from './ws-handlers';
-	import {
-		reconnectResync,
-		stopCatchUp,
-		countUnread,
-		hasUnreadMention,
-		type ChatFeedContext,
-	} from '#lib/chat/chatFeed.js';
+	import { reconnectResync, stopCatchUp, countUnread, hasUnreadMention } from '#lib/chat/chatFeed.js';
+	import { createChatFeed } from '#lib/chat/chatFeedState.svelte.js';
 	import { useChatOutbox } from '#lib/chat/chatOutboxState.svelte.js';
 	import { chatWindowOf } from '#lib/chat/chatEdit.js';
 	import {
@@ -97,7 +92,6 @@
 		Rumor,
 		Treaty,
 		Truth,
-		ChatPost,
 		RecordRow,
 		LateArrival,
 		PresenceMember,
@@ -273,23 +267,8 @@
 	// ── Public record + unified chat feed ─────────────────────────────────────
 	let recordRows = $state<RecordRow[]>([]);
 
-	// Chat Overhaul Phase 2: the feed's state lives here (owned by the page,
-	// like every other piece of table state), wired into a ChatFeedContext
-	// (see #lib/chat/chatFeed) whose fields are get/set accessors over these runes
-	// — the same pattern ws-handlers.ts uses for the rest of WSContext. Pass
-	// `chatFeed` itself down to ChatPanel and into wsCtx rather than threading
-	// each field as a separate prop.
-	let chatFeedPosts = $state<ChatPost[]>([]);
-	let chatFeedMode = $state<'live' | 'history'>('live');
-	let chatHasMoreBefore = $state(false);
-	let chatHasMoreAfter = $state(false);
-	let chatLastReadPostID = $state(0);
-	let chatInitialReadMarker = $state(0);
-	// The server's clock at the last fetch of the window from "now" (see
-	// ChatFeedContext.syncedAt). Plain `let`: nothing renders from it.
-	let chatSyncedAt: string | null = null;
-	// The newest post a chat list has answered with (lib/chat/chatFeed, ChatFeedContext.syncedTo).
-	let chatSyncedTo: number | null = null;
+	// The chat feed's state (#lib/chat/chatFeedState). Passed whole to ChatPanel and into wsCtx.
+	const chatFeed = createChatFeed(() => gameID);
 	// True once the window has been hidden since the last re-read
 	// (rereadSeenMarkers clears it). A hidden window has nobody reading at the
 	// divider, even when Chat is docked on screen; a return by focus alone never
@@ -300,77 +279,8 @@
 	// column reads the new messages itself before the re-read looks, so the
 	// marker it compares against must be the one from before the window went away.
 	let chatReadWhenHidden = 0;
-	let chatLoadingOlder = $state(false);
-	// The poster's own posts, drawn beside the list until it holds them (lib/chat/chatFeed `holdOwnPost`).
-	let chatOwnPosts = $state.raw<ChatPost[]>([]);
 	// Which rolls' results the chat may say, and the sheet's opening state (#lib/roll/rollsSeen).
 	const rollsSeen = createRollsSeen(() => gameID);
-	const chatFeed: ChatFeedContext = {
-		get gameID() {
-			return gameID;
-		},
-		get posts() {
-			return chatFeedPosts;
-		},
-		set posts(v) {
-			chatFeedPosts = v;
-		},
-		get mode() {
-			return chatFeedMode;
-		},
-		set mode(v) {
-			chatFeedMode = v;
-		},
-		get hasMoreBefore() {
-			return chatHasMoreBefore;
-		},
-		set hasMoreBefore(v) {
-			chatHasMoreBefore = v;
-		},
-		get hasMoreAfter() {
-			return chatHasMoreAfter;
-		},
-		set hasMoreAfter(v) {
-			chatHasMoreAfter = v;
-		},
-		get lastReadPostID() {
-			return chatLastReadPostID;
-		},
-		set lastReadPostID(v) {
-			chatLastReadPostID = v;
-		},
-		get initialReadMarker() {
-			return chatInitialReadMarker;
-		},
-		set initialReadMarker(v) {
-			chatInitialReadMarker = v;
-		},
-		get syncedAt() {
-			return chatSyncedAt;
-		},
-		set syncedAt(v) {
-			chatSyncedAt = v;
-		},
-		get syncedTo() {
-			return chatSyncedTo;
-		},
-		set syncedTo(v) {
-			chatSyncedTo = v;
-		},
-		get loadingOlder() {
-			return chatLoadingOlder;
-		},
-		set loadingOlder(v) {
-			chatLoadingOlder = v;
-		},
-		get ownPosts() {
-			return chatOwnPosts;
-		},
-		set ownPosts(v) {
-			chatOwnPosts = v;
-		},
-	};
-
 	// ── Row state ─────────────────────────────────────────────────────────────
 	// Server-authoritative "which step of the row are we in?" — see
 	// model/row_state.go. The client never infers this from individual
@@ -618,9 +528,9 @@
 	// move it is for everyone else); the blue dot means something new since you
 	// last had that pane on screen. Neither carries a count.
 	const isMyMove = $derived(currentPlayerID != null && waitingPlayerIDs.has(currentPlayerID));
-	const hasUnreadChat = $derived(countUnread(chatFeedPosts, chatLastReadPostID, currentPlayerID) > 0);
+	const hasUnreadChat = $derived(countUnread(chatFeed.posts, chatFeed.lastReadPostID, currentPlayerID) > 0);
 	// An unread message that pings me turns the Chat dot red (hasUnreadMention).
-	const hasUnreadChatMention = $derived(hasUnreadMention(chatFeedPosts, chatLastReadPostID, currentPlayerID));
+	const hasUnreadChatMention = $derived(hasUnreadMention(chatFeed.posts, chatFeed.lastReadPostID, currentPlayerID));
 	// A message of yours that stopped trying, or was refused: only acting on it clears it (Marks).
 	const outbox = useChatOutbox(() =>
 		game && currentPlayerID != null ? { gameID: game.id, playerID: currentPlayerID } : null,
@@ -850,7 +760,8 @@
 		// hidden (see chatReadWhenHidden). The return itself may already have read
 		// the messages on this device, so the dot now can be off while the news was
 		// there to be re-read.
-		const chatUnread = hasUnreadChat || (hidden && countUnread(chatFeedPosts, chatReadWhenHidden, currentPlayerID) > 0);
+		const chatUnread =
+			hasUnreadChat || (hidden && countUnread(chatFeed.posts, chatReadWhenHidden, currentPlayerID) > 0);
 		if (
 			!rereadCouldClearADot({
 				lawsNew,
@@ -866,11 +777,11 @@
 			return;
 		try {
 			const fresh = await getSeenMarkers(gameID);
-			const chatRead = hidden ? chatReadWhenHidden : chatLastReadPostID;
+			const chatRead = hidden ? chatReadWhenHidden : chatFeed.lastReadPostID;
 			const current = {
 				laws: lawsSeenRev,
 				rumors: rumorsSeenRev,
-				chat: chatLastReadPostID,
+				chat: chatFeed.lastReadPostID,
 				rankings: rankingsSeenUpdate,
 				tones: tonesSeenRev,
 			};
@@ -881,9 +792,9 @@
 			// could have been reading at it). A window that stayed visible keeps its
 			// divider even with Chat docked on screen. A divider this device's own
 			// reading left behind also survives a return that only moved Laws or Rumors.
-			chatInitialReadMarker = dividerMarkerAfterReread(
+			chatFeed.initialReadMarker = dividerMarkerAfterReread(
 				{
-					divider: chatInitialReadMarker,
+					divider: chatFeed.initialReadMarker,
 					chat: chatRead,
 					chatOnScreen: chatOnScreenForDivider(paneShown.chat, hidden),
 				},
@@ -892,7 +803,7 @@
 			if (next === current) return;
 			lawsSeenRev = next.laws;
 			rumorsSeenRev = next.rumors;
-			chatLastReadPostID = next.chat;
+			chatFeed.lastReadPostID = next.chat;
 			rankingsSeenUpdate = next.rankings;
 			tonesSeenRev = next.tones;
 		} catch {
@@ -1372,13 +1283,13 @@
 			// A history window is not restorable (see the note on TableSnapshot),
 			// so snapshot an empty feed instead and let the next mount load a
 			// fresh one.
-			chatPosts: chatFeedMode === 'live' ? chatFeedPosts : [],
-			chatHasMoreBefore: chatFeedMode === 'live' && chatHasMoreBefore,
-			chatLastReadPostID,
-			chatInitialReadMarker,
-			chatSyncedAt,
+			chatPosts: chatFeed.mode === 'live' ? chatFeed.posts : [],
+			chatHasMoreBefore: chatFeed.mode === 'live' && chatFeed.hasMoreBefore,
+			chatLastReadPostID: chatFeed.lastReadPostID,
+			chatInitialReadMarker: chatFeed.initialReadMarker,
+			chatSyncedAt: chatFeed.syncedAt,
 			// Goes with the posts: null where they are not captured.
-			chatSyncedTo: chatFeedMode === 'live' ? chatSyncedTo : null,
+			chatSyncedTo: chatFeed.mode === 'live' ? chatFeed.syncedTo : null,
 			rollsSeen: rollsSeen.memory,
 		};
 	}
@@ -1413,12 +1324,12 @@
 		activeRollVotes = s.activeRollVotes;
 		activeRollParticipants = s.activeRollParticipants;
 		rollSheet.restore(s.heldRoll);
-		chatFeedPosts = s.chatPosts;
-		chatHasMoreBefore = s.chatHasMoreBefore;
-		chatLastReadPostID = s.chatLastReadPostID;
-		chatInitialReadMarker = s.chatInitialReadMarker;
-		chatSyncedAt = s.chatSyncedAt;
-		chatSyncedTo = s.chatSyncedTo;
+		chatFeed.posts = s.chatPosts;
+		chatFeed.hasMoreBefore = s.chatHasMoreBefore;
+		chatFeed.lastReadPostID = s.chatLastReadPostID;
+		chatFeed.initialReadMarker = s.chatInitialReadMarker;
+		chatFeed.syncedAt = s.chatSyncedAt;
+		chatFeed.syncedTo = s.chatSyncedTo;
 		rollsSeen.restore(s.rollsSeen);
 	}
 
@@ -1718,7 +1629,7 @@
 		const onHidden = () => {
 			if (document.visibilityState !== 'hidden') return;
 			hiddenSinceReread = true;
-			chatReadWhenHidden = chatLastReadPostID;
+			chatReadWhenHidden = chatFeed.lastReadPostID;
 		};
 		document.addEventListener('visibilitychange', onHidden);
 		return () => document.removeEventListener('visibilitychange', onHidden);
