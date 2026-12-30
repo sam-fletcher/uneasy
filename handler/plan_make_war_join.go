@@ -63,7 +63,7 @@ func mwJoinClosedMessage(plan *dbgen.Plan, game dbgen.Game, owes bool) string {
 		return "the cost of battle can't be joined at this moment: something else has to be " +
 			"settled first (a roll, a vote or a surrender claim). Try again once it is"
 	}
-	row, ok := mwNextJoinRow(plan, game)
+	row, ok := warNextJoinRow(plan, game)
 	if !ok {
 		return "a war under way can only be joined in the cost of battle at the start of a row, " +
 			"and the record has no row left to start"
@@ -221,15 +221,15 @@ func mwJoinInTx(
 	}); err == nil {
 		return nil, dbgen.Game{}, mwJoinRefusalError{http.StatusConflict, "you are already a participant in this war"}
 	}
-	snap, err := mwSnapshotWar(ctx, q, war)
+	snap, err := snapshotWar(ctx, q, war)
 	if err != nil {
 		return nil, dbgen.Game{}, fmt.Errorf("load participants: %w", err)
 	}
-	ranks, err := mwPowerRanks(ctx, q, plan.GameID)
+	ranks, err := warPowerRanks(ctx, q, plan.GameID)
 	if err != nil {
 		return nil, dbgen.Game{}, fmt.Errorf("load rankings: %w", err)
 	}
-	missing, err := mwOutstandingCostsForWar(ctx, q, snap, ranks, g.CurrentRow)
+	missing, err := outstandingCostsForWar(ctx, q, snap, ranks, g.CurrentRow)
 	if err != nil {
 		return nil, dbgen.Game{}, fmt.Errorf("outstanding costs: %w", err)
 	}
@@ -249,7 +249,7 @@ func mwJoinInTx(
 	if err := q.LockAssetsByOwner(ctx, player.ID); err != nil {
 		return nil, dbgen.Game{}, fmt.Errorf("lock assets: %w", err)
 	}
-	opponents := mwJoinOpponentIDs(snap, player.ID, side)
+	opponents := warJoinOpponentIDs(snap, player.ID, side)
 	if status, msg := mwCheckAssetsToJoin(ctx, q, player.ID, 0, len(opponents)); status != 0 {
 		return nil, dbgen.Game{}, mwJoinRefusalError{status, msg}
 	}
@@ -311,7 +311,7 @@ func (e mwJoinRefusalError) Error() string { return e.msg }
 // owes a cost this row. Both matter: the ruling is that a joiner's break can't land
 // inside anything else, and a war that has paid its cost has no step left to join.
 // `missing` is this war's outstanding costs on the row being played. The war-state view
-// decides by the same rule (mwJoinWindow), so the chips and the refusal agree.
+// decides by the same rule (warJoinWindow), so the chips and the refusal agree.
 func mwJoinWindowOpen(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -325,7 +325,7 @@ func mwJoinWindowOpen(
 	if err != nil {
 		return false, err
 	}
-	return mwJoinWindow(rs, missing), nil
+	return warJoinWindow(rs, missing), nil
 }
 
 // mwJoinDuringDelayVote adds a free joiner to the delay vote, in one transaction
@@ -383,11 +383,11 @@ func mwJoinDuringDelayVote(
 		if err != nil {
 			return fmt.Errorf("load game: %w", err)
 		}
-		snap, err := mwSnapshotWar(ctx, q, current)
+		snap, err := snapshotWar(ctx, q, current)
 		if err != nil {
 			return fmt.Errorf("load participants: %w", err)
 		}
-		opponents := len(mwJoinOpponentIDs(snap, player.ID, side))
+		opponents := len(warJoinOpponentIDs(snap, player.ID, side))
 		if status, msg := mwCheckAssetsToJoin(ctx, q, player.ID, 0, opponents); status != 0 {
 			return httpErr(status, msg)
 		}

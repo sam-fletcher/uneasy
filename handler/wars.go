@@ -90,14 +90,14 @@ type WarStateResponse struct {
 	OutstandingCosts []warOutstandingCost `json:"outstanding_costs"`
 	// WaitsOnOlderWar is true while this war owes costs this row but an older war
 	// still owes its own: the older war pays first, so nobody in this one is owed
-	// a payment or a peace proposal yet (mwEarlierWarOwesCosts).
+	// a payment or a peace proposal yet (earlierWarOwesCosts).
 	WaitsOnOlderWar bool                 `json:"waits_on_older_war"`
 	OpenProposal    *peaceProposalInfo   `json:"open_proposal"`
 	OpenClaims      []surrenderClaimInfo `json:"open_claims"`
 	// JoinOpen is whether a player outside a war under way can join it right
 	// now: the table is at the cost of battle and this war's cost is being paid
 	// this row (an open peace proposal included). The join handler refuses
-	// otherwise, by the same rule (mwJoinWindow).
+	// otherwise, by the same rule (warJoinWindow).
 	JoinOpen bool `json:"join_open"`
 	// ShortToJoin is who outside the war can't join which side for lack of assets.
 	ShortToJoin []warShortToJoin `json:"short_to_join"`
@@ -129,7 +129,7 @@ func rosterOf(reads *dbgen.WarReads) warRoster {
 
 // mwShortToJoin lists each (outsider, side) the join would refuse whatever they paid: fewer
 // live assets than the side has opponents (RULINGS, Make War, owner 2026-12-17).
-func mwShortToJoin(war dbgen.War, snap mwWarSnapshot, roster warRoster) []warShortToJoin {
+func mwShortToJoin(war dbgen.War, snap warSnapshot, roster warRoster) []warShortToJoin {
 	out := []warShortToJoin{} // JSON [], not null
 	if war.Status != warStatusActive {
 		return out
@@ -139,7 +139,7 @@ func mwShortToJoin(war dbgen.War, snap mwWarSnapshot, roster warRoster) []warSho
 			continue
 		}
 		for _, side := range []int16{gamepkg.WarSideDeclarer, gamepkg.WarSideEnemy} {
-			if roster.live[p.ID] < len(mwJoinOpponentIDs(snap, p.ID, side)) {
+			if roster.live[p.ID] < len(warJoinOpponentIDs(snap, p.ID, side)) {
 				out = append(out, warShortToJoin{PlayerID: p.ID, Side: side, Reason: msgTooFewAssetsToJoin})
 			}
 		}
@@ -274,7 +274,7 @@ func (v *warViews) joinOpen(ctx context.Context, missing []gamepkg.BattleCostKey
 		}
 		v.gate = &rs
 	}
-	return mwJoinWindow(*v.gate, missing), nil
+	return warJoinWindow(*v.gate, missing), nil
 }
 
 // warState is one war's state, read for it alone.
@@ -330,15 +330,15 @@ func (v *warViews) state(ctx context.Context, war dbgen.War) (WarStateResponse, 
 		})
 	}
 
-	snap, err := mwSnapshotWar(ctx, q, war)
+	snap, err := snapshotWar(ctx, q, war)
 	if err != nil {
 		return WarStateResponse{}, err
 	}
-	ranks, err := mwPowerRanks(ctx, q, war.GameID)
+	ranks, err := warPowerRanks(ctx, q, war.GameID)
 	if err != nil {
 		return WarStateResponse{}, err
 	}
-	missing, err := mwOutstandingCostsForWar(ctx, q, snap, ranks, game.CurrentRow)
+	missing, err := outstandingCostsForWar(ctx, q, snap, ranks, game.CurrentRow)
 	if err != nil {
 		return WarStateResponse{}, err
 	}
@@ -367,7 +367,7 @@ func (v *warViews) state(ctx context.Context, war dbgen.War) (WarStateResponse, 
 		}
 		// "Awaiting" = active full participants who haven't voted accept yet.
 		// Surrendered participants don't vote. The row-state gate names the
-		// same set through gamepkg.PeaceAwaiting (mwBattleCostWaitees), so the
+		// same set through gamepkg.PeaceAwaiting (battleCostWaitees), so the
 		// panel and the Waiting On bar cannot disagree about who is owed.
 		activeIDs := make([]int64, 0, len(parts))
 		for _, p := range parts {
@@ -390,7 +390,7 @@ func (v *warViews) state(ctx context.Context, war dbgen.War) (WarStateResponse, 
 	}
 
 	// A war with costs owed, or a proposal left open, waits behind an older war that owes.
-	waitsOnOlder, err := mwWaitsOnOlderWar(ctx, q, war, game.CurrentRow, len(missing) > 0 || openProposal != nil)
+	waitsOnOlder, err := warWaitsOnOlder(ctx, q, war, game.CurrentRow, len(missing) > 0 || openProposal != nil)
 	if err != nil {
 		return WarStateResponse{}, err
 	}
@@ -418,7 +418,7 @@ func (v *warViews) state(ctx context.Context, war dbgen.War) (WarStateResponse, 
 		nextJoinRow = &row
 	default:
 		if plan, pErr := q.GetPlanByID(ctx, war.OriginPlanID); pErr == nil {
-			if row, ok := mwNextJoinRow(&plan, game); ok {
+			if row, ok := warNextJoinRow(&plan, game); ok {
 				nextJoinRow = &row
 			}
 		}

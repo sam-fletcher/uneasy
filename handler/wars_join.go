@@ -10,15 +10,15 @@ import (
 	"uneasy/model"
 )
 
-// mwNextJoinRow is the first row whose cost of battle a player outside a war can
+// warNextJoinRow is the first row whose cost of battle a player outside a war can
 // still join in: the row after the one being played, or after the war's own row
 // when that is later (the cost of battle starts the row AFTER the declaration
-// resolves, mwOutstandingCostsForWar). ok is false when that row is past the
+// resolves, outstandingCostsForWar). ok is false when that row is past the
 // record, so the war can't be joined again.
 //
 // The join handler's refusal and the war-state view both read this, so the
 // line a player sees and the row the server names can't disagree.
-func mwNextJoinRow(plan *dbgen.Plan, game dbgen.Game) (row int16, ok bool) {
+func warNextJoinRow(plan *dbgen.Plan, game dbgen.Game) (row int16, ok bool) {
 	row = game.CurrentRow
 	if plan.RowNumber != nil && *plan.RowNumber > row {
 		row = *plan.RowNumber
@@ -31,8 +31,8 @@ func mwNextJoinRow(plan *dbgen.Plan, game dbgen.Game) (row int16, ok bool) {
 // sends it with short_to_join, and the page shows it in place of that side's join control.
 const msgTooFewAssetsToJoin = "You need an asset left for each opponent to join this side."
 
-// mwJoinOpponentIDs are the players playerID would owe the cost of battle to on that side.
-func mwJoinOpponentIDs(snap mwWarSnapshot, playerID int64, side int16) []int64 {
+// warJoinOpponentIDs are the players playerID would owe the cost of battle to on that side.
+func warJoinOpponentIDs(snap warSnapshot, playerID int64, side int16) []int64 {
 	return gamepkg.ActiveOpponents(
 		playerID,
 		gamepkg.MergeSides(snap.Sides, map[int64]int16{playerID: side}),
@@ -40,8 +40,8 @@ func mwJoinOpponentIDs(snap mwWarSnapshot, playerID int64, side int16) []int64 {
 	)
 }
 
-// mwJoinWindow is the join window's rule, from the row state (or as far down its chain as the cost
+// warJoinWindow is the join window's rule, from the row state (or as far down its chain as the cost
 // of battle, gatesToBattleCost) and the war's outstanding costs. See mwJoinWindowOpen.
-func mwJoinWindow(rs model.RowState, missing []gamepkg.BattleCostKey) bool {
+func warJoinWindow(rs model.RowState, missing []gamepkg.BattleCostKey) bool {
 	return len(missing) > 0 && rs.Kind == model.RowStateAwaitBattleCost
 }

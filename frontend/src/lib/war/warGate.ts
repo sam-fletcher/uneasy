@@ -35,7 +35,7 @@ export const PEACE_VOTE_LABEL = 'vote on the peace proposal';
 /**
  * Is a war the one the table is waiting on? Only one war owes its cost of battle at a
  * time: the older war pays first, and a younger war that also owes this row waits
- * behind it (`waits_on_older_war`, the server's mwEarlierWarOwesCosts; RULINGS, Make
+ * behind it (`waits_on_older_war`, the server's earlierWarOwesCosts; RULINGS, Make
  * War). So of the wars that owe a cost, at most one is the open step.
  */
 function owesNow(w: WarStateResponse): boolean {

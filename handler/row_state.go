@@ -120,7 +120,7 @@ func phaseGate(game *dbgen.Game) (model.RowState, bool) {
 // gatesToBattleCost is the top of the precedence chain, down to the cost of battle: the phase, an
 // open roll, the endgame vote, an open surrender claim, then a war that owes. The row state runs it
 // first. The war views run it on their own reads, to learn whether the row is held for the cost of
-// battle (mwJoinWindow) without working out the rest; a gate that fires above it reads what it
+// battle (warJoinWindow) without working out the rest; a gate that fires above it reads what it
 // needs through q.
 func gatesToBattleCost(
 	ctx context.Context,
@@ -524,7 +524,7 @@ func isNoRows(err error) bool {
 //
 // For a battle cost, ActingPlayerIDs is the older war's next payer alone: payment
 // is strictly ordered, and with two wars owing the older one goes first
-// (mwBattleCostWaitees) — except that a war with an open peace proposal
+// (battleCostWaitees) — except that a war with an open peace proposal
 // contributes its unvoted participants instead, because that war is waiting on the
 // vote, not on a payment.
 func warConflictGate(
@@ -549,14 +549,14 @@ func warConflictGate(
 		}, true, nil
 	}
 
-	outstanding, err := mwOutstandingCostsForWars(ctx, q, gameID, wars, currentRow)
+	outstanding, err := outstandingCostsForWars(ctx, q, gameID, wars, currentRow)
 	if err != nil {
 		return model.RowState{}, false, err
 	}
 	if warID, ok := oldestWarID(outstanding); ok {
 		// Who is owed depends on the war, not just the ledger: a war under an
 		// open peace proposal waits on its voters, not its payers.
-		waitees, wErr := mwBattleCostWaitees(ctx, q, outstanding)
+		waitees, wErr := battleCostWaitees(ctx, q, outstanding)
 		if wErr != nil {
 			return model.RowState{}, false, wErr
 		}

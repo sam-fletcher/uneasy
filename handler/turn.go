@@ -723,7 +723,7 @@ func finishFocusPass(
 		return nil
 	}
 	if !ended {
-		mwBroadcastBattleCostsDue(ctx, s.Q, manager, game.ID, newRow)
+		broadcastBattleCostsDue(ctx, s.Q, manager, game.ID, newRow)
 	}
 	return nil
 }
@@ -1058,7 +1058,7 @@ func PassFocus(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		mwBroadcastBattleCostsDue(ctx, s.Q, manager, game.ID, newRow)
+		broadcastBattleCostsDue(ctx, s.Q, manager, game.ID, newRow)
 		respond(w, http.StatusOK, map[string]any{
 			"focus_player_id":   next.ID,
 			"focus_player_name": next.DisplayName,
@@ -1168,7 +1168,7 @@ func rowAdvanceBlockFromReads(
 	var outstanding map[int64][]gamepkg.BattleCostKey
 	err := reads.warsErr
 	if err == nil {
-		outstanding, err = mwOutstandingCostsForWars(ctx, q, gameID, reads.wars, currentRow)
+		outstanding, err = outstandingCostsForWars(ctx, q, gameID, reads.wars, currentRow)
 	}
 	if err != nil {
 		logger.WarnContext(ctx, "row-advance gate: could not check outstanding war costs; skipping advance", "err", err)
