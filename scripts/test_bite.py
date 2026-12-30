@@ -107,6 +107,15 @@ class Baseline(BiteCase):
         self.assertRefusedAtBaseline("if then fi (")
 
 
+class NeverRan(BiteCase):
+    def test_a_check_that_could_not_run_is_not_a_bite(self):
+        # private_e2e.py exits 125 when the build fails, which breaking a file can cause.
+        code, _, err = self.run_bite("beta = 1", "beta = 2", f"{self.holds('beta = 1')} || exit 125")
+        self.assertEqual(code, 2, msg=err)
+        self.assertIn("cannot be judged", err)
+        self.assertRestored()
+
+
 class Restores(BiteCase):
     def test_a_terminated_run_restores_and_stops_the_test(self):
         # Passes at once on the unbroken file; on the broken one it starts, then hangs.

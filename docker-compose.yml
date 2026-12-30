@@ -2,6 +2,10 @@ services:
   # ── Postgres ────────────────────────────────────────────────────────────────
   db:
     image: postgres:17-alpine
+    # Postgres allows 100 connections by default. Each integration run and each
+    # server opens a pool, and several sessions testing at once ran out ("too many
+    # clients already"), which failed tests that had nothing wrong with them.
+    command: postgres -c max_connections=300
     environment:
       POSTGRES_USER: uneasy
       POSTGRES_PASSWORD: uneasy

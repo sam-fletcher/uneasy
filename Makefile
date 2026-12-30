@@ -2,6 +2,7 @@
         test test-integration test-integration-run test-frontend-unit test-e2e \
         vet check-frontend check sqlc deadcode lint-install lint-check test-hooks test-race \
         tracker tracker-check docs-check pr-precheck pr-shots bite test-tooling points-values leftovers \
+        private-e2e pr-copy pr-combine \
         tools-install tools-check lint-repo lint-migrations zizmor-online vulncheck image-check fix \
         play-games
 
@@ -248,6 +249,24 @@ bite:
 		{ echo "usage: make bite FILE=<path> FROM=<text, once> TO=<text> TEST=<shell command>" >&2; exit 2; }
 	@python3 scripts/bite.py "$$BITE_FILE" "$$BITE_FROM" "$$BITE_TO" "$$BITE_TEST"
 
+# Browser specs against this checkout's own code: builds, serves it on a private
+# database and a free port, runs them, cleans up (scripts/private_e2e.py).
+#   make private-e2e SPEC="make_war.spec.ts seek.spec.ts" [GREP='a title']
+#   make private-e2e SPEC=all      every spec, failures again alone
+#   make private-e2e HOLD=1        just serve, until stopped (for shot.mjs, a browser)
+private-e2e: export PRIVATE_GREP = $(value GREP)
+private-e2e:
+	@python3 scripts/private_e2e.py $(if $(filter 1,$(HOLD)),--hold) \
+		$(if $(filter all,$(SPEC)),--all) $(addprefix --spec ,$(filter-out all,$(SPEC))) \
+		$(if $(value GREP),--grep "$$PRIVATE_GREP")
+
+# One open PR, or several, merged onto the latest main in a throwaway clone
+# (scripts/pr_copy.py). pr-copy prints its path, for a reviewer to run and break;
+# pr-combine also runs the fast checks there, for PRs about to merge together.
+pr-copy pr-combine:
+	@test -n "$(N)" || { echo 'usage: make $@ N="<PR number> ..."' >&2; exit 2; }
+	@python3 scripts/pr_copy.py $(N) $(if $(filter pr-combine,$@),--check)
+
 # Finished worktrees and orphaned private databases on this machine. Only lists;
 # `make leftovers REMOVE=1` removes what it lists. What it will not touch is in
 # the script's docstring.
@@ -256,7 +275,7 @@ leftovers:
 
 # The tests for docs/work/ tooling (the tracker's hand-over checks and pr-precheck), and for the
 # scripts/ tools: the integration database guard, the bite check, pr_images, pr_shots,
-# the docs check and leftovers.
+# the docs check, leftovers, private_e2e and pr_copy.
 test-tooling:
 	python3 docs/work/test_pr_precheck.py
 	python3 docs/work/test_tracker.py
@@ -266,6 +285,8 @@ test-tooling:
 	python3 scripts/test_pr_shots.py
 	python3 scripts/test_check_docs.py
 	python3 scripts/test_leftovers.py
+	python3 scripts/test_private_e2e.py
+	python3 scripts/test_pr_copy.py
 
 # Playwright end-to-end tests. Drives a real browser against the server-e2e
 # container on :8090, which is bound to uneasy_test — never the dev DB.

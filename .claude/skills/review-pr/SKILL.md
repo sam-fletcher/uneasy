@@ -59,7 +59,13 @@ Then the judgement checks:
   Check the PR's Evidence names the specs the e2e section lists. Each `NONE`
   entry is checked by hand (some files, like `/dev/styleguide`, have no
   spec). A session runs only those: you run the full browser suite once per
-  batch of PRs, on the final combined code (it also runs nightly).
+  batch of PRs, on the final combined code (it also runs nightly):
+  `make pr-copy N="<n> <n>"`, then `make private-e2e SPEC=all` in the copy, in
+  the background. No agent is needed, and it never holds up a PR.
+- **PRs ready at the same time pass together.** When a second one is ready, run
+  `make pr-combine N="<n> <n>"`: the fast checks on all of them merged. Two that
+  each pass can fail together with no merge conflict (#583 linked to a file #584
+  deleted, and `main` went red).
 - **The PR body** has every `pr` skill section, with Evidence before and
   after, and says what wasn't verified.
 - **Commits** follow the `commit` skill: logical, and real decisions carry
@@ -122,13 +128,11 @@ Tell it it is read-only:
 it reads the branch with `git show origin/<branch>:<path>` and `git diff
 origin/main...origin/<branch>`, and never checks a branch out in the main
 checkout (the git guard refuses it; the dev containers serve that
-checkout, and a reviewer once detached its HEAD). A `git archive` copy is
-fine to run and break, in a new folder (`mktemp -d <scratchpad>/review.XXXXXX`):
-the scratchpad is shared, and a reviewer once rebuilt another run's copy. If
-the copy needs `node_modules`, the reviewer clones it (`cp -Rc
-<main checkout>/frontend/node_modules <copy>/frontend/`) and **never symlinks
-it**: `make` can run `npm ci`, which empties the folder the link points to, and
-once emptied the main checkout's. Ask for the findings
+checkout, and a reviewer once detached its HEAD). To run and break the code, it
+makes its own copy with `make pr-copy N=<n>`, which prints the path: the PR merged
+onto the latest `main`, with git, `node_modules` and `make` working in it
+(`make private-e2e` too). It deletes the copy when it has finished. **Never a symlinked `node_modules`**: `make` can run
+`npm ci`, which once emptied the main checkout's through a link. Ask for the findings
 per axis, sorting them into **must fix** and **judgement call** by the bar
 in that page, with each one's level and whether `main` does it too.
 

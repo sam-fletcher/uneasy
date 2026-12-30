@@ -87,16 +87,19 @@ func TestGenerateJoinCode(t *testing.T) {
 	}
 }
 
-func TestGenerateJoinCode_Uniqueness(t *testing.T) {
-	// Generate multiple codes and ensure they're all unique
+// Codes are random, so two may match by chance: among 1,000 that happened about once
+// in 1,800 runs, and failed PRs with nothing wrong with them. More than five would
+// never happen by chance. It catches a generator that is stuck, or that draws from
+// fewer than about 50,000 codes; one a little worse than ours gets past it.
+func TestGenerateJoinCode_RarelyRepeats(t *testing.T) {
+	const drawn, repeatsAllowed = 1000, 5
 	codes := make(map[string]bool)
-	for i := range 1000 {
+	for range drawn {
 		code, err := GenerateJoinCode()
 		require.NoError(t, err)
-
-		assert.False(t, codes[code], "generated duplicate code after %d iterations", i)
 		codes[code] = true
 	}
+	assert.GreaterOrEqual(t, len(codes), drawn-repeatsAllowed, "too many repeated codes")
 }
 
 func TestGenerateJoinCode_Alphabet(t *testing.T) {

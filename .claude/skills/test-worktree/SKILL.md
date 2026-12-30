@@ -53,10 +53,30 @@ While iterating, run one test: `make test-integration-run RUN=TestFoo PKG=./hand
 same `TEST_DATABASE_URL`. Run the full suite once, at the end: a single test
 doesn't catch what it breaks elsewhere (the `handler` package alone takes about five minutes).
 
-## Serving the worktree (for e2e, plandriver, shot.mjs, a browser)
+## Browser specs, and anything else that needs a server
 
-`make build` builds the frontend and embeds it in `./server`, so you need no
-Vite.
+One command builds this worktree, serves it on a free port with a new private
+database, runs the specs, then stops the server and drops the database:
+
+```bash
+make private-e2e SPEC="make_war.spec.ts seek.spec.ts"    # GREP='part of a title' narrows it
+make private-e2e SPEC=all                                # every spec, failures again alone
+make private-e2e HOLD=1                                  # just serve: run it in the background
+```
+
+- **To prove a browser test bites,** give the script itself to `make bite`
+  (`make` would hide a failed build, and bite would count it as a catch):
+  `TEST='python3 scripts/private_e2e.py --spec x.spec.ts'`.
+- **`HOLD=1`** prints the address and the database, for `shot.mjs`, plandriver or a
+  browser. Stop it with TaskStop, which also drops the database.
+- **To keep a database** between runs (games your screenshots use), create it as
+  above and pass it: `python3 scripts/private_e2e.py --db $DB --hold`.
+- One run at a time in a worktree, since two would overwrite each other's build.
+
+## Serving it by hand
+
+Only for what that command can't do. `make build` builds the frontend and embeds
+it in `./server`, so you need no Vite.
 
 **Pick a random free port, never a fixed one.** Other sessions serve their
 worktrees at the same time, from the same range (8100–8199; 8080 and 8090 are
@@ -114,7 +134,8 @@ also honours `E2E_BASE_URL`, but its fallback stays the dev server `:8080`;
 `--base` overrides both.
 
 Stop the server and drop the database when you finish. Stop it by the PID you
-just checked, never by name: `pkill -f ./server` stops every session's server.
+just checked, never by name: `pkill -f ./server` stops every session's server, so
+`pkill` and `killall` are denied.
 Never leave a server running on a port another session might pick.
 
 ## Reporting
