@@ -256,7 +256,7 @@ func declaredLogBody(
 	const tail = " The delay vote decides when."
 	if plan.PlanType == model.PlanMakeWar {
 		if mw := resData.MakeWar; mw != nil && len(mw.EnemyPlayerIDs) > 0 {
-			if names, err := warEnemyMarks(ctx, q, plan.GameID, mw.EnemyPlayerIDs); err == nil {
+			if names, err := playerMarks(ctx, q, plan.GameID, mw.EnemyPlayerIDs); err == nil {
 				return fmt.Sprintf("%s declared war on %s.%s", preparer, strings.Join(names, ", "), tail)
 			}
 		}
