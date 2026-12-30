@@ -30,33 +30,28 @@
 		type Account,
 		getRoll,
 	} from '#lib/api/index.js';
-	import { announceResync, createConnection, type LoadOutcome, type WSMessage } from '#lib/sync/ws.js';
+	import { announceResync, createConnection, type LoadOutcome } from '#lib/sync/ws.js';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
 	import { clearConnection, publishConnection, setConnectionDown } from '#lib/sync/connectionStatus.svelte.js';
 	import { readTableSnapshot, writeTableSnapshot } from '#lib/sync/pageCache.js';
 	import { applySnapshot, captureSnapshot, createTableData, createTableLive } from '#lib/table/tableData.svelte.js';
 	import { provideSavedTextOwner, pruneSaved, type TableProgress } from '#lib/savedText.svelte.js';
-	import { createResyncOrder } from '#lib/sync/resyncOrder.js';
 	import { logBoundaryError } from '#lib/boundaryError.js';
 	import { reportRenderCrash } from '#lib/renderCrash.js';
 	import {
-		handleWSMessage as runWSMessage,
 		syncActiveRoll,
 		castRollAnswer,
 		tableReads,
 		startListRead,
 		startEditableRead,
 		readEndgame,
-		markWrites,
-		readPlans,
-		readActiveScene,
 		startResync,
 		stopReadRetries,
 		refreshProjectedRankings,
 		applyMarginaliaAdded,
 		refetchSecrets,
-		type WSContext,
 	} from './ws-handlers';
+	import { createTableLink } from './wsContext.svelte';
 	import { reconnectResync, stopCatchUp, countUnread, hasUnreadMention } from '#lib/chat/chatFeed.js';
 	import { createChatFeed } from '#lib/chat/chatFeedState.svelte.js';
 	import { useChatOutbox } from '#lib/chat/chatOutboxState.svelte.js';
@@ -102,7 +97,7 @@
 	import { ownMove } from '#lib/motion/ownMove.js';
 	import { copyDim } from '#lib/motion/copyDim.js';
 	import { provideLandRead, provideReadAhead } from '#lib/sync/handOffContext.js';
-	import { createHandOff, HAND_OFF_MAX_MS, within } from '#lib/sync/handOff.js';
+	import { HAND_OFF_MAX_MS, within } from '#lib/sync/handOff.js';
 	import { draftToDraw } from '#lib/plans/turnDraft.js';
 	import type { LoadReason } from '#lib/motion/watchGate.js';
 	import { createSeenDots } from '#lib/table/seenDots.svelte.js';
@@ -115,7 +110,7 @@
 	import { provideSuccession } from '#lib/assets/successionContext.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { createRecordJumps } from '#lib/record/recordJumps.svelte.js';
-	import { atRiskForPhase, typingIndicatorLabel, typingNames, type TypingWho } from '#lib/table/tableHeader.js';
+	import { atRiskForPhase, typingIndicatorLabel, typingNames } from '#lib/table/tableHeader.js';
 	import { trackTableUse, type TableUse } from '#lib/table/tableUse.js';
 	import { scenePeerAssets } from '#lib/chat/chatMentions.js';
 
@@ -168,11 +163,8 @@
 	provideSavedTextOwner(() => textOwner);
 
 	// ── Typing indicators ─────────────────────────────────────────────────────
-	let typingMap = new Map<number, TypingWho>();
-	let typingTimeouts = new Map<number, ReturnType<typeof setTimeout>>();
-
 	// ── Public record + unified chat feed ─────────────────────────────────────
-	// The chat feed's state (#lib/chat/chatFeedState). Passed whole to ChatPanel and into wsCtx.
+	// The chat feed's state (#lib/chat/chatFeedState). Passed whole to ChatPanel and into link.ctx.
 	const chatFeed = createChatFeed(() => gameID);
 	// Which rolls' results the chat may say, and the sheet's opening state (#lib/roll/rollsSeen).
 	const rollsSeen = createRollsSeen(() => gameID);
@@ -197,15 +189,6 @@
 	// still holds it (#lib/plans/turnDraft).
 	const shownSceneDraft = $derived(draftToDraw(live.sceneSetupDraft, table.game, table.recordRows));
 	const shownPlanDraft = $derived(draftToDraw(live.preparePlanDraft, table.game, table.recordRows));
-
-	async function refreshActiveScene() {
-		if (!table.game || table.game.phase !== 'main_event') {
-			table.activeScene = null;
-			table.activeScenePeers = [];
-			return;
-		}
-		await readActiveScene(wsCtx);
-	}
 
 	// ── Retinue sheet ─────────────────────────────────────────────────────────
 	let retinueOpenForPlayer = $state<number | null>(null);
@@ -382,7 +365,7 @@
 	let rankingsOpen = $state(false);
 	function openRankingsSheet() {
 		if (table.game?.phase === 'prologue') prologue.board.refresh();
-		else refreshProjectedRankings(wsCtx);
+		else refreshProjectedRankings(link.ctx);
 	}
 	// The table's one title ("Row 6 · Seek Answers", "Row 6 · Scene"). The row's
 	// step and its plan come from the row state, which the server decides once,
@@ -479,243 +462,25 @@
 	// #lib/sync/connectionStatus. This page publishes into it (onStatus and the retry,
 	// in onMount) and clears it in onDestroy.
 
-	// Reactive context handed to the extracted WS dispatcher (ws-handlers.ts).
-	// Each accessor is backed by a $state rune above, so the dispatcher's
-	// assignments stay reactive here. typingMap/typingTimeouts are shared by
-	// reference (mutated in place).
-	// Which of two resyncs out at once may write what: the newest to have landed wins, and a live row state
-	// outranks a resync sent before it (#lib/sync/resyncOrder).
-	const resyncOrder = createResyncOrder();
-	// Asks the connection for a load of the table, which it asks again until one lands (#lib/sync/ws). Set
-	// with the connection; before then its first load is still to come.
-	let resync: (why?: LoadReason) => void = () => {};
-	const wsCtx: WSContext = {
-		get gameID() {
-			return gameID;
-		},
-		loadGameState: (why) => resync(why),
-		landRead: (read) => handOff.read(read),
-		typingMap,
-		typingTimeouts,
-		get game() {
-			return table.game;
-		},
-		set game(v) {
-			table.game = v;
-		},
-		get players() {
-			return table.players;
-		},
-		set players(v) {
-			table.players = v;
-		},
-		get members() {
-			return table.members;
-		},
-		set members(v) {
-			table.members = v;
-		},
-		get toneTopics() {
-			return table.toneTopics;
-		},
-		set toneTopics(v) {
-			table.toneTopics = v;
-		},
-		get toneWrites() {
-			return toneSheet.writes;
-		},
-		refreshTone: (topicID: number) => toneSheet.refresh(topicID),
-		get rankings() {
-			return table.rankings;
-		},
-		set rankings(v) {
-			table.rankings = v;
-		},
-		get projectedRankings() {
-			return table.projectedRankings;
-		},
-		set projectedRankings(v) {
-			table.projectedRankings = v;
-		},
+	// Filled by the Main Event's view with what a row state needs read before it is drawn (the wars of a
+	// war's hold), for the hand-off's gate and for the page's own resync.
+	const readAhead = provideReadAhead();
+	// The socket's side of the data (./wsContext.svelte).
+	const link = createTableLink({
+		gameID: () => gameID,
+		table,
+		live,
+		chatFeed,
 		prologue,
 		projectedGuard,
-		get assets() {
-			return table.assets;
+		rollSheet,
+		toneSheet,
+		readAhead,
+		applied: (msg) => {
+			if (ASSET_NEWS_EVENTS.has(msg.type)) assetNews.scheduleRefresh();
 		},
-		set assets(v) {
-			table.assets = v;
-		},
-		get laws() {
-			return table.laws;
-		},
-		set laws(v) {
-			table.laws = v;
-		},
-		get treaties() {
-			return table.treaties;
-		},
-		set treaties(v) {
-			table.treaties = v;
-		},
-		get rumors() {
-			return table.rumors;
-		},
-		set rumors(v) {
-			table.rumors = v;
-		},
-		get truths() {
-			return table.truths;
-		},
-		set truths(v) {
-			table.truths = v;
-		},
-		get recordEditable() {
-			return table.recordEditable;
-		},
-		set recordEditable(v) {
-			table.recordEditable = v;
-		},
-		get secrets() {
-			return table.secrets;
-		},
-		set secrets(v) {
-			table.secrets = v;
-		},
-		get secretRevisableUntil() {
-			return table.secretRevisableUntil;
-		},
-		set secretRevisableUntil(v) {
-			table.secretRevisableUntil = v;
-		},
-		chatFeed,
-		get recordRows() {
-			return table.recordRows;
-		},
-		set recordRows(v) {
-			table.recordRows = v;
-		},
-		get rowState() {
-			return table.rowState;
-		},
-		set rowState(v) {
-			// The socket's own write: a resync still out read the row state before it (#lib/sync/resyncOrder).
-			resyncOrder.rowWritten();
-			table.rowState = v;
-		},
-		get activeScene() {
-			return table.activeScene;
-		},
-		set activeScene(v) {
-			table.activeScene = v;
-		},
-		get activeScenePeers() {
-			return table.activeScenePeers;
-		},
-		set activeScenePeers(v) {
-			table.activeScenePeers = v;
-		},
-		get sceneSetupDraft() {
-			return live.sceneSetupDraft;
-		},
-		set sceneSetupDraft(v) {
-			live.sceneSetupDraft = v;
-		},
-		get preparePlanDraft() {
-			return live.preparePlanDraft;
-		},
-		set preparePlanDraft(v) {
-			live.preparePlanDraft = v;
-		},
-		get activeRoll() {
-			return table.activeRoll;
-		},
-		set activeRoll(v) {
-			// Every way a roll reaches the page comes through here, so a result is held before it is drawn.
-			if (v) rollSheet.resolved(v);
-			table.activeRoll = v;
-		},
-		get activeRollDice() {
-			return table.activeRollDice;
-		},
-		set activeRollDice(v) {
-			if (table.activeRoll) rollSheet.dice(table.activeRoll.id, v);
-			table.activeRollDice = v;
-		},
-		rollPosted: (rollID, planID, postID, rollerID) => rollSheet.linePosted(rollID, planID, postID, rollerID),
-		rollWaiting: (w) => rollSheet.waiting(w && { roll: w.roll, dice: w.dice }),
-		get activeRollVotes() {
-			return table.activeRollVotes;
-		},
-		set activeRollVotes(v) {
-			table.activeRollVotes = v;
-		},
-		get activeRollParticipants() {
-			return table.activeRollParticipants;
-		},
-		set activeRollParticipants(v) {
-			table.activeRollParticipants = v;
-		},
-		get bankedDice() {
-			return table.bankedDice;
-		},
-		set bankedDice(v) {
-			table.bankedDice = v;
-		},
-		get plans() {
-			return table.plans;
-		},
-		set plans(v) {
-			table.plans = v;
-		},
-		get planTokens() {
-			return table.planTokens;
-		},
-		set planTokens(v) {
-			table.planTokens = v;
-		},
-		get typingWho() {
-			return live.typingWho;
-		},
-		set typingWho(v) {
-			live.typingWho = v;
-		},
-	};
-	// The socket's writes to these lists say so to their reads; a read's own assignment does not (#lib/sync/listReads).
-	markWrites(wsCtx, ['assets', 'recordRows']);
-
-	function applyWSMessage(msg: WSMessage) {
-		runWSMessage(wsCtx, msg);
-		if (ASSET_NEWS_EVENTS.has(msg.type)) assetNews.scheduleRefresh();
-	}
-
-	// Counts the hand-offs that replaced the step: the Main Event opens each new one at its top.
-	let newSteps = $state(0);
-
-	// Every frame from the socket goes through here (a move's messages arrive as one, ADR-010, and are applied
-	// in one run), and every read of the plans, the scene or the wars: a read that would take the step on
-	// screen away waits for the row state that brings the next, so the two are drawn in one frame
-	// (#lib/sync/handOff).
-	const handOffTimer = (ms: number, fn: () => void) => {
-		const timer = setTimeout(fn, ms);
-		return () => clearTimeout(timer);
-	};
-	const handOff = createHandOff({
-		view: () => ({
-			phase: table.game?.phase ?? null,
-			rowState: table.rowState,
-			turnSceneID: table.activeScene?.kind === 'turn' ? table.activeScene.id : null,
-			plans: table.plans,
-			viewerID: table.currentPlayerID,
-		}),
-		apply: applyWSMessage,
-		readAhead: (next, frame) => readAhead.current?.(next, frame) ?? null,
-		newStep: () => newSteps++,
-		after: handOffTimer,
 	});
-	provideLandRead(handOff.read, handOff.idle);
-	// Filled by the Main Event's view with what a row state needs read before it is drawn (the wars of a
-	// war's hold), for the gate above and for the page's own resync.
-	const readAhead = provideReadAhead();
+	provideLandRead(link.handOff.read, link.handOff.idle);
 
 	// ── Data loading ──────────────────────────────────────────────────────────
 	// Flips true the first time loadGameState completes. Past that point the
@@ -780,8 +545,8 @@
 		// Anything still held is older than what this read brings, so it goes first: applied after,
 		// it would put the older state back. (What waits for a read ahead is dropped instead: this read
 		// brings the row state and the wars with it.) After the gate, so a catch-up's flush arrives still.
-		handOff.supersede();
-		const ticket = resyncOrder.send();
+		link.handOff.supersede();
+		const ticket = link.resyncOrder.send();
 		try {
 			// One parallel round in place of four sequential ones. These fetches
 			// are mutually independent; the old code awaited them in series only
@@ -808,9 +573,9 @@
 			const projectedSeq = projectedGuard.next();
 			// Each list a read replaces whole takes a ticket as its read goes out, and lands it where it
 			// assigns, so what changed the list since is not undone (#lib/sync/listReads).
-			const landAssets = startListRead(wsCtx, 'assets');
-			const landSecrets = startListRead(wsCtx, 'secrets');
-			const landEditable = startEditableRead(wsCtx);
+			const landAssets = startListRead(link.ctx, 'assets');
+			const landSecrets = startListRead(link.ctx, 'secrets');
+			const landEditable = startEditableRead(link.ctx);
 			const activitySent = waiting.muteMarks.loadSent();
 			const [data, assetData, secretData] = await Promise.all([
 				getGameState(gameID),
@@ -836,7 +601,7 @@
 			// below takes the plans, the scene and the roll from any load still out, so one that then failed
 			// would drop the newer one's (#lib/sync/resyncOrder). Judged against the newest that landed, so a newer
 			// one that fails its first round changes nothing.
-			if (!resyncOrder.landRound(ticket)) return null;
+			if (!link.resyncOrder.landRound(ticket)) return null;
 			table.game = data.game;
 			if (!gameStateLoaded) firstRowState = data.row_state ?? null;
 			table.secretRevisableUntil = data.secret_revisable_until ?? null;
@@ -874,7 +639,7 @@
 			if (data.player_activity) table.playerActivity = waiting.muteMarks.settle(data.player_activity, activitySent);
 			// A phase with no row state (the endgame, a row not begun) answers "none": an older resync that is
 			// still waiting must not write its row state over that.
-			if (!(data.game.phase === 'main_event' && data.game.current_row > 0)) resyncOrder.landNoRow(ticket);
+			if (!(data.game.phase === 'main_event' && data.game.current_row > 0)) link.resyncOrder.landNoRow(ticket);
 
 			// Resolve our seat from whichever roster just arrived, rather than
 			// only from the one onMount happened to see. A first load that
@@ -905,20 +670,20 @@
 			if (data.game.phase === 'main_event' && data.game.current_row > 0) {
 				// As the reads of the plans and the scene go out, so that one sent before them cannot
 				// land on top of what they say.
-				const landResync = startResync(wsCtx, handOff.flush);
+				const landResync = startResync(link.ctx, link.handOff.flush);
 				// A war's hold needs the wars read as well (a tab that was away comes back to one): they are
 				// put on the page with the row state, so it opens drawn whole (lib/sync/handOff.ts, `readAhead`).
 				// Waited for no longer than a hand-off waits: the other reads here must not be held up by it.
-				const warsRead = data.row_state && readAhead.current?.(data.row_state);
-				const warsAhead = warsRead ? within(warsRead, HAND_OFF_MAX_MS, handOffTimer) : null;
-				const landRecord = startListRead(wsCtx, 'recordRows');
-				const landTokens = startListRead(wsCtx, 'planTokens');
-				const landBanked = startListRead(wsCtx, 'bankedDice');
+				const warsRead = data.row_state && link.readAhead.current?.(data.row_state);
+				const warsAhead = warsRead ? within(warsRead, HAND_OFF_MAX_MS, link.after) : null;
+				const landRecord = startListRead(link.ctx, 'recordRows');
+				const landTokens = startListRead(link.ctx, 'planTokens');
+				const landBanked = startListRead(link.ctx, 'bankedDice');
 				const [recordData, , plansData, tokensData, sceneData, bankedData, writeWars] = await Promise.all([
 					getFullRecord(gameID),
 					// Installs the roll itself, guarded against the live roll events
 					// and fetches it races — see syncActiveRoll.
-					syncActiveRoll(wsCtx, getActiveRollForGame(gameID)),
+					syncActiveRoll(link.ctx, getActiveRollForGame(gameID)),
 					listPlans(gameID),
 					listPlanTokens(gameID).catch(() => null),
 					getActiveScene(gameID).catch(() => null),
@@ -931,7 +696,7 @@
 				writeWars?.();
 				// Not over a newer resync's, nor over a live row state that came after this read went out
 				// (#lib/sync/resyncOrder): the wait for the wars above is what lets them overtake it.
-				if (resyncOrder.landRow(ticket)) table.rowState = data.row_state ?? null;
+				if (link.resyncOrder.landRow(ticket)) table.rowState = data.row_state ?? null;
 				landBanked(bankedData?.dice ?? null);
 				// Last: it writes the plans and the scene, then lets go of anything still waiting.
 				landResync(plansData.plans, sceneData);
@@ -953,8 +718,8 @@
 				// and the connection tries the whole load again, as it does for the
 				// plans in the Main Event above.
 				await readEndgame(
-					wsCtx,
-					() => syncActiveRoll(wsCtx, getActiveRollForGame(gameID), { votes: false }),
+					link.ctx,
+					() => syncActiveRoll(link.ctx, getActiveRollForGame(gameID), { votes: false }),
 					() => getFullRecord(gameID),
 				);
 			}
@@ -1073,8 +838,8 @@
 			// front of every table load.
 			const asked = askAccount();
 			// A move's messages arrive as one frame and are applied together (lib/sync/handOff.ts).
-			const conn = createConnection(gameID, (msg) => handOff.receive([msg]), loadGameState, {
-				onBatch: handOff.receive,
+			const conn = createConnection(gameID, (msg) => link.handOff.receive([msg]), loadGameState, {
+				onBatch: link.handOff.receive,
 				onOpen: (send) => tableUse?.connected(send),
 				onStatus: (status) => setConnectionDown(status === 'down'),
 				onForeground: () => {
@@ -1084,7 +849,7 @@
 				},
 			});
 			disconnect = conn.disconnect;
-			resync = conn.resync;
+			link.connected(conn.resync);
 			publishConnection(() => void conn.retryNow());
 
 			if (!(await asked)) {
@@ -1135,12 +900,12 @@
 	onDestroy(() => {
 		dots.destroy();
 		disconnect?.();
-		stopReadRetries(wsCtx);
+		stopReadRetries(link.ctx);
 		stopCatchUp(chatFeed);
 		tableUse?.stop();
-		handOff.destroy();
+		link.handOff.destroy();
 		clearConnection();
-		typingTimeouts.forEach(clearTimeout);
+		link.typingTimeouts.forEach(clearTimeout);
 		assetNews.destroy();
 		rollsSeen.destroy();
 		rollSheet.destroy();
@@ -1149,45 +914,7 @@
 
 	// A move failed in a way that leaves this page perhaps behind (#lib/api/tableBehind), and nothing may be
 	// coming to say what is true: load the table.
-	useWindowEvents(['table_behind'], () => resync());
-
-	// ── Plan helpers ─────────────────────────────────────────────────────────
-	/** Re-fetches the plan list and tokens. Passed to MainEventView as
-	 *  onPlansChanged; preparing a plan also places a token, so the grid pips
-	 *  must stay in sync with the plan list. */
-	async function refreshPlans() {
-		// A failed read may hide the player's own move, and nothing else is coming for it: load the table,
-		// once however many of the reads fail.
-		let asked = false;
-		const reload = () => {
-			if (asked) return;
-			asked = true;
-			resync();
-		};
-		try {
-			// Also refetch assets: many plan actions mutate assets (festivity
-			// introduces/takes peers, war seizes, duels/demands break marginalia),
-			// but asset deltas otherwise arrive only over the WebSocket. Pulling
-			// them here means the actor's own screen (retinue, peer lists) reflects
-			// the change even if the socket is momentarily down — plans alone left
-			// it stale until a reload.
-			// The assets come on their own: the plans don't wait for them, and the answer is judged in the
-			// tick that assigns it (#lib/sync/listReads). The tokens come with the plans, so the prepare
-			// screen's eligibility key changes once, not twice. A failed read assigns nothing.
-			const landAssets = startListRead(wsCtx, 'assets');
-			void listAssets(gameID)
-				.then((d) => landAssets(d.assets))
-				.catch(reload);
-			const landTokens = startListRead(wsCtx, 'planTokens');
-			const [landPlans, tokensData] = await Promise.all([readPlans(wsCtx), listPlanTokens(gameID).catch(() => null)]);
-			landTokens(tokensData?.tokens ?? null);
-			// Last, and by the gate: the list may have to wait for the row state, and the
-			// tokens don't (#lib/sync/handOff).
-			landPlans();
-		} catch {
-			reload();
-		}
-	}
+	useWindowEvents(['table_behind'], () => link.resync());
 </script>
 
 <div class="table-page" data-layout={panes.mode}>
@@ -1383,7 +1110,7 @@
 							laws={table.laws}
 							rumors={table.rumors}
 							{tonesSetCount}
-							onResync={() => resync()}
+							onResync={() => link.resync()}
 							{prologue}
 							onOpenTones={toneSheet.show}
 							onOpenRankings={() => (rankingsOpen = true)}
@@ -1410,20 +1137,20 @@
 								() => table.bankedDice,
 								(v) => {
 									// The dice panel's own write after a spend: a read sent before it must not bring the die back.
-									tableReads(wsCtx).bankedDice.wrote(table.bankedDice, v);
+									tableReads(link.ctx).bankedDice.wrote(table.bankedDice, v);
 									table.bankedDice = v;
 								}
 							}
 							plans={table.plans}
 							planTokens={table.planTokens}
-							onPlansChanged={refreshPlans}
-							onRollCast={(roll) => castRollAnswer(wsCtx, roll)}
+							onPlansChanged={link.refreshPlans}
+							onRollCast={(roll) => castRollAnswer(link.ctx, roll)}
 							activeScene={table.activeScene}
 							activeScenePeers={table.activeScenePeers}
 							sceneSetupDraft={shownSceneDraft}
 							preparePlanDraft={shownPlanDraft}
-							{newSteps}
-							onSceneRefresh={refreshActiveScene}
+							newSteps={link.newSteps}
+							onSceneRefresh={link.refreshActiveScene}
 							onOpenChat={jumps.openChat}
 							bind:waitingOn={waiting.on}
 						/>
@@ -1562,8 +1289,8 @@
 				prologueRound={prologueChoosingRound}
 				phase={table.game?.phase ?? null}
 				revisableUntil={table.secretRevisableUntil}
-				onSecretsChanged={() => refetchSecrets(wsCtx)}
-				onMarginaliaAdded={(assetID, marginalia) => applyMarginaliaAdded(wsCtx, assetID, marginalia)}
+				onSecretsChanged={() => refetchSecrets(link.ctx)}
+				onMarginaliaAdded={(assetID, marginalia) => applyMarginaliaAdded(link.ctx, assetID, marginalia)}
 			/>
 		{/if}
 	</RetinueSheet>

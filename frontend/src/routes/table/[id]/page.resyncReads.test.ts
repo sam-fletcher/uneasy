@@ -15,7 +15,7 @@ describe('loadGameState’s endgame reads', () => {
 			page.indexOf("data.game.phase === 'shake_up' || data.game.phase === 'ended'", start),
 			page.indexOf('// Every loadGameState after the first', start),
 		);
-		expect(branch).toMatch(/await readEndgame\(\s*wsCtx,/);
+		expect(branch).toMatch(/await readEndgame\(\s*link\.ctx,/);
 		// The two reads put back in its place would be a Promise.all of the roll and the record.
 		expect(branch).not.toContain('Promise.all');
 	});
