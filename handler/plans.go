@@ -756,9 +756,10 @@ func createPlanInTx(
 		return dbgen.Plan{}, nil, fmt.Errorf("could not create plan: %w", err)
 	}
 
-	if body.PlanType == model.PlanMakeIntroductions {
-		if err = miStoreResData(ctx, q, plan.ID, body.PeerCount); err != nil {
-			return dbgen.Plan{}, nil, failedErr(ctx, "could not save plan data", err)
+	h, _ := GetHandler(body.PlanType)
+	if saver, ok := h.(PrepDataSaver); ok {
+		if stashed, err = saver.SavePrepData(ctx, q, &plan, body); err != nil {
+			return dbgen.Plan{}, nil, err
 		}
 	}
 
@@ -801,15 +802,6 @@ func createPlanInTx(
 		}
 	}
 
-	// Spread Rumors "keep it secret for now": move the rumor text into a hidden
-	// Secret on one of the preparer's own assets (see stashSecretRumor) so other
-	// players can't read it until a Make publishes it.
-	if body.PlanType == model.PlanSpreadRumors && body.SecretAssetID != nil {
-		if stashed, err = stashSecretRumor(ctx, q, game.ID, player.ID, *body.SecretAssetID, &plan); err != nil {
-			return dbgen.Plan{}, nil, err
-		}
-	}
-
 	if body.PlanType == model.PlanMakeDemands && body.TargetPlanID != nil {
 		if err = setPlanTargetedPlan(ctx, q, dbgen.SetPlanTargetedPlanParams{
 			ID:             plan.ID,
@@ -822,7 +814,6 @@ func createPlanInTx(
 		}
 	}
 
-	h, _ := GetHandler(body.PlanType)
 	if preparer, ok := h.(OnPreparer); ok {
 		deps := &PlanDeps{Store: s.WithQ(q), Manager: manager}
 		if err := preparer.OnPrepare(ctx, deps, &plan); err != nil {

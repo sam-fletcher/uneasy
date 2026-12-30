@@ -287,6 +287,20 @@ type PrepRequestChecker interface {
 	CheckPrepRequest(body *PreparePlanRequest) string
 }
 
+// PrepDataSaver is an optional PlanHandler capability for a plan whose prepare
+// request carries data of its own. SavePrepData runs inside the preparation's
+// transaction, after the plan row is created and before OnPrepare, writing through q.
+// Each implementation words its own errors and, when the answer and the
+// plan.prepared event should carry what it saved, reloads *plan itself.
+//
+// The asset returned is one it hid a secret on, for the caller to announce. Only
+// Spread Rumors returns one.
+type PrepDataSaver interface {
+	SavePrepData(
+		ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, body *PreparePlanRequest,
+	) (stashed *dbgen.Asset, err error)
+}
+
 // Per-player submission-state convention (read before adding a plan sub-flow).
 //
 // When a plan's resolution waits on one or more players to each submit
