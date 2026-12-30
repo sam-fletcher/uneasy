@@ -34,8 +34,8 @@
 	import type { EndgameMode, EndingVoteEntry, Player } from '#lib/api/index.js';
 	import { castEndingVote, getEndingVote } from '#lib/api/index.js';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { refresher } from '#lib/refresher.js';
-	import { EventTypes, TABLE_RESYNCED } from '#lib/ws.js';
+	import { refresher } from '#lib/sync/refresher.js';
+	import { EventTypes, TABLE_RESYNCED } from '#lib/sync/ws.js';
 	import { ENDING_MODES, applyVoteCast, endingModeLabel, summariseEndingVote } from '#lib/endgameVote.js';
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';

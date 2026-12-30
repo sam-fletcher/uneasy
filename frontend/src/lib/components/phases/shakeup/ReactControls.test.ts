@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import ReactControls from './ReactControls.svelte';
-import { splitMove } from '#lib/shakeUpReact.js';
+import { splitMove } from '#lib/shakeUp/shakeUpReact.js';
 import { text as words } from '#lib/testing/html.js';
 
 // The stepper's two words, as the owner ruled them (2026-12-03): they name what the ends of the

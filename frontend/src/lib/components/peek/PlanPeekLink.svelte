@@ -14,7 +14,7 @@
 	import '#lib/components/shared/inlineText.css';
 	import type { PlanType } from '#lib/api/index.js';
 	import { PLAN_SHORT } from '#lib/components/plans/shared.js';
-	import { usePeekAnchor } from '#lib/peekAnchor.svelte.js';
+	import { usePeekAnchor } from '#lib/peek/peekAnchor.svelte.js';
 
 	const { planType }: { planType: PlanType } = $props();
 

@@ -22,7 +22,7 @@
 	import AssetTypeIcon from './AssetTypeIcon.svelte';
 	import SuggestionPicker from './SuggestionPicker.svelte';
 	import HelpMark from './HelpMark.svelte';
-	import { assetNamePlaceholder } from '#lib/assetNamePlaceholder.js';
+	import { assetNamePlaceholder } from '#lib/assets/assetNamePlaceholder.js';
 	import '#lib/components/shared/subHeading.css';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 

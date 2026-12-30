@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import PlanCard from './PlanCard.svelte';
 import HelpContent from '#lib/components/HelpContent.svelte';
-import { PEEK_LAYER_KEY } from '#lib/assetPeek.svelte.js';
+import { PEEK_LAYER_KEY } from '#lib/peek/assetPeek.svelte.js';
 import { PLAN_DELAY, PLAN_SHORT, TRACK_ORDER } from '#lib/components/plans/shared.js';
-import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS as L } from '#lib/planSummaries.js';
+import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS as L } from '#lib/plans/planSummaries.js';
 import { text } from '#lib/testing/html.js';
 
 /*

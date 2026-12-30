@@ -12,7 +12,7 @@
 <script lang="ts">
 	import './actionButton.css';
 	import type { Snippet } from 'svelte';
-	import { blockedSteps, installSteps, readDevice } from '#lib/push.js';
+	import { blockedSteps, installSteps, readDevice } from '#lib/notifications/push.js';
 	import Notice from './Notice.svelte';
 	import StepList from './StepList.svelte';
 

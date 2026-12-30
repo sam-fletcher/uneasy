@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/api/index.js';
 import { TABLE_BEHIND_EVENT } from '#lib/api/tableBehind.js';
-import { HAND_OFF_MAX_MS } from '#lib/handOff.js';
-import { TABLE_RESYNCED } from '#lib/ws.js';
+import { HAND_OFF_MAX_MS } from '#lib/sync/handOff.js';
+import { TABLE_RESYNCED } from '#lib/sync/ws.js';
 import { afterFailedMove, isRefusal, noError, shownError, spentError, waitAWhile, writeError } from './stepError';
 
 // `d1` and `d2` are two newcomers' arrival forms; 'sent' is the line cleared as the move goes.

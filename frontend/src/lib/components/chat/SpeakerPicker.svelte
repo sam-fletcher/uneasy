@@ -5,9 +5,9 @@
 -->
 <script lang="ts">
 	import type { Player } from '#lib/api/index.js';
-	import type { ChatBox } from '#lib/chatBoxState.svelte.js';
-	import { playerByID } from '#lib/chatText.js';
-	import { playerColorByID } from '#lib/playerColor.js';
+	import type { ChatBox } from '#lib/chat/chatBoxState.svelte.js';
+	import { playerByID } from '#lib/chat/chatText.js';
+	import { playerColorByID } from '#lib/players/playerColor.js';
 	import VoiceToggle from '#lib/components/chat/VoiceToggle.svelte';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';

@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { render } from 'svelte/server';
 import Page from './+page.svelte';
-import { PLAYER_SHAPES } from '#lib/playerShape.js';
+import { PLAYER_SHAPES } from '#lib/players/playerShape.js';
 import { BORDERS, GAPS, GOLDS, MEANING, RADII, SURFACES, TEXT_DISPLAY, TEXT_SHADES, TEXT_SIZES, TOUCH } from './tokens';
 
 /*

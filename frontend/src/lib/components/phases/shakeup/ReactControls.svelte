@@ -18,7 +18,7 @@
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/doneButton.css';
-	import { mainLabel, movePhrase, type Parts } from '#lib/shakeUpReact.js';
+	import { mainLabel, movePhrase, type Parts } from '#lib/shakeUp/shakeUpReact.js';
 
 	let {
 		move,

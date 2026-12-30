@@ -24,10 +24,10 @@
 		togglePeek,
 		useAssetPeek,
 		useAssetPeekLayer,
-	} from '#lib/assetPeek.svelte.js';
-	import { playerColorByID } from '#lib/playerColor.js';
-	import { dieLabel, repeatDieIds, sharedPlaceWords } from '#lib/rollDice.js';
-	import { DOWN_MS, SHRINK_MS, UP_MS, type RollFall } from '#lib/rollSteps.js';
+	} from '#lib/peek/assetPeek.svelte.js';
+	import { playerColorByID } from '#lib/players/playerColor.js';
+	import { dieLabel, repeatDieIds, sharedPlaceWords } from '#lib/roll/rollDice.js';
+	import { DOWN_MS, SHRINK_MS, UP_MS, type RollFall } from '#lib/roll/rollSteps.js';
 	import {
 		ROW_PX,
 		STAGE_PX,

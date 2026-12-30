@@ -8,8 +8,8 @@ import {
 	IPHONE_SAFARI_26,
 	MAC_CHROME,
 	ANDROID_SAMSUNG,
-} from '#lib/userAgentFixture.js';
-import type { Device } from '#lib/push.js';
+} from '#lib/notifications/userAgentFixture.js';
+import type { Device } from '#lib/notifications/push.js';
 
 /*
  * The steps and notices for a browser no button can turn on (the Profile and the lobby's row).

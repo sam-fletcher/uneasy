@@ -10,7 +10,7 @@
 <script lang="ts">
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
-	import { useReader } from '#lib/screenPlayerContext.js';
+	import { useReader } from '#lib/plans/screenPlayerContext.js';
 	import type { Asset, Player } from '#lib/api/index.js';
 
 	let {

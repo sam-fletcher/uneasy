@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
-import { screenContext } from '#lib/screenPlayerContext.js';
+import { screenContext } from '#lib/plans/screenPlayerContext.js';
 import { namesUnwrapped, text } from '#lib/testing/html.js';
 import TargetPlanDemandOverlay from './TargetPlanDemandOverlay.svelte';
 import { ACTIVE_ROLL_KEY } from './activeRollContext';

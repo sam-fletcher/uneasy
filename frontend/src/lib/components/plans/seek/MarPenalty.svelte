@@ -11,7 +11,7 @@
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
-	import { destructionWarning } from '#lib/assetRisk.js';
+	import { destructionWarning } from '#lib/assets/assetRisk.js';
 	import { tearOffered } from '../shared';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import type { PlanContext } from '../types';

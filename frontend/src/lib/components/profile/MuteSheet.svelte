@@ -14,7 +14,7 @@
 	import '#lib/components/shared/actionButton.css';
 	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
-	import { MUTE_LENGTHS, muteEnd, untilWords, type MuteDays } from '#lib/muteWords.js';
+	import { MUTE_LENGTHS, muteEnd, untilWords, type MuteDays } from '#lib/notifications/muteWords.js';
 
 	interface Props {
 		open: boolean;

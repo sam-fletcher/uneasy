@@ -1,4 +1,4 @@
-import { screenContext } from '#lib/screenPlayerContext.js';
+import { screenContext } from '#lib/plans/screenPlayerContext.js';
 
 // The fixture for any panel test of a line that names who acts or who receives.
 //

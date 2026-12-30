@@ -21,7 +21,7 @@
 -->
 <script lang="ts">
 	import type { RankMark } from '#lib/api/index.js';
-	import { rankMarkName } from '#lib/planRows.js';
+	import { rankMarkName } from '#lib/plans/planRows.js';
 
 	interface Props {
 		mark: RankMark;

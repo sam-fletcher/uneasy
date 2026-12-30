@@ -1,8 +1,13 @@
 import { test, expect, type Browser, type Page } from './fixtures';
 import { deleteGame, visitTable } from './helpers';
 import { E2E } from './baseUrl';
-import { ANDROID_CHROME, IPHONE_FIREFOX, IPHONE_SAFARI_26, MAC_CHROME } from '../../src/lib/userAgentFixture';
-import type { Device } from '../../src/lib/push';
+import {
+	ANDROID_CHROME,
+	IPHONE_FIREFOX,
+	IPHONE_SAFARI_26,
+	MAC_CHROME,
+} from '../../src/lib/notifications/userAgentFixture';
+import type { Device } from '../../src/lib/notifications/push';
 
 // What the Profile's Notifications section and the lobby's row say about this device (DECISIONS,
 // "Notification help"), at the phone size. A browser is faked by its user agent and by the things

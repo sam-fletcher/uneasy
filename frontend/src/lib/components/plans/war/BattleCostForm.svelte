@@ -24,7 +24,7 @@
 	import FormField from '../FormField.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import { untrack } from 'svelte';
-	import { useReader } from '#lib/screenPlayerContext.js';
+	import { useReader } from '#lib/plans/screenPlayerContext.js';
 	import { playerName } from '../shared';
 	import { useSavedText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';

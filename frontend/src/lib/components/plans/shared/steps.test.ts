@@ -10,7 +10,7 @@ import ResolvingCard from '../ResolvingCard.svelte';
 import StepHeading from '#lib/components/shared/StepHeading.svelte';
 import { STEP_FRAME_KEY, type StepFrame } from './stepFrame';
 import { declarations, styleOf } from '#lib/components/shared/cssTestKit.js';
-import { aHeading } from '#lib/stepHeadingTestKit.js';
+import { aHeading } from '#lib/table/stepHeadingTestKit.js';
 
 /*
  * The Play pane reads as a plan's steps in order: finished steps are one line,

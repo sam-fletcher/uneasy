@@ -5,7 +5,7 @@
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';
 	import type { Asset, Player, Scene, ScenePeerView } from '#lib/api/index.js';
-	import type { ChatBox } from '#lib/chatBoxState.svelte.js';
+	import type { ChatBox } from '#lib/chat/chatBoxState.svelte.js';
 	import ComposerField from '#lib/components/chat/ComposerField.svelte';
 	import SendGlyph from '#lib/components/SendGlyph.svelte';
 

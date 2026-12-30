@@ -1,7 +1,7 @@
 import { test, expect, expectFailedRequest, request as pwRequest } from './fixtures';
 import { cleanupGameAfterEach, visitTable } from './helpers';
 import { E2E } from './baseUrl';
-import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS } from '../../src/lib/planSummaries';
+import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS } from '../../src/lib/plans/planSummaries';
 
 // The preparation step is twelve disclosure rows plus a Refresh row. Refresh is the
 // only way to end a turn without preparing, so it is driven here through the UI:

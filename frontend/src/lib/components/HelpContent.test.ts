@@ -12,11 +12,11 @@ import {
 	EXAMPLE_ROLL,
 } from './helpExamples';
 import { rankStop } from '#lib/plans/difficulty.js';
-import { playerColor } from '#lib/playerColor.js';
+import { playerColor } from '#lib/players/playerColor.js';
 import { pieceIn } from './plans/pieceTestKit';
 import { declarations, styleOf } from './shared/cssTestKit';
 import { text as htmlText } from '#lib/testing/html.js';
-import { LAWS_AND_RUMORS_WORDS } from '#lib/lawsRumorsWords.js';
+import { LAWS_AND_RUMORS_WORDS } from '#lib/record/lawsRumorsWords.js';
 
 /*
  * Help (round 19, 2026-12-03/04). It explains the game, not the app, and its examples are

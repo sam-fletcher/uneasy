@@ -1,4 +1,4 @@
-import type { RecordEditable } from '#lib/recordEditable.js';
+import type { RecordEditable } from '#lib/record/recordEditable.js';
 import { apiFetch, keyedPost } from './client';
 import type {
 	Game,

@@ -60,10 +60,10 @@
 	import type { SceneTurn } from '#lib/api/tables.js';
 	import { createScenePresser } from '#lib/sceneAnswer.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
-	import { whileYouWaitHeading } from '#lib/stepHeading.js';
+	import { whileYouWaitHeading } from '#lib/table/stepHeading.js';
 	import '#lib/components/shared/doneButton.css';
-	import { playerColor } from '#lib/playerColor.js';
-	import { useSecretCounts } from '#lib/secretCountsContext.js';
+	import { playerColor } from '#lib/players/playerColor.js';
+	import { useSecretCounts } from '#lib/assets/secretCountsContext.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import AssetCardSelectable from './AssetCardSelectable.svelte';
 	import CharCounter from './CharCounter.svelte';

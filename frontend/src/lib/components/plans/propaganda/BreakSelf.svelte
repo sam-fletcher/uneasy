@@ -9,7 +9,7 @@
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import { spBreakSelf, type Plan } from '#lib/api/index.js';
 	import { afterFailedMove } from '#lib/plans/stepError.js';
-	import { destructionWarning } from '#lib/assetRisk.js';
+	import { destructionWarning } from '#lib/assets/assetRisk.js';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';

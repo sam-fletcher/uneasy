@@ -17,7 +17,7 @@
 	import '#lib/components/shared/tapRow.css';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
 	import type { Player } from '#lib/api/index.js';
-	import { claimCounts, claimRowLabel, type Claim } from '#lib/prologueClaim.js';
+	import { claimCounts, claimRowLabel, type Claim } from '#lib/chat/prologueClaim.js';
 	import LogMark from '#lib/components/LogMark.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';

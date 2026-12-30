@@ -40,13 +40,13 @@
 		setRollReady,
 	} from '#lib/api/index.js';
 	import { untrack } from 'svelte';
-	import type { StepHeading as StepHeadingData } from '#lib/stepHeading.js';
+	import type { StepHeading as StepHeadingData } from '#lib/table/stepHeading.js';
 	import { useHeadingSlot } from './plans/shared/headingSlot';
-	import { rollDraft } from '#lib/rollDraft.svelte.js';
-	import { countWord, dieLabel, repeatDieIds, rollDifficulty } from '#lib/rollDice.js';
+	import { rollDraft } from '#lib/roll/rollDraft.svelte.js';
+	import { countWord, dieLabel, repeatDieIds, rollDifficulty } from '#lib/roll/rollDice.js';
 	import AssetCardSelectable from './AssetCardSelectable.svelte';
-	import { playerColorByID } from '#lib/playerColor.js';
-	import { useSecretCounts } from '#lib/secretCountsContext.js';
+	import { playerColorByID } from '#lib/players/playerColor.js';
+	import { useSecretCounts } from '#lib/assets/secretCountsContext.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import DieMark from '#lib/components/shared/DieMark.svelte';
@@ -55,9 +55,9 @@
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import { assetSlot, playerSlot } from '#lib/slotText.js';
-	import { aidCommitWouldUnready, rollRosterStatus } from '#lib/rollFooter.js';
-	import { noteMyVote } from '#lib/rollVotes.js';
-	import { RETRY_AFTER_MS, everyoneReady } from '#lib/rollRetry.js';
+	import { aidCommitWouldUnready, rollRosterStatus } from '#lib/roll/rollFooter.js';
+	import { noteMyVote } from '#lib/roll/rollVotes.js';
+	import { RETRY_AFTER_MS, everyoneReady } from '#lib/roll/rollRetry.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import DieTile from './plans/shared/DieTile.svelte';
 	import FinishedStep from './plans/shared/FinishedStep.svelte';

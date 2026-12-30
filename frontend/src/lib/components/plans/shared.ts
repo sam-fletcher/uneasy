@@ -1,6 +1,6 @@
 // Shared constants, parsers, and helpers for plan components.
 import type { Plan, Player, Asset, PlanType, ResolutionData, RankingCategory } from '#lib/api/index.js';
-import { isBlankAsset } from '#lib/assetRisk.js';
+import { isBlankAsset } from '#lib/assets/assetRisk.js';
 import { PREPARER_SLOT, possessiveSlot } from '#lib/slotText.js';
 
 /** Static row delay per plan, mirroring each handler's `PlanMetadata.Delay`

@@ -48,9 +48,9 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import '#lib/components/shared/tapRow.css';
 	import type { MyTable } from '#lib/api/index.js';
-	import { tableTitle } from '#lib/tableTitle.js';
-	import { remindersEnded, tableBell } from '#lib/tableBell.js';
-	import { isOver } from '#lib/tableGroups.js';
+	import { tableTitle } from '#lib/table/tableTitle.js';
+	import { remindersEnded, tableBell } from '#lib/notifications/tableBell.js';
+	import { isOver } from '#lib/table/tableGroups.js';
 	import BellGlyph from '#lib/components/BellGlyph.svelte';
 	import ClockMark from '#lib/components/shared/ClockMark.svelte';
 	import NewDot from '#lib/components/shared/NewDot.svelte';

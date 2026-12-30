@@ -17,7 +17,7 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { hostMakeDraft as draft, hostMakeStatus as status } from '#lib/festivityDraft.svelte.js';
+	import { hostMakeDraft as draft, hostMakeStatus as status } from '#lib/plans/festivityDraft.svelte.js';
 	import type { SentMove } from '#lib/plans/unansweredMove.svelte.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import '#lib/components/shared/actionButton.css';

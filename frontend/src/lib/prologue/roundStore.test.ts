@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RoundStore } from './roundStore.svelte';
-import { tableTitle } from '#lib/tableTitle.js';
+import { tableTitle } from '#lib/table/tableTitle.js';
 
 const at = (claims_made: number, claimant_ids: number[], round = 1) => ({ round, claimant_ids, claims_made });
 

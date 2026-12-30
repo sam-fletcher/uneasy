@@ -15,7 +15,7 @@ import {
 	PEER,
 	type ECOptions,
 } from './helpers/exchange_courtiers';
-import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS } from '../../src/lib/planSummaries';
+import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS } from '../../src/lib/plans/planSummaries';
 
 // What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
 test.use({ passRollSheets: true });

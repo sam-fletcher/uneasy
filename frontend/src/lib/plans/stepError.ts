@@ -3,8 +3,8 @@
 // names of lib/shakeUpStep.ts.
 import { ApiError } from '#lib/api/index.js';
 import { askForTable, mayBeBehind } from '#lib/api/tableBehind.js';
-import { HAND_OFF_MAX_MS } from '#lib/handOff.js';
-import { TABLE_RESYNCED } from '#lib/ws.js';
+import { HAND_OFF_MAX_MS } from '#lib/sync/handOff.js';
+import { TABLE_RESYNCED } from '#lib/sync/ws.js';
 
 /** The server turned the move down. A refusal saves nothing, so the server sends nothing:
  *  a page that missed the move that caused it is still on the old step, and must reread. */

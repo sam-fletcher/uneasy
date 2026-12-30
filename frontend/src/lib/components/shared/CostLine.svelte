@@ -24,7 +24,7 @@
 -->
 <script lang="ts">
 	import PieceNumber from './PieceNumber.svelte';
-	import type { LineModel } from '#lib/shakeUpReact.js';
+	import type { LineModel } from '#lib/shakeUp/shakeUpReact.js';
 
 	let {
 		model,

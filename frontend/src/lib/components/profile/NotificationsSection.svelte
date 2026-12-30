@@ -30,10 +30,10 @@
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import InstallRow from '#lib/components/shared/InstallRow.svelte';
 	import PushHelp from '#lib/components/shared/PushHelp.svelte';
-	import type { InstallRowState } from '#lib/install.js';
-	import { keepInstallFocus } from '#lib/installFocus.svelte.js';
-	import { untilDate } from '#lib/muteWords.js';
-	import type { PushState } from '#lib/push.js';
+	import type { InstallRowState } from '#lib/notifications/install.js';
+	import { keepInstallFocus } from '#lib/notifications/installFocus.svelte.js';
+	import { untilDate } from '#lib/notifications/muteWords.js';
+	import type { PushState } from '#lib/notifications/push.js';
 	import type { Snippet } from 'svelte';
 
 	interface Props {

@@ -13,7 +13,7 @@
 
 import type { Asset, Marginalium, Player } from '#lib/api/index.js';
 import { viewAtStop, type DifficultyView } from '#lib/plans/difficulty.js';
-import { playerColor } from '#lib/playerColor.js';
+import { playerColor } from '#lib/players/playerColor.js';
 
 function player(id: number, name: string): Player {
 	return {

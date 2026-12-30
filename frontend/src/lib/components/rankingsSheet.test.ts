@@ -6,7 +6,7 @@ import TrackBoard from './phases/prologue/TrackBoard.svelte';
 import RankingsSheet from './table/RankingsSheet.svelte';
 import TableTitleBar from './table/TableTitleBar.svelte';
 import { declarations, styleOf } from './shared/cssTestKit';
-import { marksOf } from '#lib/projectedRankings.js';
+import { marksOf } from '#lib/record/projectedRankings.js';
 import type { Game, Player, ProjectedRankings, Ranking } from '#lib/api/index.js';
 
 /*

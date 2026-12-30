@@ -8,7 +8,7 @@
 	import '#lib/components/shared/actionButton.css';
 	import { respondChallenge, type Player } from '#lib/api/index.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
-	import { useReader } from '#lib/screenPlayerContext.js';
+	import { useReader } from '#lib/plans/screenPlayerContext.js';
 	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 

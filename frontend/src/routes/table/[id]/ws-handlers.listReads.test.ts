@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { handleWSMessage, readEndgame, startListRead, tableReads, type WSContext } from './ws-handlers';
-import { EventTypes } from '#lib/ws.js';
+import { EventTypes } from '#lib/sync/ws.js';
 import {
 	getVisibleSecrets,
 	listBankedDice,

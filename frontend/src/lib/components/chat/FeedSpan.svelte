@@ -13,10 +13,10 @@
 		type FeedItem,
 		type PlanGroupItem,
 		type SceneGroupItem,
-	} from '#lib/chatFeed.js';
-	import { fmtFullTime } from '#lib/chatText.js';
-	import { planHeaderName, planMarkFamily, resolutionStatus } from '#lib/chatView.js';
-	import { playerColorByID } from '#lib/playerColor.js';
+	} from '#lib/chat/chatFeed.js';
+	import { fmtFullTime } from '#lib/chat/chatText.js';
+	import { planHeaderName, planMarkFamily, resolutionStatus } from '#lib/chat/chatView.js';
+	import { playerColorByID } from '#lib/players/playerColor.js';
 	import LogMark from '#lib/components/LogMark.svelte';
 	import SpanHeader from '#lib/components/chat/SpanHeader.svelte';
 	import AssetName from '#lib/components/shared/AssetName.svelte';

@@ -14,7 +14,7 @@
 
 import { getContext, setContext, type Snippet } from 'svelte';
 import type { Plan } from '#lib/api/index.js';
-import type { StepHeading } from '#lib/stepHeading.js';
+import type { StepHeading } from '#lib/table/stepHeading.js';
 
 export interface StepFrame {
 	/** Every plan in the game, for the finished line a demand leaves (plans/demand/DemandLine). */

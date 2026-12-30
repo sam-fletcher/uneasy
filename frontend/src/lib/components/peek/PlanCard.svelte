@@ -19,7 +19,7 @@
 	import type { PlanType } from '#lib/api/index.js';
 	import { PLAN_SHORT } from '#lib/components/plans/shared.js';
 	import PlanSummaryLines from '#lib/components/plans/PlanSummaryLines.svelte';
-	import { PLAN_SUMMARIES } from '#lib/planSummaries.js';
+	import { PLAN_SUMMARIES } from '#lib/plans/planSummaries.js';
 
 	/** `maxHeight`: where PeekLayer caps the card when it fits neither side of its name. */
 	const { planType, maxHeight = null }: { planType: PlanType; maxHeight?: number | null } = $props();

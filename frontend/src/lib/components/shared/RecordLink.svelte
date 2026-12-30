@@ -27,7 +27,7 @@
 		togglePeek,
 		useAssetPeek,
 		useAssetPeekLayer,
-	} from '#lib/assetPeek.svelte.js';
+	} from '#lib/peek/assetPeek.svelte.js';
 
 	const data = useAssetPeek();
 	const layer = useAssetPeekLayer();

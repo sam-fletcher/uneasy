@@ -82,7 +82,7 @@
 	import CardPicker from '../plans/CardPicker.svelte';
 	import FormField from '../plans/FormField.svelte';
 	import BuffetTabs, { type BuffetTab } from '../plans/shared/BuffetTabs.svelte';
-	import { isBlankAsset } from '#lib/assetRisk.js';
+	import { isBlankAsset } from '#lib/assets/assetRisk.js';
 	import {
 		canBearTitle,
 		charactersOver,
@@ -92,8 +92,8 @@
 		peerIsFull,
 		plainNote,
 		titleNoteWait,
-	} from '#lib/shakeUpTitle.js';
-	import { onStep, stepKey, type OfStep, shakeUpBody } from '#lib/shakeUpStep.js';
+	} from '#lib/shakeUp/shakeUpTitle.js';
+	import { onStep, stepKey, type OfStep, shakeUpBody } from '#lib/shakeUp/shakeUpStep.js';
 	import {
 		afterFailedRead,
 		isHeld,
@@ -101,15 +101,15 @@
 		type AcceptedPick,
 		type OpenSpend,
 		type PickTap,
-	} from '#lib/shakeUpPick.js';
+	} from '#lib/shakeUp/shakeUpPick.js';
 	import { isRefusal, noError, shownError, type StepError } from '#lib/plans/stepError.js';
-	import { playerColor, playerColorByID } from '#lib/playerColor.js';
-	import { shakeUpWaitingOn, type WaitingOnState } from '#lib/waitingOn.js';
-	import { stepHeading } from '#lib/stepHeading.js';
+	import { playerColor, playerColorByID } from '#lib/players/playerColor.js';
+	import { shakeUpWaitingOn, type WaitingOnState } from '#lib/table/waitingOn.js';
+	import { stepHeading } from '#lib/table/stepHeading.js';
 	import StepCell from '#lib/components/shared/StepCell.svelte';
-	import { refresher } from '#lib/refresher.js';
+	import { refresher } from '#lib/sync/refresher.js';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { SHAKE_UP_EVENTS, TABLE_RESYNCED } from '#lib/ws.js';
+	import { SHAKE_UP_EVENTS, TABLE_RESYNCED } from '#lib/sync/ws.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import HelpDisclosure from '#lib/components/shared/HelpDisclosure.svelte';
@@ -131,7 +131,7 @@
 		settledPips,
 		spentIn,
 		splitMove,
-	} from '#lib/shakeUpReact.js';
+	} from '#lib/shakeUp/shakeUpReact.js';
 	import { useSavedText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 

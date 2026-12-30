@@ -36,8 +36,8 @@
 
 <script lang="ts">
 	import HelpGlyph from './HelpGlyph.svelte';
-	import { openHelp, type HelpTab } from '#lib/helpPanel.svelte.js';
-	import { useSheetHost } from '#lib/sheetHost.js';
+	import { openHelp, type HelpTab } from '#lib/sheets/helpPanel.svelte.js';
+	import { useSheetHost } from '#lib/sheets/sheetHost.js';
 
 	let {
 		tab,

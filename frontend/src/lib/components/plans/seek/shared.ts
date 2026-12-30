@@ -11,7 +11,7 @@
 
 import { forfeitSeekStep, type Plan } from '#lib/api/index.js';
 import type { BuffetTab } from '#lib/components/plans/shared/Buffet.svelte';
-import { hiddenCount } from '#lib/secretCounts.js';
+import { hiddenCount } from '#lib/assets/secretCounts.js';
 import { afterFailedMove } from '#lib/plans/stepError.js';
 import {
 	choicesCommitted,

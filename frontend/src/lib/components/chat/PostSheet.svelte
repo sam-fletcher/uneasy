@@ -4,9 +4,9 @@
 -->
 <script lang="ts">
 	import type { Asset, ChatPost, Player } from '#lib/api/index.js';
-	import type { ChatEdit } from '#lib/chatEditState.svelte.js';
-	import { deleteOwnPost, type ChatFeedContext } from '#lib/chatFeed.js';
-	import { fmtTime, shownText as shownTextOf, speakerName as speakerNameOf } from '#lib/chatText.js';
+	import type { ChatEdit } from '#lib/chat/chatEditState.svelte.js';
+	import { deleteOwnPost, type ChatFeedContext } from '#lib/chat/chatFeed.js';
+	import { fmtTime, shownText as shownTextOf, speakerName as speakerNameOf } from '#lib/chat/chatText.js';
 	import MessageSheet from '#lib/components/chat/MessageSheet.svelte';
 
 	interface Props {

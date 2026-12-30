@@ -6,8 +6,8 @@ import { render } from 'svelte/server';
 import type { Plan, Player, RowState } from '#lib/api/index.js';
 import ResolvingCard from '../plans/ResolvingCard.svelte';
 import { STEP_FRAME_KEY, type StepFrame } from '../plans/shared/stepFrame';
-import { stepHeading, type StepHeading } from '#lib/stepHeading.js';
-import { mainEventWaitingOn } from '#lib/waitingOn.js';
+import { stepHeading, type StepHeading } from '#lib/table/stepHeading.js';
+import { mainEventWaitingOn } from '#lib/table/waitingOn.js';
 import { compoundOnly, declarations, stripComments, styleOf, winning, type El } from './cssTestKit';
 
 /*

@@ -18,7 +18,7 @@
 	import type { Plan, Player } from '#lib/api/index.js';
 	import BarbuteMark from '#lib/components/shared/BarbuteMark.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
-	import { warStatusWord } from '#lib/warText.js';
+	import { warStatusWord } from '#lib/war/warText.js';
 	import WarNameText from './WarNameText.svelte';
 
 	let {

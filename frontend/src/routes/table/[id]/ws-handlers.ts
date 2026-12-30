@@ -3,14 +3,14 @@
 // state through a WSContext whose accessors are backed by the component's
 // $state runes, so assignments here stay reactive in the component.
 
-import { EventTypes, type WSMessage } from '#lib/ws.js';
-import { applyVoteCast } from '#lib/rollVotes.js';
-import { createTableReads, type MarkedReads, type ReadRule } from '#lib/listReads.js';
-import { createRecordEditableReads, NOTHING_EDITABLE, type RecordEditable } from '#lib/recordEditable.js';
+import { EventTypes, type WSMessage } from '#lib/sync/ws.js';
+import { applyVoteCast } from '#lib/roll/rollVotes.js';
+import { createTableReads, type MarkedReads, type ReadRule } from '#lib/sync/listReads.js';
+import { createRecordEditableReads, NOTHING_EDITABLE, type RecordEditable } from '#lib/record/recordEditable.js';
 import type { LoadReason } from '#lib/motion/watchGate.js';
-import type { StepRead } from '#lib/handOff.js';
-import type { OfStep } from '#lib/shakeUpStep.js';
-import { fileDraft } from '#lib/turnDraft.js';
+import type { StepRead } from '#lib/sync/handOff.js';
+import type { OfStep } from '#lib/shakeUp/shakeUpStep.js';
+import { fileDraft } from '#lib/plans/turnDraft.js';
 import {
 	getRoll,
 	listBankedDice,
@@ -54,13 +54,13 @@ import type {
 	ActiveRollPayload,
 	ProjectedRankings,
 } from '#lib/api/index.js';
-import { appendLivePost, replacePost, type ChatFeedContext } from '#lib/chatFeed.js';
-import { rollLine } from '#lib/rollLine.js';
-import { backoffRetry, type BackoffRetry } from '#lib/backoffRetry.js';
-import type { TypingWho } from '#lib/tableHeader.js';
-import { chatOutboxSeen } from '#lib/chatOutbox.js';
-import { acceptToneEcho, type ToneWrite } from '#lib/toneWrites.js';
-import { adoptProjected, type LatestWins } from '#lib/projectedRankings.js';
+import { appendLivePost, replacePost, type ChatFeedContext } from '#lib/chat/chatFeed.js';
+import { rollLine } from '#lib/roll/rollLine.js';
+import { backoffRetry, type BackoffRetry } from '#lib/sync/backoffRetry.js';
+import type { TypingWho } from '#lib/table/tableHeader.js';
+import { chatOutboxSeen } from '#lib/chat/chatOutbox.js';
+import { acceptToneEcho, type ToneWrite } from '#lib/tones/toneWrites.js';
+import { adoptProjected, type LatestWins } from '#lib/record/projectedRankings.js';
 import { hasRoundState } from '#lib/prologue/claimApply.js';
 import type { PrologueTable } from '#lib/prologue/table.svelte.js';
 

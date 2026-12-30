@@ -47,7 +47,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { headingName, type DemandedFrom, type StepHeading } from '#lib/stepHeading.js';
+	import { headingName, type DemandedFrom, type StepHeading } from '#lib/table/stepHeading.js';
 	import DemandHandMark from '#lib/components/shared/DemandHandMark.svelte';
 	import DemandHandButton from '#lib/components/shared/DemandHandButton.svelte';
 	import AssetName from '#lib/components/shared/AssetName.svelte';

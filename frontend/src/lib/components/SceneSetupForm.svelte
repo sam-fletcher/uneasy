@@ -68,8 +68,8 @@
 		type SceneSetupDraft,
 	} from '#lib/api/index.js';
 	import { createIdeaWalk, type IdeaWalk, type SceneIdea } from '#lib/sceneIdeas.js';
-	import { playerColor } from '#lib/playerColor.js';
-	import { useSecretCounts } from '#lib/secretCountsContext.js';
+	import { playerColor } from '#lib/players/playerColor.js';
+	import { useSecretCounts } from '#lib/assets/secretCountsContext.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import AssetCardSelectable from './AssetCardSelectable.svelte';
 	import CharCounter from './CharCounter.svelte';

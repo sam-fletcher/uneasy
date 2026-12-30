@@ -1,6 +1,6 @@
 import { apiFetch, keyedPost } from './client';
 import type { Asset, Marginalium, Secret } from './types';
-import type { AssetNewsItem } from '#lib/assetNews.js';
+import type { AssetNewsItem } from '#lib/assets/assetNews.js';
 
 export function listAssets(gameID: string | number): Promise<{ assets: Asset[] }> {
 	return apiFetch(`/tables/${gameID}/assets`);

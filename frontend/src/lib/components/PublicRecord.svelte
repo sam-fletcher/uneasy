@@ -45,14 +45,14 @@
 	import type { RecordRow, LateArrival, Plan, Player, GamePhase } from '#lib/api/index.js';
 	import { highlightedRow } from '#lib/highlight.js';
 	import { PLAN_SHORT } from '#lib/components/plans/shared.js';
-	import { planStatusWord, sceneSummary } from '#lib/recordLines.js';
+	import { planStatusWord, sceneSummary } from '#lib/record/recordLines.js';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
 	import LogMark from '#lib/components/LogMark.svelte';
 	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import RecordHeading from '#lib/components/RecordHeading.svelte';
-	import type { Tapped } from '#lib/recordJump.svelte.js';
+	import type { Tapped } from '#lib/record/recordJump.svelte.js';
 
 	interface Props {
 		rows: RecordRow[];

@@ -11,7 +11,7 @@
 	import '#lib/components/shared/statusText.css';
 	import type { PlanType } from '#lib/api/index.js';
 	import { PLAN_DELAY } from '#lib/components/plans/shared.js';
-	import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS as L } from '#lib/planSummaries.js';
+	import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS as L } from '#lib/plans/planSummaries.js';
 
 	const { planType }: { planType: PlanType } = $props();
 

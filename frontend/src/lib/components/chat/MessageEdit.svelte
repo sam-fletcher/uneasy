@@ -5,7 +5,7 @@
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';
 	import type { Asset, Player, Scene, ScenePeerView } from '#lib/api/index.js';
-	import type { ChatEdit } from '#lib/chatEditState.svelte.js';
+	import type { ChatEdit } from '#lib/chat/chatEditState.svelte.js';
 	import ComposerField from '#lib/components/chat/ComposerField.svelte';
 	import VoiceToggle from '#lib/components/chat/VoiceToggle.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';

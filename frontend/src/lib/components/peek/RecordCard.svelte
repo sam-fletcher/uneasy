@@ -27,7 +27,7 @@
 	import type { Asset, Law, Player, Rumor, ToneTopic, Treaty, Truth } from '#lib/api/index.js';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
-	import { lockedTones } from '#lib/toneGroups.js';
+	import { lockedTones } from '#lib/tones/toneGroups.js';
 
 	interface Props {
 		/** Only what the card may show: no byline or source can be read from these. */

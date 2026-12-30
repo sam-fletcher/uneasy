@@ -3,7 +3,7 @@ import { render } from 'svelte/server';
 import CostLine from './CostLine.svelte';
 import TokenPips from './TokenPips.svelte';
 import { linesIn, pipRowsIn } from './lineTestKit';
-import { splitMove, roundLine, pastLine, payLine, lineSentence } from '#lib/shakeUpReact.js';
+import { splitMove, roundLine, pastLine, payLine, lineSentence } from '#lib/shakeUp/shakeUpReact.js';
 import type { Player } from '#lib/api/index.js';
 
 // The cost line and the pip rows (round 21), read through the data-* attributes they state their drawing

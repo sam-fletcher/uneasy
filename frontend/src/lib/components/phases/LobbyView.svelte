@@ -43,11 +43,11 @@
 		pushReadingAtOnce,
 		turnOnError,
 		type PushState,
-	} from '#lib/push.js';
-	import { browserState, pushDevices, type PushReading } from '#lib/pushDevices.js';
-	import { createPushReads } from '#lib/pushReads.js';
-	import { install, installScreen } from '#lib/install.js';
-	import { keepInstallFocus } from '#lib/installFocus.svelte.js';
+	} from '#lib/notifications/push.js';
+	import { browserState, pushDevices, type PushReading } from '#lib/notifications/pushDevices.js';
+	import { createPushReads } from '#lib/notifications/pushReads.js';
+	import { install, installScreen } from '#lib/notifications/install.js';
+	import { keepInstallFocus } from '#lib/notifications/installFocus.svelte.js';
 	import InstallRow from '#lib/components/shared/InstallRow.svelte';
 	import PushHelp from '#lib/components/shared/PushHelp.svelte';
 	import ChecklistRow from '#lib/components/shared/ChecklistRow.svelte';

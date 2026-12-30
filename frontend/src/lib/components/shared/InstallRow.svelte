@@ -8,8 +8,8 @@
 -->
 <script lang="ts">
 	import './actionButton.css';
-	import { MENU_INSTALL_STEPS } from '#lib/push.js';
-	import type { InstallRowState } from '#lib/install.js';
+	import { MENU_INSTALL_STEPS } from '#lib/notifications/push.js';
+	import type { InstallRowState } from '#lib/notifications/install.js';
 	import StepList from './StepList.svelte';
 
 	interface Props {

@@ -20,10 +20,10 @@
 -->
 <script lang="ts">
 	import type { Player } from '#lib/api/index.js';
-	import type { PipKind } from '#lib/shakeUpReact.js';
+	import type { PipKind } from '#lib/shakeUp/shakeUpReact.js';
 	import ClockMark from './ClockMark.svelte';
 	import PlayerName from './PlayerName.svelte';
-	import { playerColor } from '#lib/playerColor.js';
+	import { playerColor } from '#lib/players/playerColor.js';
 
 	export interface PipRow {
 		player: Player;

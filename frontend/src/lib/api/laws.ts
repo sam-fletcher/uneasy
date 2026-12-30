@@ -1,5 +1,5 @@
 import { apiFetch } from './client';
-import type { RecordEditable } from '#lib/recordEditable.js';
+import type { RecordEditable } from '#lib/record/recordEditable.js';
 import type { Law, LawsRumorsSeen, Rumor, Treaty, Truth } from './types';
 
 export function listLaws(gameID: number): Promise<{ laws: Law[]; treaties: Treaty[]; seen_rev: number }> {

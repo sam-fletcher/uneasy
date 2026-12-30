@@ -10,7 +10,7 @@
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
-	import { destructionWarning } from '#lib/assetRisk.js';
+	import { destructionWarning } from '#lib/assets/assetRisk.js';
 	import { tearOffered } from '../shared';
 	import type { PlanContext } from '../types';
 	import { forfeitStep, LAST_STEP_TEXT as lastText, type SeekScene } from './shared';

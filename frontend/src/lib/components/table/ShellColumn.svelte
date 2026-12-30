@@ -13,7 +13,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { provideSheetHost } from '#lib/sheetHost.js';
+	import { provideSheetHost } from '#lib/sheets/sheetHost.js';
 	import type { PaneId } from './panes';
 
 	interface Props {

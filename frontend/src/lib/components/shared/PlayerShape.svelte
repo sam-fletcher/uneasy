@@ -23,8 +23,8 @@
 -->
 <script lang="ts">
 	import type { Player } from '#lib/api/index.js';
-	import { playerColor } from '#lib/playerColor.js';
-	import { playerShapeFor } from '#lib/playerShape.js';
+	import { playerColor } from '#lib/players/playerColor.js';
+	import { playerShapeFor } from '#lib/players/playerShape.js';
 
 	interface Props {
 		/** Whose shape. Takes their seat for the outline and their colour for the paint. */

@@ -35,12 +35,12 @@
 	import '#lib/components/shared/inlineText.css';
 	import { onMount, onDestroy, tick, untrack, type ComponentProps } from 'svelte';
 	import type { Asset, ChatPost, Plan, PlanType, Player, Scene, ScenePeerView } from '#lib/api/index.js';
-	import { Attempt } from '#lib/attempt.svelte.js';
-	import { parseAssetRefs, renderLogBody } from '#lib/logMarkup.js';
-	import { useAssetPeekLayer } from '#lib/assetPeek.svelte.js';
-	import { logPeek } from '#lib/logPeek.svelte.js';
+	import { Attempt } from '#lib/sync/attempt.svelte.js';
+	import { parseAssetRefs, renderLogBody } from '#lib/chat/logMarkup.js';
+	import { useAssetPeekLayer } from '#lib/peek/assetPeek.svelte.js';
+	import { logPeek } from '#lib/peek/logPeek.svelte.js';
 	import { scrollBehavior } from '#lib/reducedMotion.js';
-	import { SEVERITY } from '#lib/severity.js';
+	import { SEVERITY } from '#lib/chat/severity.js';
 	import {
 		type ChatFeedContext,
 		type FeedItem,
@@ -56,16 +56,16 @@
 		returnToNow,
 		rewindMarkerTo,
 		rowPostID,
-	} from '#lib/chatFeed.js';
-	import { rollLine } from '#lib/rollLine.js';
-	import type { RollsSeen } from '#lib/rollsSeen.svelte.js';
-	import { orphanClaimLines } from '#lib/prologueClaim.js';
-	import { useChatUnsent } from '#lib/chatUnsentState.svelte.js';
-	import { useChatFolds } from '#lib/chatFoldState.svelte.js';
-	import { useChatEdit } from '#lib/chatEditState.svelte.js';
-	import { unreadDividerAria, unreadDividerLabel } from '#lib/chatView.js';
-	import { recentlyNamed } from '#lib/chatMentions.js';
-	import { useChatBox } from '#lib/chatBoxState.svelte.js';
+	} from '#lib/chat/chatFeed.js';
+	import { rollLine } from '#lib/roll/rollLine.js';
+	import type { RollsSeen } from '#lib/roll/rollsSeen.svelte.js';
+	import { orphanClaimLines } from '#lib/chat/prologueClaim.js';
+	import { useChatUnsent } from '#lib/chat/chatUnsentState.svelte.js';
+	import { useChatFolds } from '#lib/chat/chatFoldState.svelte.js';
+	import { useChatEdit } from '#lib/chat/chatEditState.svelte.js';
+	import { unreadDividerAria, unreadDividerLabel } from '#lib/chat/chatView.js';
+	import { recentlyNamed } from '#lib/chat/chatMentions.js';
+	import { useChatBox } from '#lib/chat/chatBoxState.svelte.js';
 	import FeedDivider from '#lib/components/chat/FeedDivider.svelte';
 	import Composer from '#lib/components/chat/Composer.svelte';
 	import SpeakerPicker from '#lib/components/chat/SpeakerPicker.svelte';

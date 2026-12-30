@@ -248,14 +248,14 @@ describe('tableLayout', () => {
 		] as const) {
 			vi.resetModules();
 			stubViewport(width);
-			const { tableLayout } = await import('#lib/tableLayout.svelte.js');
+			const { tableLayout } = await import('#lib/table/tableLayout.svelte.js');
 			expect(tableLayout.mode, `${width}px`).toBe(mode);
 		}
 	});
 
 	it('follows the viewport as it changes', async () => {
 		const resize = stubViewport(375);
-		const { tableLayout } = await import('#lib/tableLayout.svelte.js');
+		const { tableLayout } = await import('#lib/table/tableLayout.svelte.js');
 		expect(tableLayout.mode).toBe('phone');
 		resize(1200);
 		expect(tableLayout.mode).toBe('three');

@@ -13,9 +13,9 @@
 	import { submitReveal, type Player, type SimultaneousReveal } from '#lib/api/index.js';
 	import { loadReveal } from './revealLoad';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { useLandRead } from '#lib/handOffContext.js';
-	import { REVEAL_EVENTS, TABLE_RESYNCED } from '#lib/ws.js';
-	import { retryOnce } from '#lib/retryOnce.js';
+	import { useLandRead } from '#lib/sync/handOffContext.js';
+	import { REVEAL_EVENTS, TABLE_RESYNCED } from '#lib/sync/ws.js';
+	import { retryOnce } from '#lib/sync/retryOnce.js';
 	import { afterFailedMove, waitAWhile } from '#lib/plans/stepError.js';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 	import { useUnansweredMove } from '#lib/plans/unansweredMove.svelte.js';

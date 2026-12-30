@@ -3,7 +3,7 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 
-import { openFromNotification, receivePush, type PushPayload } from '#lib/pushReceived.js';
+import { openFromNotification, receivePush, type PushPayload } from '#lib/notifications/pushReceived.js';
 
 // Push-only service worker (adr/NOTIFICATIONS_PLAN.md Session 4). No fetch
 // handler and no asset caching on purpose — this app is a live multiplayer

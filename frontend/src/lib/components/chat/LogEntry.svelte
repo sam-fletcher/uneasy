@@ -10,12 +10,12 @@
 	import '#lib/components/shared/inlineText.css';
 	import '#lib/components/chat/timeChip.css';
 	import type { Asset, ChatPost, Plan, Player } from '#lib/api/index.js';
-	import { assetTypeForLogPost, joinedPlayerID, markForCode, type FeedItem } from '#lib/chatFeed.js';
-	import { fmtFullTime, fmtTime, playerByID as playerIn } from '#lib/chatText.js';
-	import { claimLineWords, claimNoteWords, readClaim, type ClaimLine } from '#lib/prologueClaim.js';
-	import { pressSeeTheDice, rollLine } from '#lib/rollLine.js';
-	import type { RollsSeen } from '#lib/rollsSeen.svelte.js';
-	import { SEVERITY } from '#lib/severity.js';
+	import { assetTypeForLogPost, joinedPlayerID, markForCode, type FeedItem } from '#lib/chat/chatFeed.js';
+	import { fmtFullTime, fmtTime, playerByID as playerIn } from '#lib/chat/chatText.js';
+	import { claimLineWords, claimNoteWords, readClaim, type ClaimLine } from '#lib/chat/prologueClaim.js';
+	import { pressSeeTheDice, rollLine } from '#lib/roll/rollLine.js';
+	import type { RollsSeen } from '#lib/roll/rollsSeen.svelte.js';
+	import { SEVERITY } from '#lib/chat/severity.js';
 	import LogMark from '#lib/components/LogMark.svelte';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
 	import NoAssetGlyph from '#lib/components/NoAssetGlyph.svelte';

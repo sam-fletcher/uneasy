@@ -5,7 +5,7 @@ import RecordCard from './RecordCard.svelte';
 import AssetName from '#lib/components/shared/AssetName.svelte';
 import RecordField from '#lib/components/shared/RecordField.svelte';
 import RecordLink from '#lib/components/shared/RecordLink.svelte';
-import { PEEK_DATA_KEY, PEEK_LAYER_KEY } from '#lib/assetPeek.svelte.js';
+import { PEEK_DATA_KEY, PEEK_LAYER_KEY } from '#lib/peek/assetPeek.svelte.js';
 import { text } from '#lib/testing/html.js';
 import type { Asset, Law, Player, Rumor, ToneTopic, ToneTopicStatus, Treaty, Truth } from '#lib/api/index.js';
 

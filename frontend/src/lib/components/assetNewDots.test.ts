@@ -6,7 +6,7 @@ import AssetCardSelectable from './AssetCardSelectable.svelte';
 import RetinueView from './RetinueView.svelte';
 import PlayerRow from './table/PlayerRow.svelte';
 import type { Asset, Marginalium, Player } from '#lib/api/index.js';
-import type { AssetNewsItem } from '#lib/assetNews.js';
+import type { AssetNewsItem } from '#lib/assets/assetNews.js';
 
 /*
  * The blue "new" dot on changed assets (owner, 2026-12-05; #lib/assetNews has

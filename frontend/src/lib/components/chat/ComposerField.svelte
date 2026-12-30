@@ -32,7 +32,7 @@
 		type MentionOption,
 		type MentionTab,
 		type PickedMention,
-	} from '#lib/chatMentions.js';
+	} from '#lib/chat/chatMentions.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import AtGlyph from '#lib/components/AtGlyph.svelte';
 	import MentionMenu from '#lib/components/chat/MentionMenu.svelte';

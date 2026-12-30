@@ -2,14 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from 'svelte/server';
-import { screenContext } from '#lib/screenPlayerContext.js';
+import { screenContext } from '#lib/plans/screenPlayerContext.js';
 import SimultaneousRevealInput from './SimultaneousRevealInput.svelte';
 import CostOfBattle from './war/CostOfBattle.svelte';
 import WarStatus from './war/WarStatus.svelte';
 import type { Plan, SimultaneousReveal, WarStateResponse } from '#lib/api/index.js';
-import { warViewerView } from '#lib/warViewer.js';
+import { warViewerView } from '#lib/war/warViewer.js';
 import StepHeading from '#lib/components/shared/StepHeading.svelte';
-import { whileYouWaitHeading } from '#lib/stepHeading.js';
+import { whileYouWaitHeading } from '#lib/table/stepHeading.js';
 import { PEACE_TERMS_LABEL, WAR_JOIN_LABEL } from '#lib/plans/stepLabels/make_war.js';
 import PeaceFlow from './war/PeaceFlow.svelte';
 

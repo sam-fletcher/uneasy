@@ -8,7 +8,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { provideScreenPlayer } from '#lib/screenPlayerContext.js';
+	import { provideScreenPlayer } from '#lib/plans/screenPlayerContext.js';
 
 	let { playerID, children }: { playerID: number | null; children: Snippet } = $props();
 

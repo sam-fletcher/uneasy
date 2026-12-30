@@ -10,7 +10,7 @@
 	import { getSeekRevealMarks, revealSecret, type Plan } from '#lib/api/index.js';
 	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import type { SentMove } from '#lib/plans/unansweredMove.svelte.js';
-	import { SECRET_READ_EVENTS } from '#lib/ws.js';
+	import { SECRET_READ_EVENTS } from '#lib/sync/ws.js';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';

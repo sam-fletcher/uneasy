@@ -89,7 +89,7 @@
 		type Plan,
 		type Player,
 	} from '#lib/api/index.js';
-	import { isNewEntry } from '#lib/lawsRumorsSeen.js';
+	import { isNewEntry } from '#lib/record/lawsRumorsSeen.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import NewDot from '#lib/components/shared/NewDot.svelte';
@@ -100,8 +100,8 @@
 	import { sendingAll, useSavedText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 	import RecordHeading from '#lib/components/RecordHeading.svelte';
-	import { LAW_WORDS, RUMOR_WORDS } from '#lib/lawsRumorsWords.js';
-	import { NOTHING_EDITABLE, type RecordEditable } from '#lib/recordEditable.js';
+	import { LAW_WORDS, RUMOR_WORDS } from '#lib/record/lawsRumorsWords.js';
+	import { NOTHING_EDITABLE, type RecordEditable } from '#lib/record/recordEditable.js';
 
 	interface Props {
 		/** Which list the pane is showing. */

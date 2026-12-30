@@ -10,10 +10,10 @@
 	import '#lib/components/shared/actionButton.css';
 	import { insistHostMar, type Plan, type Player } from '#lib/api/index.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
-	import { useReader } from '#lib/screenPlayerContext.js';
+	import { useReader } from '#lib/plans/screenPlayerContext.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { afterFailedMove, isRefusal } from '#lib/plans/stepError.js';
-	import { insistStatus } from '#lib/festivityDraft.svelte.js';
+	import { insistStatus } from '#lib/plans/festivityDraft.svelte.js';
 
 	let {
 		plan,

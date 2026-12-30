@@ -16,7 +16,7 @@
 	import { scrollBehavior } from '#lib/reducedMotion.js';
 	import { safeNext } from '#lib/safeNext.js';
 	import { isJoinPath } from '#lib/joinLink.js';
-	import { Attempt } from '#lib/attempt.svelte.js';
+	import { Attempt } from '#lib/sync/attempt.svelte.js';
 	import {
 		passkeysSupported,
 		devicePasskeyAvailable,

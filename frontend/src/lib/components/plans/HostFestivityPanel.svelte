@@ -25,7 +25,7 @@
 	import './planPanel.css';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
 	import { untrack } from 'svelte';
-	import { hostMakeDraft } from '#lib/festivityDraft.svelte.js';
+	import { hostMakeDraft } from '#lib/plans/festivityDraft.svelte.js';
 	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 	import { endFestivity } from '#lib/api/index.js';
@@ -33,7 +33,7 @@
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
 	import { parseResolutionData, planActors, resolutionActorID } from './shared';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
-	import { whileYouWaitHeading } from '#lib/stepHeading.js';
+	import { whileYouWaitHeading } from '#lib/table/stepHeading.js';
 	import { FESTIVITY_LABEL } from '#lib/plans/stepLabels/host_festivity.js';
 
 	import PrepForm from './festivity/PrepForm.svelte';

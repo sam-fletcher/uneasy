@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { render } from 'svelte/server';
 import PlanPanel from './PlanPanel.svelte';
 import { copyContext, screenCopyOf } from '#lib/plans/copyContext.js';
-import { stepHeading } from '#lib/stepHeading.js';
+import { stepHeading } from '#lib/table/stepHeading.js';
 import { text } from '#lib/testing/html.js';
-import { mainEventWaitingOn } from '#lib/waitingOn.js';
+import { mainEventWaitingOn } from '#lib/table/waitingOn.js';
 import type { Asset, Player, Plan } from '#lib/api/index.js';
 
 /*

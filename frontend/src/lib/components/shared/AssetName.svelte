@@ -28,7 +28,7 @@
 <script lang="ts">
 	import '#lib/components/shared/inlineText.css';
 	import type { Asset } from '#lib/api/index.js';
-	import { isPressableName } from '#lib/assetPeek.js';
+	import { isPressableName } from '#lib/peek/assetPeek.js';
 	import {
 		closePeek,
 		nameClick,
@@ -39,7 +39,7 @@
 		useAssetPeek,
 		useAssetPeekLayer,
 		useNameInControl,
-	} from '#lib/assetPeek.svelte.js';
+	} from '#lib/peek/assetPeek.svelte.js';
 
 	interface Props {
 		name?: string | null;

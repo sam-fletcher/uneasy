@@ -26,13 +26,13 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import './planPanel.css';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { TABLE_RESYNCED, WAR_EVENTS } from '#lib/ws.js';
-	import { retryOnce } from '#lib/retryOnce.js';
+	import { TABLE_RESYNCED, WAR_EVENTS } from '#lib/sync/ws.js';
+	import { retryOnce } from '#lib/sync/retryOnce.js';
 	import { ApiError, getWarState, type WarStateResponse, type WarParticipantInfo } from '#lib/api/index.js';
-	import { warCanExist, warIsLater, choosesElsewhere, warOnScreen, warPanelHidden } from '#lib/warGate.js';
+	import { warCanExist, warIsLater, choosesElsewhere, warOnScreen, warPanelHidden } from '#lib/war/warGate.js';
 	import { useSettledInPlay } from './war/sheetContext';
-	import { useHandOffIdle, useLandRead } from '#lib/handOffContext.js';
-	import { inSendOrder } from '#lib/handOff.js';
+	import { useHandOffIdle, useLandRead } from '#lib/sync/handOffContext.js';
+	import { inSendOrder } from '#lib/sync/handOff.js';
 	import { parseResolutionData, finaleSlotSpent } from './shared';
 	import QuotedText from './shared/QuotedText.svelte';
 	import OwnSettled from './shared/OwnSettled.svelte';
@@ -48,13 +48,13 @@
 	import WithdrawPeace from './war/WithdrawPeace.svelte';
 
 	import type { PlanPanelProps } from './types';
-	import { warViewerView } from '#lib/warViewer.js';
+	import { warViewerView } from '#lib/war/warViewer.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
-	import { whileYouWaitHeading } from '#lib/stepHeading.js';
+	import { whileYouWaitHeading } from '#lib/table/stepHeading.js';
 	import { PEACE_TERMS_LABEL, WAR_JOIN_LABEL } from '#lib/plans/stepLabels/make_war.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
-	import { warStepKey } from '#lib/warStep.js';
+	import { warStepKey } from '#lib/war/warStep.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 

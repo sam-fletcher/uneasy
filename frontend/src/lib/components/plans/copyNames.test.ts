@@ -15,7 +15,7 @@ import { namesUnwrapped } from '#lib/testing/html.js';
 import LazyPlanPanel from './LazyPlanPanel.svelte';
 import { loadPanel } from './registry';
 import { copyContext } from '#lib/plans/copyContext.js';
-import { playerColor } from '#lib/playerColor.js';
+import { playerColor } from '#lib/players/playerColor.js';
 import { NAME, PLAYERS, SEAT, SEATS, textOf, withDemand, screenOf, type Seat } from './standInFixture';
 import type { PlanContext } from './types';
 

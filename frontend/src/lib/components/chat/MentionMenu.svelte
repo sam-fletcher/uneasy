@@ -27,8 +27,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import type { Player } from '#lib/api/index.js';
-	import { mentionOptionID, type MentionLayer, type MentionOption, type MentionTab } from '#lib/chatMentions.js';
-	import { playerColorByID } from '#lib/playerColor.js';
+	import { mentionOptionID, type MentionLayer, type MentionOption, type MentionTab } from '#lib/chat/chatMentions.js';
+	import { playerColorByID } from '#lib/players/playerColor.js';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';

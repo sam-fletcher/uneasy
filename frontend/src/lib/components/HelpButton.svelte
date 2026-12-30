@@ -20,8 +20,8 @@
 	import HelpContent from './HelpContent.svelte';
 	import HelpGlyph from './HelpGlyph.svelte';
 	import FeedbackForm from './FeedbackForm.svelte';
-	import { helpPanel, answerHelpRing, type HelpTab } from '#lib/helpPanel.svelte.js';
-	import { provideSheetHost, useSheetHost, type SheetHost } from '#lib/sheetHost.js';
+	import { helpPanel, answerHelpRing, type HelpTab } from '#lib/sheets/helpPanel.svelte.js';
+	import { provideSheetHost, useSheetHost, type SheetHost } from '#lib/sheets/sheetHost.js';
 
 	// gameId/route/phase: in-game context to auto-attach to feedback sent from
 	// here. Callers outside a table (the logged-out entry screen, the global

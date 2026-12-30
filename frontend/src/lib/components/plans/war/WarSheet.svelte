@@ -33,7 +33,7 @@
 	import { provideSettledInPlay } from './sheetContext';
 	import type { PlanContext } from '#lib/components/plans/types.js';
 	import type { Plan, Player, WarStateResponse } from '#lib/api/index.js';
-	import { warLede } from '#lib/warText.js';
+	import { warLede } from '#lib/war/warText.js';
 	import WarNameText from './WarNameText.svelte';
 
 	let {

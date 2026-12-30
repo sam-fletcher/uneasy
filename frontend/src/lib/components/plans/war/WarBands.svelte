@@ -18,7 +18,7 @@
 <script lang="ts">
 	import type { Plan, Player, WarStateResponse } from '#lib/api/index.js';
 	import type { PlanContext } from '#lib/components/plans/types.js';
-	import { keepOpenWar } from '#lib/warGate.js';
+	import { keepOpenWar } from '#lib/war/warGate.js';
 	import WarBand from './WarBand.svelte';
 	import WarSheet from './WarSheet.svelte';
 

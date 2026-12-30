@@ -8,7 +8,7 @@
   (lib/push.ts `checkList`). A step's `under` line says what to find there, in secondary text.
 -->
 <script lang="ts">
-	import { stepWords, type Step } from '#lib/push.js';
+	import { stepWords, type Step } from '#lib/notifications/push.js';
 	import StepGlyph from './StepGlyph.svelte';
 
 	const { steps, bulleted = false }: { steps: Step[]; bulleted?: boolean } = $props();

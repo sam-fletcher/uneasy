@@ -20,7 +20,7 @@
 	import './planPanel.css';
 	import { onDestroy, onMount } from 'svelte';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { newestRead } from '#lib/newestRead.js';
+	import { newestRead } from '#lib/sync/newestRead.js';
 	import { getDuelState, type DuelStake, type DuelBout, type DuelStateResponse, type Asset } from '#lib/api/index.js';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';

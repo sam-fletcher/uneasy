@@ -16,7 +16,7 @@
 -->
 <script lang="ts">
 	import DemandHandMark from './DemandHandMark.svelte';
-	import { usePeekAnchor } from '#lib/peekAnchor.svelte.js';
+	import { usePeekAnchor } from '#lib/peek/peekAnchor.svelte.js';
 
 	let {
 		planID,

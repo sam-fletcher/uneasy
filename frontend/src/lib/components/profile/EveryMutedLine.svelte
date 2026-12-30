@@ -7,7 +7,7 @@
 	import '#lib/components/shared/actionButton.css';
 	import BellGlyph from '#lib/components/BellGlyph.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
-	import { untilDate } from '#lib/muteWords.js';
+	import { untilDate } from '#lib/notifications/muteWords.js';
 
 	interface Props {
 		/** When the mute on every table ends. */

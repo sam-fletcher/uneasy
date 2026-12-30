@@ -17,7 +17,7 @@
 	import { duelerOf, mainCharacterOf, type DuelRes } from './shared';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import RankChip from '#lib/components/shared/RankChip.svelte';
-	import { useReader } from '#lib/screenPlayerContext.js';
+	import { useReader } from '#lib/plans/screenPlayerContext.js';
 	import { untrack } from 'svelte';
 	import { afterFailedMove, waitAWhile } from '#lib/plans/stepError.js';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';

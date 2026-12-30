@@ -19,8 +19,14 @@
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { assetsWithIntactMarginalia, ownerUnleveragedAssets } from '../shared';
-	import { warStayOuts, stayOutOfWar } from '#lib/warStayOuts.js';
-	import { joinChoices, joinOpponents, joinClosedLine, joinPaymentsClash, type JoinChoiceID } from '#lib/warText.js';
+	import { warStayOuts, stayOutOfWar } from '#lib/war/warStayOuts.js';
+	import {
+		joinChoices,
+		joinOpponents,
+		joinClosedLine,
+		joinPaymentsClash,
+		type JoinChoiceID,
+	} from '#lib/war/warText.js';
 	import BattleCostForm, { type BattleSubmission } from './BattleCostForm.svelte';
 
 	let {

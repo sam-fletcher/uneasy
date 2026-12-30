@@ -27,9 +27,9 @@
 	import '#lib/components/shared/statusText.css';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
 	import type { Player } from '#lib/api/index.js';
-	import type { ResolutionStatus } from '#lib/chatView.js';
+	import type { ResolutionStatus } from '#lib/chat/chatView.js';
 	import LogMark from '#lib/components/LogMark.svelte';
-	import { provideNameInControl } from '#lib/assetPeek.svelte.js';
+	import { provideNameInControl } from '#lib/peek/assetPeek.svelte.js';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import BarbuteMark from '#lib/components/shared/BarbuteMark.svelte';
 	import DemandHandMark from '#lib/components/shared/DemandHandMark.svelte';

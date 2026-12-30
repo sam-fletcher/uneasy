@@ -3,7 +3,7 @@ import { E2E } from './baseUrl';
 import { cleanupGameAfterEach, visitTable } from './helpers';
 import { openSeededChoosing, seatPlayers, seedPrologueChoosing } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
-import { PLAN_SUMMARIES } from '../../src/lib/planSummaries';
+import { PLAN_SUMMARIES } from '../../src/lib/plans/planSummaries';
 
 // The small "?" marks that open Help at the tab that explains the idea, in a real browser: where each
 // one is, how big its tap box is and what it overlaps (the unit suite, helpMarks.test.ts, cannot measure),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { warStepKey } from '#lib/warStep.js';
+import { warStepKey } from '#lib/war/warStep.js';
 import { courtiersStep } from './courtiers/shared';
 import { liaiseStep } from './liaise/shared';
 import { propagandaStep } from './propaganda/shared';

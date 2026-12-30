@@ -8,7 +8,7 @@
 	import { REGISTRY, loadPanel, loadedPanel } from './registry';
 	import ReAimPanel from './ReAimPanel.svelte';
 	import { parseResolutionData } from './shared';
-	import { provideScreenPlayer } from '#lib/screenPlayerContext.js';
+	import { provideScreenPlayer } from '#lib/plans/screenPlayerContext.js';
 	import { setStepRise, useStepRise } from '#lib/motion/stepRise.js';
 
 	interface Props {

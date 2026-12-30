@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import type { Asset, ChatPost, Plan, Player, Scene, ScenePeerView } from '#lib/api/index.js';
-import type { ChatFeedContext } from '#lib/chatFeed.js';
+import type { ChatFeedContext } from '#lib/chat/chatFeed.js';
 import ChatPanel from './ChatPanel.svelte';
 import FeedDivider from './chat/FeedDivider.svelte';
 import SpanHeader from './chat/SpanHeader.svelte';

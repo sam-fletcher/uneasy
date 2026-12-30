@@ -4,7 +4,7 @@
 	import '#lib/components/shared/statusText.css';
 	import { goto, preloadCode } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { patchProfileSnapshot, readProfileSnapshot, writeProfileSnapshot } from '#lib/pageCache.js';
+	import { patchProfileSnapshot, readProfileSnapshot, writeProfileSnapshot } from '#lib/sync/pageCache.js';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import {
 		getMe,
@@ -25,12 +25,12 @@
 		type Passkey,
 	} from '#lib/api/index.js';
 	import { addPasskey, passkeysSupported, passkeyErrorMessage, passkeyLine, cancelledByPlayer } from '#lib/passkey.js';
-	import { groupTables, yourMoveCount } from '#lib/tableGroups.js';
-	import { setBadge } from '#lib/appBadge.js';
-	import { remindersEnded, tableBell } from '#lib/tableBell.js';
-	import { createMuteWrites, withEveryMute, withMute } from '#lib/muteWrites.js';
-	import { isMuted, mutedTitle } from '#lib/muteWords.js';
-	import { tableTitle } from '#lib/tableTitle.js';
+	import { groupTables, yourMoveCount } from '#lib/table/tableGroups.js';
+	import { setBadge } from '#lib/notifications/appBadge.js';
+	import { remindersEnded, tableBell } from '#lib/notifications/tableBell.js';
+	import { createMuteWrites, withEveryMute, withMute } from '#lib/notifications/muteWrites.js';
+	import { isMuted, mutedTitle } from '#lib/notifications/muteWords.js';
+	import { tableTitle } from '#lib/table/tableTitle.js';
 	import MuteSheet from '#lib/components/profile/MuteSheet.svelte';
 	import EveryMutedLine from '#lib/components/profile/EveryMutedLine.svelte';
 	import NotificationsOffLine from '#lib/components/profile/NotificationsOffLine.svelte';
@@ -60,11 +60,11 @@
 		checkList,
 		readDevice,
 		type PushState,
-	} from '#lib/push.js';
-	import { createPushTest, listenForTests, pushTestRowShows, type Renewal } from '#lib/pushTest.js';
-	import { browserState, pushDevices, reachable, type PushReading } from '#lib/pushDevices.js';
-	import { createPushReads } from '#lib/pushReads.js';
-	import { install, installScreen } from '#lib/install.js';
+	} from '#lib/notifications/push.js';
+	import { createPushTest, listenForTests, pushTestRowShows, type Renewal } from '#lib/notifications/pushTest.js';
+	import { browserState, pushDevices, reachable, type PushReading } from '#lib/notifications/pushDevices.js';
+	import { createPushReads } from '#lib/notifications/pushReads.js';
+	import { install, installScreen } from '#lib/notifications/install.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
 

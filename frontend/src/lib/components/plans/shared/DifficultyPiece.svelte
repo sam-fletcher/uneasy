@@ -32,7 +32,7 @@
 	import PieceNumber from '#lib/components/shared/PieceNumber.svelte';
 	import { MAX_DIFFICULTY, pushWords, rankStop, type DifficultyView } from '#lib/plans/difficulty.js';
 	import { plainSlots } from '#lib/slotText.js';
-	import { playerColor } from '#lib/playerColor.js';
+	import { playerColor } from '#lib/players/playerColor.js';
 
 	let {
 		view,

@@ -76,7 +76,7 @@ describe('design tokens (ADR-009)', () => {
 	// place; this test just asserts the two files haven't drifted apart.
 	it("playerColor.ts matches app.css's --player-* reference block", () => {
 		const appCss = readFileSync(join(SRC, 'app.css'), 'utf8');
-		const playerColorTs = readFileSync(join(SRC, 'lib/playerColor.ts'), 'utf8');
+		const playerColorTs = readFileSync(join(SRC, 'lib/players/playerColor.ts'), 'utf8');
 
 		const cssPlayers: Record<string, string> = {};
 		for (const m of appCss.matchAll(/--player-(\w+):\s*(#[0-9a-fA-F]{6})/g)) {

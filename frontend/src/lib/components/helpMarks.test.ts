@@ -11,7 +11,7 @@ import RetinueSheet from './RetinueSheet.svelte';
 import RetinueView from './RetinueView.svelte';
 import ChoiceStatus from './phases/prologue/ChoiceStatus.svelte';
 import RankingsSheet from './table/RankingsSheet.svelte';
-import { answerHelpRing, HELP_TABS, helpPanel, openHelp } from '#lib/helpPanel.svelte.js';
+import { answerHelpRing, HELP_TABS, helpPanel, openHelp } from '#lib/sheets/helpPanel.svelte.js';
 import { declarations, styleOf } from './shared/cssTestKit';
 import { text } from '#lib/testing/html.js';
 import type { Asset, Marginalium, Player, ProjectedRankings, Ranking } from '#lib/api/index.js';

@@ -53,14 +53,14 @@
 	import '#lib/components/shared/modalShell.css';
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
-	import { dismissOnBack } from '#lib/dismissOnBack.svelte.js';
-	import { openSheets, sheetAnswersEscape } from '#lib/sheetEscape.js';
-	import { closePeek, provideAssetPeekLayer } from '#lib/assetPeek.svelte.js';
+	import { dismissOnBack } from '#lib/sheets/dismissOnBack.svelte.js';
+	import { openSheets, sheetAnswersEscape } from '#lib/sheets/sheetEscape.js';
+	import { closePeek, provideAssetPeekLayer } from '#lib/peek/assetPeek.svelte.js';
 	import PeekLayer from './peek/PeekLayer.svelte';
-	import { useSheetHost } from '#lib/sheetHost.js';
-	import { listSheet } from '#lib/sheetList.svelte.js';
-	import { swipeToDismiss } from '#lib/sheetSwipe.js';
-	import { tableLayout } from '#lib/tableLayout.svelte.js';
+	import { useSheetHost } from '#lib/sheets/sheetHost.js';
+	import { listSheet } from '#lib/sheets/sheetList.svelte.js';
+	import { swipeToDismiss } from '#lib/sheets/sheetSwipe.js';
+	import { tableLayout } from '#lib/table/tableLayout.svelte.js';
 
 	let {
 		open,

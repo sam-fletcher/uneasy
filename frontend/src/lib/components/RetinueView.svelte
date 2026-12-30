@@ -76,18 +76,18 @@
 		RowState,
 		GamePhase,
 	} from '#lib/api/index.js';
-	import { lastActiveLabel, reminderLine, activityFor } from '#lib/playerActivity.js';
-	import { isNeedlesslyAtRisk } from '#lib/assetRisk.js';
+	import { lastActiveLabel, reminderLine, activityFor } from '#lib/players/playerActivity.js';
+	import { isNeedlesslyAtRisk } from '#lib/assets/assetRisk.js';
 	import { addBlockedReason, MAX_MARGINALIA } from '#lib/prologue/marginaliaCap.js';
-	import { atRiskCountByPlayer } from '#lib/tableHeader.js';
-	import { knownCount, hiddenCount } from '#lib/secretCounts.js';
-	import { playerColor } from '#lib/playerColor.js';
+	import { atRiskCountByPlayer } from '#lib/table/tableHeader.js';
+	import { knownCount, hiddenCount } from '#lib/assets/secretCounts.js';
+	import { playerColor } from '#lib/players/playerColor.js';
 	import {
 		mainCharacterOffered,
 		mainCharacterSwapOpen,
 		mcSwapStale,
 		MAIN_CHARACTER_SWAP_CLOSED,
-	} from '#lib/mainCharacterSwap.js';
+	} from '#lib/assets/mainCharacterSwap.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import AssetCardSelectable from './AssetCardSelectable.svelte';
 	import NewDot from '#lib/components/shared/NewDot.svelte';
@@ -99,7 +99,7 @@
 		NO_LINES,
 		type AssetNewsItem,
 		type LineMarks,
-	} from '#lib/assetNews.js';
+	} from '#lib/assets/assetNews.js';
 	import SuggestionPicker from './SuggestionPicker.svelte';
 	import LogMark from './LogMark.svelte';
 	import DieMark from '#lib/components/shared/DieMark.svelte';

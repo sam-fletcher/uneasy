@@ -17,7 +17,7 @@
 	import './peekCard.css';
 	import type { RankingCategory } from '#lib/api/index.js';
 	import { PLAN_SHORT, TRACK_ORDER } from '#lib/components/plans/shared.js';
-	import { TRACK_LABEL } from '#lib/planRows.js';
+	import { TRACK_LABEL } from '#lib/plans/planRows.js';
 
 	/** `maxHeight`: where PeekLayer caps the card when it fits neither above nor below its heading
 	 *  (a short landscape phone); it then scrolls, so it never runs over the heading. */

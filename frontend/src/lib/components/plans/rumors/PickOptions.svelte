@@ -20,7 +20,7 @@
 	import Stepper from '../shared/Stepper.svelte';
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import { plainSlots } from '#lib/slotText.js';
-	import { useReader } from '#lib/screenPlayerContext.js';
+	import { useReader } from '#lib/plans/screenPlayerContext.js';
 	import type { PlanContext } from '../types';
 	import { flatChoices, LAST_STEP_TEXT, type RumorScene } from './shared';
 	import type { RumorPicks } from './picks.svelte';

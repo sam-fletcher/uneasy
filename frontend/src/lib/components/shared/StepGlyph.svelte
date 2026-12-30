@@ -6,7 +6,7 @@
   round caps/joins, colour from the caller. Always decoration: the line's words name the button.
 -->
 <script lang="ts">
-	import type { StepIcon } from '#lib/push.js';
+	import type { StepIcon } from '#lib/notifications/push.js';
 
 	let { name, size = 20 }: { name: StepIcon; /** Glyph edge length, in px. */ size?: number } = $props();
 

@@ -12,11 +12,11 @@
 	import '#lib/components/shared/modalShell.css';
 	import '#lib/components/shared/statusText.css';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { useLandRead, useReadAhead } from '#lib/handOffContext.js';
+	import { useLandRead, useReadAhead } from '#lib/sync/handOffContext.js';
 	import { loadPanel, loadedPanel } from '#lib/components/plans/registry.js';
-	import { inSendOrder } from '#lib/handOff.js';
-	import { TABLE_RESYNCED, WAR_EVENTS } from '#lib/ws.js';
-	import { retryOnce } from '#lib/retryOnce.js';
+	import { inSendOrder } from '#lib/sync/handOff.js';
+	import { TABLE_RESYNCED, WAR_EVENTS } from '#lib/sync/ws.js';
+	import { retryOnce } from '#lib/sync/retryOnce.js';
 	import {
 		activeWarPlans,
 		dedupeWars,
@@ -26,7 +26,7 @@
 		warGatePlans,
 		warsDraw,
 		choosesElsewhere,
-	} from '#lib/warGate.js';
+	} from '#lib/war/warGate.js';
 	// Both panels go through LazyPlanPanel rather than being imported directly:
 	// they are two of the heaviest in the app and render only in narrow
 	// situations (the simultaneous delay reveal, and a war's panel), yet a
@@ -37,7 +37,7 @@
 	import WarName from '#lib/components/plans/war/WarName.svelte';
 	import type { PlanContext } from '#lib/components/plans/types.js';
 	import { copyContext } from '#lib/plans/copyContext.js';
-	import { sceneFormRow, sceneTurnKey } from '#lib/turnDraft.js';
+	import { sceneFormRow, sceneTurnKey } from '#lib/plans/turnDraft.js';
 	import {
 		activeDemandAgainst,
 		demandWinnersFromPlan,
@@ -78,11 +78,11 @@
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import EndgameVotePanel from '#lib/components/EndgameVotePanel.svelte';
-	import { mainEventWaitingOn, type WaitingOnState } from '#lib/waitingOn.js';
-	import { rollCopyOf } from '#lib/rollFooter.js';
+	import { mainEventWaitingOn, type WaitingOnState } from '#lib/table/waitingOn.js';
+	import { rollCopyOf } from '#lib/roll/rollFooter.js';
 	import { onDestroy, untrack } from 'svelte';
-	import { stepHeading } from '#lib/stepHeading.js';
-	import { copyGuard } from '#lib/copyGuard.js';
+	import { stepHeading } from '#lib/table/stepHeading.js';
+	import { copyGuard } from '#lib/plans/copyGuard.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import { provideHeadingSlot } from '#lib/components/plans/shared/headingSlot.js';
 	import { provideStepRise, riseIn } from '#lib/motion/stepRise.js';

@@ -30,8 +30,8 @@ import { MAKE_OPTIONS, planActors, resolutionActorID } from './shared';
 import { NAME, PLAYERS, SEAT, SEATS, textOf, withDemand, type Seat, screenOf } from './standInFixture';
 import type { PlanContext } from './types';
 import { copyContext } from '#lib/plans/copyContext.js';
-import { hostMakeDraft, hostMarDraft } from '#lib/festivityDraft.svelte.js';
-import { SECRET_COUNTS_KEY } from '#lib/secretCountsContext.js';
+import { hostMakeDraft, hostMarDraft } from '#lib/plans/festivityDraft.svelte.js';
+import { SECRET_COUNTS_KEY } from '#lib/assets/secretCountsContext.js';
 
 // Lines that name who acts or who receives, from every seat, with a Make Demands that
 // split the two redirects between two different players (`standInFixture.ts`). Each

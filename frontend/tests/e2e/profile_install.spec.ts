@@ -2,8 +2,8 @@ import { test, expect, type Browser, type Locator, type Page } from './fixtures'
 import { deleteGame, visitTable } from './helpers';
 import { fakePush } from './helpers/push';
 import { E2E } from './baseUrl';
-import { ANDROID_CHROME, MAC_CHROME } from '../../src/lib/userAgentFixture';
-import type { Device } from '../../src/lib/push';
+import { ANDROID_CHROME, MAC_CHROME } from '../../src/lib/notifications/userAgentFixture';
+import type { Device } from '../../src/lib/notifications/push';
 
 // "Play on the app" on the Profile and in the lobby's row (DECISIONS "Notification help"), at the
 // phone size. No test browser offers installing or reports Android 13, so the offer, the user agent,

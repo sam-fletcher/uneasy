@@ -42,13 +42,13 @@
 		type Account,
 		getRoll,
 	} from '#lib/api/index.js';
-	import { announceResync, createConnection, type LoadOutcome, type WSMessage } from '#lib/ws.js';
+	import { announceResync, createConnection, type LoadOutcome, type WSMessage } from '#lib/sync/ws.js';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { clearConnection, publishConnection, setConnectionDown } from '#lib/connectionStatus.svelte.js';
-	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '#lib/pageCache.js';
+	import { clearConnection, publishConnection, setConnectionDown } from '#lib/sync/connectionStatus.svelte.js';
+	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '#lib/sync/pageCache.js';
 	import { provideSavedTextOwner, pruneSaved, type TableProgress } from '#lib/savedText.svelte.js';
-	import { createResyncOrder } from '#lib/resyncOrder.js';
-	import { NOTHING_EDITABLE, type RecordEditable } from '#lib/recordEditable.js';
+	import { createResyncOrder } from '#lib/sync/resyncOrder.js';
+	import { NOTHING_EDITABLE, type RecordEditable } from '#lib/record/recordEditable.js';
 	import { logBoundaryError } from '#lib/boundaryError.js';
 	import { reportRenderCrash } from '#lib/renderCrash.js';
 	import {
@@ -69,9 +69,15 @@
 		refetchSecrets,
 		type WSContext,
 	} from './ws-handlers';
-	import { reconnectResync, stopCatchUp, countUnread, hasUnreadMention, type ChatFeedContext } from '#lib/chatFeed.js';
-	import { useChatOutbox } from '#lib/chatOutboxState.svelte.js';
-	import { chatWindowOf } from '#lib/chatEdit.js';
+	import {
+		reconnectResync,
+		stopCatchUp,
+		countUnread,
+		hasUnreadMention,
+		type ChatFeedContext,
+	} from '#lib/chat/chatFeed.js';
+	import { useChatOutbox } from '#lib/chat/chatOutboxState.svelte.js';
+	import { chatWindowOf } from '#lib/chat/chatEdit.js';
 	import {
 		applyToneView,
 		cycleToneStatus,
@@ -80,7 +86,7 @@
 		refreshToneTopic,
 		type ToneWrite,
 		type ToneWriteContext,
-	} from '#lib/toneWrites.js';
+	} from '#lib/tones/toneWrites.js';
 	import type {
 		Game,
 		Player,
@@ -108,14 +114,14 @@
 	} from '#lib/api/index.js';
 	import MainEventView from '#lib/components/phases/MainEventView.svelte';
 	import RollSheet from '#lib/components/roll/RollSheet.svelte';
-	import { createRollSheet } from '#lib/rollSheet.svelte.js';
-	import { closeListedSheets, sheetOver } from '#lib/sheetList.svelte.js';
-	import { createTypingInPlay } from '#lib/typingInPlay.svelte.js';
-	import { closePeek } from '#lib/assetPeek.svelte.js';
+	import { createRollSheet } from '#lib/roll/rollSheet.svelte.js';
+	import { closeListedSheets, sheetOver } from '#lib/sheets/sheetList.svelte.js';
+	import { createTypingInPlay } from '#lib/roll/typingInPlay.svelte.js';
+	import { closePeek } from '#lib/peek/assetPeek.svelte.js';
 	import PublicRecord from '#lib/components/PublicRecord.svelte';
 	import TableTitleBar from '#lib/components/table/TableTitleBar.svelte';
 	import PlayerRow from '#lib/components/table/PlayerRow.svelte';
-	import { createMuteMarks } from '#lib/muteMarks.js';
+	import { createMuteMarks } from '#lib/notifications/muteMarks.js';
 	import ShellColumn from '#lib/components/table/ShellColumn.svelte';
 	import PaneName from '#lib/components/table/PaneName.svelte';
 	import PaneTabs from '#lib/components/table/PaneTabs.svelte';
@@ -134,33 +140,33 @@
 	import PrologueView from '#lib/components/phases/PrologueView.svelte';
 	import ShakeUpView from '#lib/components/phases/ShakeUpView.svelte';
 	import WatcherPingRow from '#lib/components/shared/WatcherPingRow.svelte';
-	import { copyPresence, pingRowVisible, type CopyPresence } from '#lib/pingMe.js';
-	import { trackPushState } from '#lib/pushState.svelte.js';
-	import { pushDevices } from '#lib/pushDevices.js';
+	import { copyPresence, pingRowVisible, type CopyPresence } from '#lib/notifications/pingMe.js';
+	import { trackPushState } from '#lib/notifications/pushState.svelte.js';
+	import { pushDevices } from '#lib/notifications/pushDevices.js';
 	import EndedView from '#lib/components/phases/EndedView.svelte';
 	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
 	import LawsRumors from '#lib/components/LawsRumors.svelte';
 	import RetinueView from '#lib/components/RetinueView.svelte';
 	import ChatPanel from '#lib/components/ChatPanel.svelte';
-	import { createRollsSeen } from '#lib/rollsSeen.svelte.js';
-	import { openHelp } from '#lib/helpPanel.svelte.js';
-	import type { WaitingOnState } from '#lib/waitingOn.js';
-	import { stepHeading } from '#lib/stepHeading.js';
+	import { createRollsSeen } from '#lib/roll/rollsSeen.svelte.js';
+	import { openHelp } from '#lib/sheets/helpPanel.svelte.js';
+	import type { WaitingOnState } from '#lib/table/waitingOn.js';
+	import { stepHeading } from '#lib/table/stepHeading.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
-	import { tableTitle } from '#lib/tableTitle.js';
+	import { tableTitle } from '#lib/table/tableTitle.js';
 	import { createPrologueTable } from '#lib/prologue/table.svelte.js';
-	import { adoptProjected, createLatestWins } from '#lib/projectedRankings.js';
-	import { tableLayout } from '#lib/tableLayout.svelte.js';
-	import { provideSheetHost } from '#lib/sheetHost.js';
+	import { adoptProjected, createLatestWins } from '#lib/record/projectedRankings.js';
+	import { tableLayout } from '#lib/table/tableLayout.svelte.js';
+	import { provideSheetHost } from '#lib/sheets/sheetHost.js';
 	import { createTableMotion, provideTableMotion } from '#lib/motion/tableMotion.js';
 	import { ownMove } from '#lib/motion/ownMove.js';
 	import { copyDim } from '#lib/motion/copyDim.js';
-	import { provideLandRead, provideReadAhead } from '#lib/handOffContext.js';
-	import { createHandOff, HAND_OFF_MAX_MS, within } from '#lib/handOff.js';
-	import type { OfStep } from '#lib/shakeUpStep.js';
-	import { draftToDraw } from '#lib/turnDraft.js';
+	import { provideLandRead, provideReadAhead } from '#lib/sync/handOffContext.js';
+	import { createHandOff, HAND_OFF_MAX_MS, within } from '#lib/sync/handOff.js';
+	import type { OfStep } from '#lib/shakeUp/shakeUpStep.js';
+	import { draftToDraw } from '#lib/plans/turnDraft.js';
 	import type { LoadReason } from '#lib/motion/watchGate.js';
-	import { hasNewEntries, seenThrough, type Revisioned } from '#lib/lawsRumorsSeen.js';
+	import { hasNewEntries, seenThrough, type Revisioned } from '#lib/record/lawsRumorsSeen.js';
 	import {
 		advanceRankingsMarker,
 		advanceTonesMarker,
@@ -168,21 +174,27 @@
 		rereadCouldClearADot,
 		dividerMarkerAfterReread,
 		chatOnScreenForDivider,
-	} from '#lib/seenMarkers.js';
-	import { latestRankingUpdate, rankingsDot } from '#lib/rankingsSheet.js';
-	import { tonesDot, tonesSeenThrough, ownWriteMovesMarker, withToneRev, dotBeforeOwnWrite } from '#lib/tonesSeen.js';
-	import { chipDots } from '#lib/assetNews.js';
-	import { closedRolls } from '#lib/pageCache.js';
-	import { AssetNewsState, ASSET_NEWS_EVENTS } from '#lib/assetNewsState.svelte.js';
-	import { provideSecretCounts } from '#lib/secretCountsContext.js';
-	import { provideAssetPeek, provideAssetPeekLayer } from '#lib/assetPeek.svelte.js';
+	} from '#lib/table/seenMarkers.js';
+	import { latestRankingUpdate, rankingsDot } from '#lib/record/rankingsSheet.js';
+	import {
+		tonesDot,
+		tonesSeenThrough,
+		ownWriteMovesMarker,
+		withToneRev,
+		dotBeforeOwnWrite,
+	} from '#lib/tones/tonesSeen.js';
+	import { chipDots } from '#lib/assets/assetNews.js';
+	import { closedRolls } from '#lib/sync/pageCache.js';
+	import { AssetNewsState, ASSET_NEWS_EVENTS } from '#lib/assets/assetNewsState.svelte.js';
+	import { provideSecretCounts } from '#lib/assets/secretCountsContext.js';
+	import { provideAssetPeek, provideAssetPeekLayer } from '#lib/peek/assetPeek.svelte.js';
 	import PeekLayer from '#lib/components/peek/PeekLayer.svelte';
-	import { provideSuccession } from '#lib/successionContext.js';
+	import { provideSuccession } from '#lib/assets/successionContext.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
-	import { RecordJump } from '#lib/recordJump.svelte.js';
-	import { atRiskForPhase, typingIndicatorLabel, typingNames, type TypingWho } from '#lib/tableHeader.js';
-	import { trackTableUse, type TableUse } from '#lib/tableUse.js';
-	import { scenePeerAssets } from '#lib/chatMentions.js';
+	import { RecordJump } from '#lib/record/recordJump.svelte.js';
+	import { atRiskForPhase, typingIndicatorLabel, typingNames, type TypingWho } from '#lib/table/tableHeader.js';
+	import { trackTableUse, type TableUse } from '#lib/table/tableUse.js';
+	import { scenePeerAssets } from '#lib/chat/chatMentions.js';
 
 	const gameID = $derived(page.params.id as string);
 

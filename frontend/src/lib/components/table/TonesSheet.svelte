@@ -44,8 +44,8 @@
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import FloorMark from '#lib/components/shared/FloorMark.svelte';
 	import { onDestroy, tick } from 'svelte';
-	import { wearsFloorMark } from '#lib/toneWrites.js';
-	import { lockedTones, restLine } from '#lib/toneGroups.js';
+	import { wearsFloorMark } from '#lib/tones/toneWrites.js';
+	import { lockedTones, restLine } from '#lib/tones/toneGroups.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import type { ToneTopic } from '#lib/api/index.js';
 	import { useSavedText } from '#lib/savedText.svelte.js';

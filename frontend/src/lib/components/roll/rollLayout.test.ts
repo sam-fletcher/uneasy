@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiceRollDie } from '#lib/api/index.js';
-import { rollFall } from '#lib/rollSteps.js';
+import { rollFall } from '#lib/roll/rollSteps.js';
 import { STAGE_PX, centred, fitX, dieSpots, fallTimes, sharedPlaces, spaceSpots } from './rollLayout.js';
 
 let nextID = 0;

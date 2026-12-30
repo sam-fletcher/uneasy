@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { compoundOnly, styleOf, winning } from '../shared/cssTestKit';
 import NotificationsSection from './NotificationsSection.svelte';
 import EveryMutedLine from './EveryMutedLine.svelte';
-import type { PushState } from '#lib/push.js';
-import type { InstallRowState } from '#lib/install.js';
+import type { PushState } from '#lib/notifications/push.js';
+import type { InstallRowState } from '#lib/notifications/install.js';
 
 /*
  * What the section says in each state (DECISIONS, "Quieter reminders" and "Notification

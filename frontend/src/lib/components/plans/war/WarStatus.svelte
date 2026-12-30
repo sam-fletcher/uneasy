@@ -31,7 +31,7 @@
 	import type { Asset, Plan, Player, WarStateResponse } from '#lib/api/index.js';
 	import Buffet from '../shared/Buffet.svelte';
 	import { WAR_BUFFET } from '#lib/plans/buffets.js';
-	import { sideLeaderSlot } from '#lib/warText.js';
+	import { sideLeaderSlot } from '#lib/war/warText.js';
 	import WarJoin from './WarJoin.svelte';
 
 	let {

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { render } from 'svelte/server';
 import { parse } from 'svelte/compiler';
 import TrackBoard from './phases/prologue/TrackBoard.svelte';
-import { marksOf } from '#lib/projectedRankings.js';
+import { marksOf } from '#lib/record/projectedRankings.js';
 import type { Player, PrologueScore, Ranking } from '#lib/api/index.js';
 
 /*

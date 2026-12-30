@@ -34,9 +34,9 @@
 <script lang="ts">
 	import '#lib/components/shared/inlineText.css';
 	import type { Player } from '#lib/api/index.js';
-	import { playerColor } from '#lib/playerColor.js';
+	import { playerColor } from '#lib/players/playerColor.js';
 	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
-	import { useReader } from '#lib/screenPlayerContext.js';
+	import { useReader } from '#lib/plans/screenPlayerContext.js';
 
 	type Who = Pick<Player, 'id' | 'display_name' | 'token_color' | 'seat_order'>;
 

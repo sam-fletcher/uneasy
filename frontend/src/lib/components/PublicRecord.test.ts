@@ -3,7 +3,7 @@ import { render } from 'svelte/server';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import PublicRecord from './PublicRecord.svelte';
-import type { Tapped } from '#lib/recordJump.svelte.js';
+import type { Tapped } from '#lib/record/recordJump.svelte.js';
 import { declarations, styleOf } from './shared/cssTestKit';
 import type { GamePhase, Plan, Player, RecordRow, SceneEntry } from '#lib/api/index.js';
 

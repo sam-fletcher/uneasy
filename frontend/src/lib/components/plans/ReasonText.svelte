@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import type { Player } from '#lib/api/index.js';
-	import type { ReasonPart } from '#lib/planRows.js';
+	import type { ReasonPart } from '#lib/plans/planRows.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 
 	interface Props {

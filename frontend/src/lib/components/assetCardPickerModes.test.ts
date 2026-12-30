@@ -3,9 +3,9 @@ import { render } from 'svelte/server';
 import AssetCardSelectable from './AssetCardSelectable.svelte';
 import CardPicker from './plans/CardPicker.svelte';
 import SceneSetupForm from './SceneSetupForm.svelte';
-import { SECRET_COUNTS_KEY } from '#lib/secretCountsContext.js';
-import { screenContext } from '#lib/screenPlayerContext.js';
-import { playerColor } from '#lib/playerColor.js';
+import { SECRET_COUNTS_KEY } from '#lib/assets/secretCountsContext.js';
+import { screenContext } from '#lib/plans/screenPlayerContext.js';
+import { playerColor } from '#lib/players/playerColor.js';
 import type { Asset, Marginalium, Player } from '#lib/api/index.js';
 
 /*

@@ -95,19 +95,19 @@ func clientEventNames(t *testing.T) map[string]bool {
 	t.Helper()
 	names := map[string]bool{}
 
-	wsText := readRepoFile(t, "frontend/src/lib/ws.ts")
+	wsText := readRepoFile(t, "frontend/src/lib/sync/ws.ts")
 	block := eventTypesBlock.FindStringSubmatch(wsText)
 	if block == nil {
-		t.Fatal("frontend/src/lib/ws.ts: no EventTypes object found; the test's pattern needs updating")
+		t.Fatal("frontend/src/lib/sync/ws.ts: no EventTypes object found; the test's pattern needs updating")
 	}
 	wsNames := eventTypesEntry.FindAllStringSubmatch(block[1], -1)
 	if len(wsNames) == 0 {
-		t.Fatal("frontend/src/lib/ws.ts: EventTypes has no entries; the test's pattern needs updating")
+		t.Fatal("frontend/src/lib/sync/ws.ts: EventTypes has no entries; the test's pattern needs updating")
 	}
 	// Every line that is not blank or a comment must have been read as an entry; a line
 	// the pattern missed would otherwise leave its event unchecked and the test green.
 	if lines := eventTypesLines(block[1]); lines != len(wsNames) {
-		t.Fatalf("frontend/src/lib/ws.ts: EventTypes has %d entry lines but the test read %d; "+
+		t.Fatalf("frontend/src/lib/sync/ws.ts: EventTypes has %d entry lines but the test read %d; "+
 			"an entry in a form the pattern does not match is going unchecked", lines, len(wsNames))
 	}
 	for _, m := range wsNames {

@@ -22,7 +22,7 @@
 -->
 <script lang="ts">
 	import '#lib/components/shared/chip.css';
-	import { provideNameInControl } from '#lib/assetPeek.svelte.js';
+	import { provideNameInControl } from '#lib/peek/assetPeek.svelte.js';
 	import type { Snippet } from 'svelte';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
 

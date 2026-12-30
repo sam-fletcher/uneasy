@@ -6,7 +6,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { provideNameInControl } from '#lib/assetPeek.svelte.js';
+	import { provideNameInControl } from '#lib/peek/assetPeek.svelte.js';
 
 	const { active = true, children }: { active?: boolean; children: Snippet } = $props();
 

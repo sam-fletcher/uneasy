@@ -10,7 +10,7 @@ import { shouldFetchSecretDraft } from './rumors/shared';
 import ThingsWeShare from './liaise/ThingsWeShare.svelte';
 import BoutsPhase from './duel/BoutsPhase.svelte';
 import DiceRollPanel from '../DiceRollPanel.svelte';
-import { SECRET_COUNTS_KEY } from '#lib/secretCountsContext.js';
+import { SECRET_COUNTS_KEY } from '#lib/assets/secretCountsContext.js';
 import { clStateOf, liaiseSeats } from './liaise/shared';
 import ClandestinelyLiaisePanel from './ClandestinelyLiaisePanel.svelte';
 import type { PlanContext } from './types';
