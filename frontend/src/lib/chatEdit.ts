@@ -11,15 +11,20 @@
 //      "@Name" and each `#<@a:ID>` as "#Name", as the message box does after a
 //      pick, and remembers what
 //      each name stands for so that Save can turn them back, exactly as a send does
-//      (`applyPickedMentions`). A name the player edits stays plain text.
+//      (`applyPickedMentions`). A name the player retypes is plain text; one picked
+//      from the list is linked or pinged. When the words read as they opened, each
+//      opening link or ping stands again (`editPicks`).
 //   3. COPY TEXT: the message as it is drawn, tokens as names, Says in its quotes.
 
 import type { Asset, ChatPost, Game, Player } from '#lib/api/index.js';
 import {
+	applyPickedMentions,
+	standsAt,
 	asVoice,
 	mentionToken,
 	parseMentionSegments,
 	saysFrame,
+	trimmedWords,
 	type MentionSegment,
 	type PickedMention,
 	type Voice,
@@ -145,6 +150,74 @@ export function namesForEdit(
 		text += shown;
 	}
 	return { text, picks };
+}
+
+/**
+ * What an edit was opened on: the words the field showed (blanks at either end
+ * gone), the picks that turn those words back into tokens, and the stored body.
+ */
+export interface EditBase {
+	words: string;
+	picks: PickedMention[];
+	stored: string;
+}
+
+/** The base of an edit that opened on `stored`, showing `text` with `picks` (from `namesForEdit`). */
+export function editBaseOf(stored: string, text: string, picks: PickedMention[]): EditBase {
+	const t = trimmedWords(text, picks);
+	return { words: t.words, picks: t.picks, stored: stored.trim() };
+}
+
+function samePick(a: PickedMention, b: PickedMention): boolean {
+	return a.text === b.text && a.token === b.token && a.at === b.at;
+}
+
+function samePicks(a: PickedMention[], b: PickedMention[]): boolean {
+	return a.length === b.length && a.every((p, i) => samePick(p, b[i]));
+}
+
+/**
+ * The picks an edit would send. Once the words differ from the opening, they are the
+ * field's own, exactly as main sends them: `applyPickedMentions` uses a pick with no
+ * place, or one that no longer stands, for a matching name that no other pick claims,
+ * so the picks are not filtered here. With the words as they opened, each opening pick
+ * stands at its place whatever the field holds there, so an untouched edit is
+ * unchanged; a pick the player made there (another asset of the same name) replaces
+ * it, and a new pick counts only where it stands whole (`standsAt`).
+ */
+export function editPicks(
+	value: { body: string; picks: PickedMention[] },
+	base: EditBase,
+): { words: string; picks: PickedMention[] } {
+	const now = trimmedWords(value.body, value.picks);
+	if (now.words !== base.words) return now;
+	const stands = now.picks.filter((p) => standsAt(now.words, p));
+	const atOpening = new Set(base.picks.map((b) => b.at));
+	return {
+		words: now.words,
+		picks: [
+			...base.picks.map((b) => stands.find((p) => p.at === b.at) ?? b),
+			...stands.filter((p) => !atOpening.has(p.at)),
+		],
+	};
+}
+
+/** The body Save sends for an edit: the words with each name turned back into its token. */
+export function editWire(value: { body: string; picks: PickedMention[] }, base: EditBase): string {
+	const sent = editPicks(value, base);
+	return applyPickedMentions(sent.words, sent.picks);
+}
+
+/**
+ * Whether an edit changes what is stored, which is what Save and a kept draft
+ * both ask. With the words as they opened, it changes only when the picks it
+ * would send differ from the opening ones: a name pointed somewhere else. Any
+ * other words are a change.
+ */
+export function editChanged(value: { body: string; picks: PickedMention[] }, base: EditBase): boolean {
+	const sent = editPicks(value, base);
+	if (sent.words !== base.words) return true;
+	return !samePicks(sent.picks, base.picks);
 }
 
 // ── Copy text ────────────────────────────────────────────────────────────────

@@ -78,7 +78,17 @@
 	import { pressSeeTheDice, rollLine } from '#lib/rollLine.js';
 	import type { RollsSeen } from '#lib/rollsSeen.svelte.js';
 	import { claimLineWords, claimNoteWords, orphanClaimLines, readClaim, type ClaimLine } from '#lib/prologueClaim.js';
-	import { copyTextOf, latestOwnID, messageRights, namesForEdit } from '#lib/chatEdit.js';
+	import {
+		copyTextOf,
+		editBaseOf,
+		editChanged,
+		editPicks,
+		editWire,
+		latestOwnID,
+		messageRights,
+		namesForEdit,
+		type EditBase,
+	} from '#lib/chatEdit.js';
 	import { longPress } from '#lib/longPress.js';
 	import { useChatOutbox } from '#lib/chatOutboxState.svelte.js';
 	import { drawOrder, standInID, standInPost, unsentRows } from '#lib/chatUnsent.js';
@@ -1443,8 +1453,9 @@
 		 *  without one has neither, and an edit leaves its voice alone. */
 		hasVoice: boolean;
 		voice: Voice;
-		/** As the edit began: a Save that changes neither is a Cancel (no "(edited)"). */
-		origBody: string;
+		/** As the edit began: a Save that changes neither the words nor what they
+		 *  send is a Cancel (no "(edited)"). See `editChanged`. */
+		base: EditBase;
 		origVoice: Voice;
 		saving: boolean;
 		error: string;
@@ -1477,7 +1488,7 @@
 			picks: saved?.picks ?? names,
 			hasVoice: v != null,
 			voice: v ?? 'says',
-			origBody: text.trim(),
+			base: editBaseOf(post.body, text, names),
 			origVoice: v ?? 'says',
 			saving: false,
 			error: '',
@@ -1498,9 +1509,11 @@
 	const editKey = (postID: number) => savedKey(textOwner(), `game:chatedit:${postID}`);
 	$effect(() => {
 		if (!editing) return;
-		const { postID, body, picks: names, origBody } = editing;
-		const unsaved = body.trim() === origBody ? null : JSON.stringify({ body, picks: names });
-		writeSaved(editKey(postID), unsaved, origBody);
+		const { postID, body, picks: names, base } = editing;
+		// Kept when the edit would change what is sent, not only the words: a name
+		// picked from the list is a change the words alone do not show.
+		const unsaved = editChanged({ body, picks: names }, base) ? JSON.stringify({ body, picks: names }) : null;
+		writeSaved(editKey(postID), unsaved, base.words);
 	});
 
 	function cancelEdit() {
@@ -1511,11 +1524,12 @@
 	async function saveEdit() {
 		const ed = editing;
 		if (!ed || ed.saving) return;
-		const { words: body, picks: names } = trimmedWords(ed.body, ed.picks);
+		const { words: body } = editPicks({ body: ed.body, picks: ed.picks }, ed.base);
 		if (!body) return;
 		// Nothing changed: leave as a Cancel would. Saving it would stamp "(edited)" on
-		// words that are the same.
-		if (body === ed.origBody && (!ed.hasVoice || ed.voice === ed.origVoice)) {
+		// words, or names, that are the same.
+		const changed = editChanged({ body: ed.body, picks: ed.picks }, ed.base);
+		if (!changed && (!ed.hasVoice || ed.voice === ed.origVoice)) {
 			if (editing?.postID === ed.postID) editing = null;
 			return;
 		}
@@ -1525,7 +1539,8 @@
 		const key = editKey(ed.postID);
 		try {
 			// The names go back to tokens exactly as a send does it.
-			const wire = applyPickedMentions(body, names);
+			// Only the voice changed: the stored body goes back as it is, so no name is rebuilt.
+			const wire = changed ? editWire({ body: ed.body, picks: ed.picks }, ed.base) : ed.base.stored;
 			const { post } = await editPlayerPost(gameID, ed.postID, wire, {
 				voice: ed.hasVoice ? ed.voice : null,
 			});

@@ -1,15 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import type { Asset, ChatPost, Player } from '#lib/api/index.js';
-import { applyPickedMentions } from '#lib/chatMentions.js';
+import {
+	applyPickedMentions,
+	movePicks,
+	shiftPicks,
+	standsAt,
+	trimmedWords,
+	type PickedMention,
+} from '#lib/chatMentions.js';
 import {
 	chatWindowOf,
 	copyTextOf,
+	editBaseOf,
+	editChanged,
+	editPicks,
+	editWire,
 	latestOwnID,
 	isChatMessage,
 	messageRights,
 	namesForEdit,
 	DELETE_CLOSED,
 	EDIT_CLOSED,
+	type EditBase,
 } from './chatEdit';
 
 const player = (id: number, name: string): Player =>
@@ -183,6 +195,102 @@ describe('names for the edit field', () => {
 	});
 });
 
+describe('an edit is changed when what it sends differs', () => {
+	// Opened on `stored`, then the field as the player leaves it.
+	const opened = (stored: string, ps: Player[] = players, as: Asset[] = assets) => {
+		const { text, picks } = namesForEdit(stored, ps, as);
+		return { base: editBaseOf(stored, text, picks), text, picks };
+	};
+
+	it('is unchanged when opened and saved untouched, for every kind of name', () => {
+		const renamedBram = { id: 20, owner_id: 3, name: 'Lord Bram the Bold' } as unknown as Asset;
+		const bodies = [
+			'plain words',
+			'<@p:2> and <@a:20>, #<@a:20>',
+			// A plain "@Wren" beside a pinged one: the send rule would ping it, so it must not count as changed.
+			'<@p:2> and @Wren',
+			// A player who has left, a destroyed asset, and a token nobody here knows.
+			'<@p:99>, #<@a:98> and <@x:1>',
+			// A name changed since the post was written.
+			'<@p:2> then #<@a:20>',
+		];
+		for (const stored of bodies) {
+			const renamed = stored.includes('<@a:20>') ? [renamedBram] : assets;
+			const { base, text, picks } = opened(stored, players, renamed);
+			expect(editChanged({ body: text, picks }, base), stored).toBe(false);
+		}
+		// Wren has left the table: her name is drawn as unknown, and Save puts the token back.
+		const left = opened('<@p:2> bows.', [player(1, 'Ash')]);
+		expect(editChanged({ body: left.text, picks: left.picks }, left.base)).toBe(false);
+	});
+
+	it('is unchanged when only blanks at either end are typed', () => {
+		const { base, picks } = opened('<@p:2> hi');
+		expect(editChanged({ body: '  @Wren hi  ', picks: shiftPicks(picks, 2) }, base)).toBe(false);
+		expect(editChanged({ body: '@Wren hi\n', picks }, base)).toBe(false);
+	});
+
+	it('is changed when a name is picked from the list over plain words of the same text', () => {
+		// "#The Mill" typed by hand goes as plain text; the player picks The Mill while editing.
+		const mill = [{ id: 30, owner_id: 3, name: 'The Mill' } as unknown as Asset];
+		const { base } = opened('#The Mill', players, mill);
+		const picked = { body: '#The Mill ', picks: [{ text: '#The Mill', token: '#<@a:30>', at: 0 }] };
+		expect(editChanged(picked, base)).toBe(true);
+		expect(applyPickedMentions('#The Mill', picked.picks)).toBe('#<@a:30>');
+	});
+
+	it('is changed when a ping is picked over a plain "@name"', () => {
+		const { base } = opened('hi @Wren');
+		const picked = { body: 'hi @Wren', picks: [{ text: '@Wren', token: '<@p:2>', at: 3 }] };
+		expect(editChanged(picked, base)).toBe(true);
+	});
+
+	it('is changed when the other of two assets with one name is picked', () => {
+		const twins = [
+			{ id: 21, owner_id: 3, name: 'The Mill' },
+			{ id: 22, owner_id: 3, name: 'The Mill' },
+		] as unknown as Asset[];
+		const { base, text, picks } = opened('#<@a:21>', players, twins);
+		expect(text).toBe('#The Mill');
+		expect(editChanged({ body: text, picks }, base)).toBe(false);
+		const repicked = [{ text: '#The Mill', token: '#<@a:22>', at: 0 }];
+		expect(editChanged({ body: '#The Mill', picks: repicked }, base)).toBe(true);
+	});
+
+	it('is changed when the words change', () => {
+		const { base, picks } = opened('<@p:2> hi');
+		expect(editChanged({ body: '@Wren hello', picks }, base)).toBe(true);
+	});
+
+	it('is unchanged when a retyped letter brings the same words back and the pick was dropped', () => {
+		// The field drops a pick whose text was broken; the words read as they opened.
+		const { base } = opened('<@p:2> hi');
+		expect(editChanged({ body: '@Wren hi', picks: [] }, base)).toBe(false);
+		expect(editPicks({ body: '@Wren hi', picks: [] }, base).picks).toEqual(base.picks);
+	});
+
+	it('is changed while a retyped letter has not brought the name back', () => {
+		const { base } = opened('<@p:2> hi');
+		expect(editChanged({ body: '@Wrn hi', picks: [] }, base)).toBe(true);
+	});
+
+	it('keeps a lost name and applies a re-made pick on the other, when the words read as opened', () => {
+		const { base } = opened('<@p:2> and <@a:20>');
+		const bram = base.picks[1];
+		const sent = editPicks(
+			{ body: '@Wren and @Lord Bram', picks: [{ text: '@Lord Bram', token: '<@a:21>', at: bram.at }] },
+			base,
+		);
+		expect(applyPickedMentions(sent.words, sent.picks)).toBe('<@p:2> and <@a:21>');
+		expect(
+			editChanged(
+				{ body: '@Wren and @Lord Bram', picks: [{ text: '@Lord Bram', token: '<@a:21>', at: bram.at }] },
+				base,
+			),
+		).toBe(true);
+	});
+});
+
 describe('copy text, as shown', () => {
 	const copy = (body: string, voice: ChatPost['voice'], inCharacter = true) =>
 		copyTextOf({ body, voice }, inCharacter, 'Lord Bram', players, assets);
@@ -208,5 +316,583 @@ describe('copy text, as shown', () => {
 
 	it('ignores a voice on table-talk', () => {
 		expect(copy('just talk', 'says', false)).toBe('just talk');
+	});
+});
+
+// ── An edit, row by row: what the field holds after each change, and what Save sends ──
+
+const millSmall = { id: 30, owner_id: 3, name: 'The Mill' } as unknown as Asset;
+const millTwin = { id: 32, owner_id: 3, name: 'The Mill' } as unknown as Asset;
+const bramTwin = { id: 21, owner_id: 3, name: 'Lord Bram' } as unknown as Asset;
+const millhouse = { id: 124, owner_id: 3, name: 'The Millhouse' } as unknown as Asset;
+const ravensmoor = { id: 10, owner_id: 3, name: 'The Mill at Ravensmoor' } as unknown as Asset;
+const wrenna = player(4, 'Wrenna');
+const tablePlayers = [...players, wrenna];
+const tableAssets = [...assets, millSmall, millTwin, bramTwin, millhouse, ravensmoor];
+
+type Typed = { text: string; picks: PickedMention[] };
+/** A change the player makes in the field, as ComposerField makes it: the real
+ *  movePicks, then keepPicks' filter (a pick stays while its own text is in the box). */
+type Step = { after: string; caret: number } | { pick: PickedMention; start: number; end: number };
+
+function runSteps(start: Typed, steps: Step[]): Typed {
+	let { text, picks } = start;
+	for (const st of steps) {
+		if ('pick' in st) {
+			// A name picked from the list replaces what was typed there, with a space after it.
+			// As ComposerField's pickMention does, a pick already at that place goes.
+			const after = text.slice(0, st.start) + st.pick.text + ' ' + text.slice(st.end);
+			const caret = st.start + st.pick.text.length + 1;
+			const moved = movePicks(text, after, caret, picks).filter((p) => p.at !== st.start && after.includes(p.text));
+			picks = [...moved, { text: st.pick.text, token: st.pick.token, at: st.start }];
+			text = after;
+		} else {
+			picks = movePicks(text, st.after, st.caret, picks).filter((p) => st.after.includes(p.text));
+			text = st.after;
+		}
+	}
+	return { text, picks };
+}
+
+type Row = {
+	name: string;
+	stored: string;
+	opening: string;
+	/** The draft's picks, saved before places were kept: no `at`. */
+	draft?: true;
+	steps: Step[];
+	/** Whether the edit changes what is stored, and the body Save puts on the post. */
+	changed: boolean;
+	saved: string;
+};
+
+const wren = (text: string, caret: number): Step => ({ after: text, caret });
+/** Typing `typed` at `caret`, one character a step, as the field sees it. */
+function typedOut(text: string, caret: number, typed: string): Step[] {
+	let cur = text;
+	let at = caret;
+	const out: Step[] = [];
+	for (const c of typed) {
+		cur = cur.slice(0, at) + c + cur.slice(at);
+		at++;
+		out.push({ after: cur, caret: at });
+	}
+	return out;
+}
+/** Deleting `n` characters back from `caret`, one a step (Backspace). */
+function backOut(text: string, caret: number, n: number): Step[] {
+	let cur = text;
+	let at = caret;
+	const out: Step[] = [];
+	for (let i = 0; i < n; i++) {
+		cur = cur.slice(0, at - 1) + cur.slice(at);
+		at--;
+		out.push({ after: cur, caret: at });
+	}
+	return out;
+}
+const milled = { text: '#The Mill', token: '#<@a:30>' };
+const milledTwin = { text: '#The Mill', token: '#<@a:32>' };
+
+/** An opening pick, as its place and token: what an unchanged edit must still hold. */
+const pickKey = (p: PickedMention) => `${p.at}:${p.token}`;
+
+const rows: Row[] = [
+	{
+		name: 'untouched',
+		stored: '<@p:2> and <@a:20>',
+		opening: '@Wren and @Lord Bram',
+		steps: [],
+		changed: false,
+		saved: '<@p:2> and <@a:20>',
+	},
+	{
+		name: 'blanks at either end',
+		stored: '<@p:2> and <@a:20>',
+		opening: '@Wren and @Lord Bram',
+		steps: [
+			wren(' @Wren and @Lord Bram', 1),
+			wren('  @Wren and @Lord Bram', 2),
+			wren('  @Wren and @Lord Bram ', 23),
+			wren('  @Wren and @Lord Bram  ', 24),
+		],
+		changed: false,
+		saved: '<@p:2> and <@a:20>',
+	},
+	{
+		name: 'one letter deleted and retyped',
+		stored: '<@p:2> and <@a:20>',
+		opening: '@Wren and @Lord Bram',
+		steps: [wren('@Wen and @Lord Bram', 2), wren('@Wren and @Lord Bram', 3)],
+		changed: false,
+		saved: '<@p:2> and <@a:20>',
+	},
+	{
+		name: 'one letter replaced, then replaced back',
+		stored: '<@p:2> and <@a:20>',
+		opening: '@Wren and @Lord Bram',
+		steps: [
+			wren('@Wen and @Lord Bram', 2),
+			wren('@Wxen and @Lord Bram', 3),
+			wren('@Wen and @Lord Bram', 2),
+			wren('@Wren and @Lord Bram', 3),
+		],
+		changed: false,
+		saved: '<@p:2> and <@a:20>',
+	},
+	{
+		name: 'one letter selected and retyped (one edit, the same text)',
+		stored: '<@p:2> and <@a:20>',
+		opening: '@Wren and @Lord Bram',
+		steps: [wren('@Wren and @Lord Bram', 3)],
+		changed: false,
+		saved: '<@p:2> and <@a:20>',
+	},
+	{
+		name: 'same name twice, the first retyped',
+		stored: '<@p:2> and <@p:2>',
+		opening: '@Wren and @Wren',
+		steps: [wren('@Wen and @Wren', 2), wren('@Wren and @Wren', 3)],
+		changed: false,
+		saved: '<@p:2> and <@p:2>',
+	},
+	{
+		name: 'same name twice, the second one plain',
+		stored: '<@p:2> and @Wren',
+		opening: '@Wren and @Wren',
+		steps: [wren('@Wen and @Wren', 2), wren('@Wren and @Wren', 3)],
+		changed: false,
+		saved: '<@p:2> and @Wren',
+	},
+	{
+		name: 'one name containing another: the longer retyped',
+		stored: '<@p:2> and <@p:4>',
+		opening: '@Wren and @Wrenna',
+		steps: [wren('@Wren and @Wrenn', 16), wren('@Wren and @Wrenna', 17)],
+		changed: false,
+		saved: '<@p:2> and <@p:4>',
+	},
+	{
+		name: 'one name containing another: the shorter retyped',
+		stored: '<@p:2> and <@p:4>',
+		opening: '@Wren and @Wrenna',
+		steps: [wren('@Wrn and @Wrenna', 3), wren('@Wren and @Wrenna', 4)],
+		changed: false,
+		saved: '<@p:2> and <@p:4>',
+	},
+	{
+		name: 'a draft whose picks have no place, retyped',
+		stored: '<@p:2> and <@a:20>',
+		opening: '@Wren and @Lord Bram',
+		draft: true,
+		steps: [wren('@Wen and @Lord Bram', 2), wren('@Wren and @Lord Bram', 3)],
+		changed: false,
+		saved: '<@p:2> and <@a:20>',
+	},
+	{
+		name: 'a plain name then picked',
+		stored: '#The Mill',
+		opening: '#The Mill',
+		steps: [{ pick: milled, start: 0, end: 9 }],
+		changed: true,
+		saved: '#<@a:30>',
+	},
+	{
+		name: 'a picked name with one letter selected and retyped: still saves the pick',
+		stored: '#The Mill',
+		opening: '#The Mill',
+		steps: [{ pick: milled, start: 0, end: 9 }, wren('#The Mill ', 8)],
+		changed: true,
+		saved: '#<@a:30>',
+	},
+	{
+		name: 'the other of two same-named assets picked',
+		stored: '#<@a:30>',
+		opening: '#The Mill',
+		steps: [wren('#', 1), wren('#The Mi', 7), { pick: milledTwin, start: 0, end: 7 }],
+		changed: true,
+		saved: '#<@a:32>',
+	},
+	{
+		name: 'two names, one lost to a retyped letter and one re-pointed',
+		stored: '<@p:2> and <@a:20>',
+		opening: '@Wren and @Lord Bram',
+		steps: [
+			wren('@Wen and @Lord Bram', 2),
+			wren('@Wren and @Lord Bram', 3),
+			wren('@Wren and @', 11),
+			{ pick: { text: '@Lord Bram', token: '<@a:21>' }, start: 10, end: 11 },
+		],
+		changed: true,
+		saved: '<@p:2> and <@a:21>',
+	},
+	{
+		name: 'two same-named assets swapped',
+		stored: '#<@a:30> and #<@a:32>',
+		opening: '#The Mill and #The Mill',
+		steps: [
+			wren('and #The Mill', 0),
+			{ pick: milledTwin, start: 0, end: 0 },
+			wren('#The Mill and ', 14),
+			{ pick: milled, start: 14, end: 14 },
+		],
+		changed: true,
+		saved: '#<@a:32> and #<@a:30>',
+	},
+	{
+		name: 'a linked name re-pointed to another of the same name, one letter selected and retyped inside it',
+		stored: '#<@a:30>',
+		opening: '#The Mill',
+		steps: [wren('#', 1), wren('#The Mi', 7), { pick: milledTwin, start: 0, end: 7 }, wren('#The Mill ', 8)],
+		changed: true,
+		saved: '#<@a:32>',
+	},
+	{
+		name: 'the same name twice, the second re-pointed to the other, a letter of it deleted and typed back',
+		stored: '#<@a:30> and #<@a:30>',
+		opening: '#The Mill and #The Mill',
+		steps: [
+			wren('#The Mill and ', 14),
+			{ pick: milledTwin, start: 14, end: 14 },
+			wren('#The Mill and #The Mi ', 22),
+			wren('#The Mill and #The Mill ', 23),
+		],
+		changed: false,
+		saved: '#<@a:30> and #<@a:30>',
+	},
+	{
+		name: 'two same-named things, the second re-pointed to the first, a letter of it deleted and typed back',
+		stored: '#<@a:30> and #<@a:32>',
+		opening: '#The Mill and #The Mill',
+		steps: [
+			wren('#The Mill and ', 14),
+			{ pick: milled, start: 14, end: 14 },
+			wren('#The Mill and #The Mi ', 22),
+			wren('#The Mill and #The Mill ', 23),
+		],
+		changed: false,
+		saved: '#<@a:30> and #<@a:32>',
+	},
+	{
+		name: 'words changed elsewhere as well (as main saves them)',
+		stored: '<@p:2> and <@a:20>',
+		opening: '@Wren and @Lord Bram',
+		steps: [wren('hi @Wren and @Lord Bram', 3), wren('hi @Wren and @Lord Bram!', 24)],
+		changed: true,
+		saved: 'hi <@p:2> and <@a:20>!',
+	},
+	{
+		name: 'words changed and a name re-pointed in the same edit: both are sent',
+		stored: '#<@a:30>',
+		opening: '#The Mill',
+		steps: [wren('#The Mill!', 9), { pick: milledTwin, start: 0, end: 9 }],
+		changed: true,
+		saved: '#<@a:32> !',
+	},
+	{
+		name: 'a link to The Millhouse, The Mill picked by mistake, the space taken back and "house" typed: the link stays',
+		stored: '#<@a:124>',
+		opening: '#The Millhouse',
+		steps: [
+			{ after: '#The Mill', caret: 9 },
+			{ pick: milled, start: 0, end: 9 },
+			{ after: '#The Mill', caret: 9 },
+			{ after: '#The Millh', caret: 10 },
+			{ after: '#The Millho', caret: 11 },
+			{ after: '#The Millhou', caret: 12 },
+			{ after: '#The Millhous', caret: 13 },
+			{ after: '#The Millhouse', caret: 14 },
+		],
+		changed: false,
+		saved: '#<@a:124>',
+	},
+	{
+		name: 'plain "hi @Wrens", Wren picked, the space taken back and the "s" typed again: nothing is picked',
+		stored: 'hi @Wrens',
+		opening: 'hi @Wrens',
+		steps: [
+			wren('hi @Wre', 7),
+			{ pick: { text: '@Wren', token: '<@p:2>' }, start: 3, end: 7 },
+			wren('hi @Wren', 8),
+			wren('hi @Wrens', 9),
+		],
+		changed: false,
+		saved: 'hi @Wrens',
+	},
+	{
+		name: 'two same-named assets: the first\'s letter deleted and typed back, then " ok" typed: both links are sent',
+		stored: '#<@a:30> and #<@a:32>',
+		opening: '#The Mill and #The Mill',
+		steps: [
+			{ after: '#The Mil and #The Mill', caret: 8 },
+			{ after: '#The Mill and #The Mill', caret: 9 },
+			{ after: '#The Mill and #The Mill ', caret: 24 },
+			{ after: '#The Mill and #The Mill o', caret: 25 },
+			{ after: '#The Mill and #The Mill ok', caret: 26 },
+		],
+		changed: true,
+		saved: '#<@a:30> and #<@a:32> ok',
+	},
+	{
+		name: 'a draft whose picks have no place, words changed: the plain name is sent as main sends it',
+		stored: 'hi <@p:2>',
+		opening: 'hi @Wren',
+		draft: true,
+		steps: [wren('hi @Wren ', 9), wren('hi @Wren o', 10), wren('hi @Wren ok', 11)],
+		changed: true,
+		saved: 'hi <@p:2> ok',
+	},
+	{
+		name: 'a link to Wren followed by "s" (a plain word), untouched: unchanged',
+		stored: 'hi <@p:2>s',
+		opening: 'hi @Wrens',
+		steps: [],
+		changed: false,
+		saved: 'hi <@p:2>s',
+	},
+	{
+		name: 'a link to The Mill at Ravensmoor, retyped as "#The Mi", The Mill picked, "at Ravensmoor" typed: the pick counts',
+		stored: '#<@a:10>',
+		opening: '#The Mill at Ravensmoor',
+		steps: [
+			...typedOut('', 0, '#The Mi'),
+			{ pick: milled, start: 0, end: 7 },
+			...typedOut('#The Mill ', 10, 'at Ravensmoor'),
+		],
+		changed: true,
+		saved: '#<@a:30> at Ravensmoor',
+	},
+	{
+		name: 'a re-point alone, the plain "@Wren" beside it: the plain name is sent as a ping, as main sends it for changed words',
+		stored: '<@p:2> and @Wren and #<@a:30>',
+		opening: '@Wren and @Wren and #The Mill',
+		steps: [{ pick: milledTwin, start: 20, end: 29 }],
+		changed: true,
+		saved: '<@p:2> and <@p:2> and #<@a:32>',
+	},
+	{
+		name: "a link to The Mill cut and retyped at the other end, the other Mill sharing its name: both links are sent (main sends nothing; the reader's like-names case)",
+		stored: '#<@a:30> and #<@a:32>',
+		opening: '#The Mill and #The Mill',
+		steps: [
+			...backOut('#The Mill and #The Mill', 23, 14),
+			{ after: '#The Mill', caret: 0 },
+			...typedOut('#The Mill', 0, '#The Mill and '),
+		],
+		changed: true,
+		saved: '#<@a:30> and #<@a:30>',
+	},
+];
+
+describe('an edit, row by row: what the field holds and what Save sends', () => {
+	for (const row of rows) {
+		it(row.name, () => {
+			const { text, picks } = namesForEdit(row.stored, tablePlayers, tableAssets);
+			expect(text).toBe(row.opening);
+			const base = editBaseOf(row.stored, text, picks);
+			const start: Typed = { text, picks: row.draft ? picks.map(({ at: _at, ...p }) => p) : picks };
+			const end = runSteps(start, row.steps);
+			const value = { body: end.text, picks: end.picks };
+			expect(editChanged(value, base)).toBe(row.changed);
+			if (row.changed) expect(editWire(value, base)).toBe(row.saved);
+			// Unchanged: Save sends the stored body, so what is checked is the picks the edit holds.
+			else expect(editPicks(value, base).picks.map(pickKey)).toEqual(base.picks.map(pickKey));
+		});
+	}
+});
+
+// ── A generated sweep: random sequences of the real steps, from a fixed seed ──
+
+/** A small seeded generator (mulberry32), so every run makes the same sequences. */
+function seeded(seed: number): () => number {
+	let a = seed >>> 0;
+	return () => {
+		a = (a + 0x6d2b79f5) >>> 0;
+		let t = a;
+		t = Math.imul(t ^ (t >>> 15), t | 1);
+		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+
+// The sweep's assets: the rows' table without the Ravensmoor asset, so the sweep's sequences stay the same.
+const sweepAssets = [...assets, millSmall, millTwin, bramTwin, millhouse];
+const sweepOptions: PickedMention[] = [
+	...tablePlayers.map((p) => ({ text: `@${p.display_name}`, token: `<@p:${p.id}>` })),
+	...sweepAssets.flatMap((a) => [
+		{ text: `@${a.name}`, token: `<@a:${a.id}>` },
+		{ text: `#${a.name}`, token: `#<@a:${a.id}>` },
+	]),
+];
+/** Bodies as a player may have sent them: links, pings, one name twice, one name beginning another, a plain duplicate. */
+const sweepStored = [
+	'<@p:2> and <@a:20>',
+	'#<@a:124>',
+	'#<@a:30> and #<@a:32>',
+	'<@p:2> and <@p:4>',
+	'<@p:2> and @Wren',
+	'hi <@p:2> and <@p:2>',
+	'<@p:3> and #<@a:30>',
+	'#<@a:30> and #<@a:124>',
+	'hi <@p:2>s',
+];
+const sweepChars = [...'Millhouse Wren bob#@!s'];
+const sweepFragments = [
+	'#The Mill',
+	'#The Millhouse',
+	'#The Mi',
+	'@bob',
+	'@bobs',
+	'hi @Wren',
+	'@Wren',
+	'#Lord Bram',
+	'hi ',
+	' ',
+];
+const sweepWords = ['house', 's', 'na', 'ouse', 'The ', '!', ' @Wren', '#The Mill', 'bob'];
+
+/** Random steps as the field makes them, with a caret that moves as typing does: typing goes in at it, a backspace takes the
+ *  letter before it, a pick replaces the symbol up to it, and the caret now and then jumps (a click, the arrows). */
+function sweepSteps(opened: string, rand: () => number): Step[] {
+	const pickIndex = (n: number) => Math.floor(rand() * n);
+	const steps: Step[] = [];
+	let cur = opened;
+	let caret = cur.length;
+	const insert = (at: number, str: string) => {
+		cur = cur.slice(0, at) + str + cur.slice(at);
+	};
+	const count = 1 + pickIndex(10);
+	for (let i = 0; i < count; i++) {
+		const roll = rand();
+		if (roll < 0.2) {
+			insert(caret, sweepChars[pickIndex(sweepChars.length)]);
+			caret++;
+			steps.push({ after: cur, caret });
+		} else if (roll < 0.35) {
+			// A word, typed one letter at a time.
+			for (const ch of sweepWords[pickIndex(sweepWords.length)]) {
+				insert(caret, ch);
+				caret++;
+				steps.push({ after: cur, caret });
+			}
+		} else if (roll < 0.5) {
+			if (caret === 0) continue;
+			cur = cur.slice(0, caret - 1) + cur.slice(caret);
+			caret--;
+			steps.push({ after: cur, caret });
+		} else if (roll < 0.6) {
+			// A selection typed over with one letter: often the same letter, which changes no words.
+			if (cur.length === 0) continue;
+			const s = pickIndex(cur.length);
+			const same = rand() < 0.5;
+			const len = same ? 1 : 1 + pickIndex(Math.min(3, cur.length - s));
+			const typed = same ? cur[s] : sweepChars[pickIndex(sweepChars.length)];
+			cur = cur.slice(0, s) + typed + cur.slice(s + len);
+			caret = s + 1;
+			steps.push({ after: cur, caret });
+		} else if (roll < 0.7) {
+			// Select all and type a whole fragment over it.
+			cur = sweepFragments[pickIndex(sweepFragments.length)];
+			caret = cur.length;
+			steps.push({ after: cur, caret });
+		} else if (roll < 0.75) {
+			caret = pickIndex(cur.length + 1);
+		} else if (roll < 0.8) {
+			// A mistaken pick, corrected: the whole text typed, a name picked from the list at its symbol,
+			// the space taken back, and a word typed on. What is typed back may or may not give the name as it was.
+			cur = sweepFragments[pickIndex(sweepFragments.length)];
+			caret = cur.length;
+			steps.push({ after: cur, caret });
+			const symbols = [...cur].flatMap((c, k) => (c === '#' || c === '@' ? [k] : []));
+			if (symbols.length === 0) continue;
+			const start = symbols[pickIndex(symbols.length)];
+			const pick = sweepOptions[pickIndex(sweepOptions.length)];
+			steps.push({ pick, start, end: caret });
+			cur = cur.slice(0, start) + pick.text + ' ' + cur.slice(caret);
+			caret = start + pick.text.length + 1;
+			cur = cur.slice(0, caret - 1) + cur.slice(caret);
+			caret--;
+			steps.push({ after: cur, caret });
+			for (const ch of sweepWords[pickIndex(sweepWords.length)]) {
+				insert(caret, ch);
+				caret++;
+				steps.push({ after: cur, caret });
+			}
+		} else {
+			// A pick from the list: the symbol before the caret, up to the caret, replaced by the name and a space.
+			const symbols = [...cur.slice(0, caret)].flatMap((c, k) => (c === '#' || c === '@' ? [k] : []));
+			if (symbols.length === 0) continue;
+			const start = symbols[pickIndex(symbols.length)];
+			const pick = sweepOptions[pickIndex(sweepOptions.length)];
+			steps.push({ pick, start, end: caret });
+			cur = cur.slice(0, start) + pick.text + ' ' + cur.slice(caret);
+			caret = start + pick.text.length + 1;
+		}
+	}
+	return steps;
+}
+
+/** What must hold of the field after a step: properties 1, 2, 2b, 3 and 6, named in the body. */
+function sweepChecks(end: Typed, base: EditBase, picked: boolean): string[] {
+	const why: string[] = [];
+	const value = { body: end.text, picks: end.picks };
+	const changed = editChanged(value, base);
+	const wire = editWire(value, base);
+	// 1. Marked changed: what Save sends differs from what is stored.
+	if (changed && wire === base.stored) why.push('marked changed, but Save sends the stored body');
+	// 2. Words as opened, nothing picked from the list: unchanged.
+	if (!picked && end.text === base.words && changed) why.push('words as opened, nothing picked, marked changed');
+	// 2b. Words as opened, and no standing pick that is new: unchanged (the converse of 3).
+	const shown = trimmedWords(end.text, end.picks);
+	const newStanding = shown.picks.filter(
+		(p) => standsAt(shown.words, p) && !base.picks.some((b) => b.at === p.at && b.token === p.token),
+	);
+	if (shown.words === base.words && newStanding.length === 0 && changed) {
+		why.push('words as opened, no new standing pick, marked changed');
+	}
+	// 6. Words changed from the opening: what is sent is what main sends, applyPickedMentions over the field's picks.
+	if (shown.words !== base.words && wire !== applyPickedMentions(shown.words, shown.picks)) {
+		why.push(`words changed, but Save sends ${wire}, not ${applyPickedMentions(shown.words, shown.picks)}`);
+	}
+	// 3. Marked unchanged: no standing pick points anywhere but where the stored body does.
+	if (!changed) {
+		for (const p of shown.picks) {
+			if (standsAt(shown.words, p) && !base.picks.some((b) => b.at === p.at && b.token === p.token)) {
+				why.push(`marked unchanged, but ${p.text} stands at ${p.at}, where the stored body has no such name`);
+			}
+		}
+	}
+	return why;
+}
+
+describe('an edit, generated: the rules hold for random sequences of the real steps', () => {
+	it('holds over 4000 sequences from a fixed seed', () => {
+		const rand = seeded(20261229);
+		const failures: { stored: string; steps: Step[]; why: string[] }[] = [];
+		for (let n = 0; n < 4000; n++) {
+			const stored = sweepStored[Math.floor(rand() * sweepStored.length)];
+			const opened = namesForEdit(stored, tablePlayers, sweepAssets);
+			const base = editBaseOf(stored, opened.text, opened.picks);
+			// A draft: its picks have lost their places.
+			const draft = rand() < 0.25;
+			const startPicks = draft ? opened.picks.map(({ at: _at, ...p }) => p) : opened.picks;
+			const steps = sweepSteps(opened.text, rand);
+			let end: Typed = { text: opened.text, picks: startPicks };
+			let picked = false;
+			const why: string[] = [];
+			steps.forEach((step, k) => {
+				if ('pick' in step) picked = true;
+				const next = runSteps(end, [step]);
+				// 0. A change that leaves the text as it was leaves the picks as they were (a letter typed over itself).
+				if (!('pick' in step) && step.after === end.text && JSON.stringify(next.picks) !== JSON.stringify(end.picks)) {
+					why.push(`after step ${k + 1}: a change that left the text as it was moved the picks`);
+				}
+				end = next;
+				// The other properties, after every step: what the field holds now.
+				for (const w of sweepChecks(end, base, picked)) why.push(`after step ${k + 1}: ${w}`);
+			});
+			if (why.length > 0) failures.push({ stored, steps, why });
+		}
+		expect({ count: failures.length, first: failures.slice(0, 5) }).toEqual({ count: 0, first: [] });
 	});
 });

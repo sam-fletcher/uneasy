@@ -2264,3 +2264,515 @@ test('an open sheet follows its message: an edit shows in it, and a delete close
 	await alice.ctx.close();
 	await bob.ctx.close();
 });
+
+// An edit that changes only which name a message points to: the words read the same,
+// so each test goes through Save and reads the stored body back from the API.
+
+type StoredPost = {
+	id: number;
+	body: string;
+	voice: string | null;
+	edited_at: string | null;
+	mentioned_player_ids: number[];
+};
+
+/** The stored post whose body is exactly `body` (a log line of the asset's creation holds the name too), once it has been saved. */
+async function storedPostWith(api: APIRequestContext, tableId: number, body: string | RegExp): Promise<StoredPost> {
+	let found: StoredPost | undefined;
+	const matches = (b: string) => (typeof body === 'string' ? b === body : body.test(b));
+	await expect
+		.poll(async () => {
+			const res = await api.get(`/api/tables/${tableId}/posts`);
+			const { posts } = (await res.json()) as { posts: StoredPost[] };
+			found = posts.find((p) => matches(p.body));
+			return found !== undefined;
+		})
+		.toBe(true);
+	return found!;
+}
+
+/** The stored post with this id, as it is now. */
+async function storedPostByID(api: APIRequestContext, tableId: number, id: number): Promise<StoredPost> {
+	const res = await api.get(`/api/tables/${tableId}/posts`);
+	const { posts } = (await res.json()) as { posts: StoredPost[] };
+	return posts.find((p) => p.id === id)!;
+}
+
+/** The message is on the page, not only in the API: ↑ edits what the screen shows, so each spec waits for it. */
+async function onScreen(chat: import('@playwright/test').Locator, id: number) {
+	await expect(chat.locator(`[data-post-id="${id}"]`).first()).toBeVisible();
+}
+
+test('an edit that only picks "#Name" from the list saves, and the message points to the asset', async ({
+	browser,
+}) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, chat } = await chatPage(browser, 'alice', tableId);
+	const made = await ctx.request.post(`/api/dev/tables/${tableId}/assets`, {
+		data: { asset_type: 'holding', name: 'The Mill', marginalia: ['A note.'] },
+	});
+	expect(made.ok(), `asset: ${await made.text()}`).toBeTruthy();
+	const box = chat.getByPlaceholder('Write a message…');
+	const menu = chat.locator('.mention-menu');
+
+	// Typed by hand and sent as plain words: Escape shuts the list, so Enter sends them.
+	await box.click();
+	await box.pressSequentially('#The Mill');
+	await box.press('Escape');
+	await expect(menu).toHaveCount(0);
+	await box.press('Enter');
+	const sent = await storedPostWith(ctx.request, tableId, '#The Mill');
+	await onScreen(chat, sent.id);
+	expect(sent.body).toBe('#The Mill');
+
+	// Edited to the same words, and The Mill picked from the list: the words do not change.
+	await box.press('ArrowUp');
+	const edit = chat.getByRole('textbox', { name: 'Edit your message' });
+	await expect(edit).toHaveValue('#The Mill');
+	await edit.press('ControlOrMeta+a');
+	await edit.pressSequentially('#The Mi');
+	await menu.getByRole('option', { name: 'The Mill', exact: false }).first().click();
+	await expect(edit).toHaveValue('#The Mill ');
+	await edit.press('Enter');
+	await expect(edit).toHaveCount(0);
+
+	await expect.poll(async () => (await storedPostByID(ctx.request, tableId, sent.id)).body).toMatch(/^#<@a:\d+>$/);
+	expect((await storedPostByID(ctx.request, tableId, sent.id)).edited_at).not.toBeNull();
+	await expect(chat.locator('.message', { hasText: '(edited)' })).toContainText('The Mill');
+});
+
+test('an edit that only picks "@name" from the list saves, and pings that player', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, chat } = await chatPage(browser, 'alice', tableId);
+	const box = chat.getByPlaceholder('Write a message…');
+	const menu = chat.locator('.mention-menu');
+
+	await box.click();
+	await box.pressSequentially('hi @bob');
+	await box.press('Escape');
+	await expect(menu).toHaveCount(0);
+	await box.press('Enter');
+	const sent = await storedPostWith(ctx.request, tableId, 'hi @bob');
+	await onScreen(chat, sent.id);
+	expect(sent.mentioned_player_ids).toHaveLength(0);
+
+	await box.press('ArrowUp');
+	const edit = chat.getByRole('textbox', { name: 'Edit your message' });
+	await expect(edit).toHaveValue('hi @bob');
+	await edit.press('ControlOrMeta+a');
+	await edit.pressSequentially('hi @bo');
+	await menu.getByRole('option', { name: 'bob', exact: false }).first().click();
+	await expect(edit).toHaveValue('hi @bob ');
+	await edit.press('Enter');
+	await expect(edit).toHaveCount(0);
+
+	await expect.poll(async () => (await storedPostByID(ctx.request, tableId, sent.id)).body).toMatch(/^hi <@p:\d+>$/);
+	expect((await storedPostByID(ctx.request, tableId, sent.id)).mentioned_player_ids).toHaveLength(1);
+});
+
+test('an edit to the other of two assets with one name saves; an untouched one, or one with blanks only, does not', async ({
+	browser,
+}) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, page, chat } = await chatPage(browser, 'alice', tableId);
+	for (let i = 0; i < 2; i++) {
+		const made = await ctx.request.post(`/api/dev/tables/${tableId}/assets`, {
+			data: { asset_type: 'holding', name: 'The Mill', marginalia: ['A note.'] },
+		});
+		expect(made.ok(), `asset: ${await made.text()}`).toBeTruthy();
+	}
+	const box = chat.getByPlaceholder('Write a message…');
+	const menu = chat.locator('.mention-menu');
+	const edit = chat.getByRole('textbox', { name: 'Edit your message' });
+
+	// Sent as a pick, so the message names the first of the two.
+	await box.click();
+	await box.pressSequentially('#The Mi');
+	await menu.getByRole('option', { name: 'The Mill', exact: false }).first().click();
+	await box.press('Enter');
+	const sent = await storedPostWith(ctx.request, tableId, /^#<@a:\d+>$/);
+	await onScreen(chat, sent.id);
+	const first = sent.body;
+
+	// Untouched, and then with a blank at the end: each closes with no request and no "(edited)".
+	let patches = 0;
+	page.on('request', (r) => {
+		if (r.method() === 'PATCH') patches++;
+	});
+	await box.press('ArrowUp');
+	await expect(edit).toHaveValue('#The Mill');
+	await edit.press('Enter');
+	await expect(edit).toHaveCount(0);
+	await box.focus();
+	await box.press('ArrowUp');
+	await edit.press('End');
+	await edit.pressSequentially(' ');
+	await edit.press('Enter');
+	await expect(edit).toHaveCount(0);
+	expect(patches).toBe(0);
+	expect((await storedPostByID(ctx.request, tableId, sent.id)).edited_at).toBeNull();
+
+	// Then the other one: the same words, the other asset picked from the same list.
+	await box.focus();
+	await box.press('ArrowUp');
+	await edit.press('ControlOrMeta+a');
+	await edit.pressSequentially('#The Mi');
+	await menu.getByRole('option', { name: 'The Mill', exact: false }).nth(1).click();
+	await edit.press('Enter');
+	await expect(edit).toHaveCount(0);
+	await expect.poll(async () => (await storedPostByID(ctx.request, tableId, sent.id)).body).not.toBe(first);
+	expect((await storedPostByID(ctx.request, tableId, sent.id)).body).toMatch(/^#<@a:\d+>$/);
+	expect(patches).toBe(1);
+});
+
+test('a pick kept as an unsaved edit comes back after leaving the table', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, page, chat } = await chatPage(browser, 'alice', tableId);
+	const made = await ctx.request.post(`/api/dev/tables/${tableId}/assets`, {
+		data: { asset_type: 'holding', name: 'The Mill', marginalia: ['A note.'] },
+	});
+	expect(made.ok(), `asset: ${await made.text()}`).toBeTruthy();
+	const box = chat.getByPlaceholder('Write a message…');
+	const menu = chat.locator('.mention-menu');
+	const edit = chat.getByRole('textbox', { name: 'Edit your message' });
+
+	await box.click();
+	await box.pressSequentially('#The Mill');
+	await box.press('Escape');
+	await box.press('Enter');
+	const sent = await storedPostWith(ctx.request, tableId, '#The Mill');
+	await onScreen(chat, sent.id);
+
+	await box.press('ArrowUp');
+	await edit.press('ControlOrMeta+a');
+	await edit.pressSequentially('#The Mi');
+	await menu.getByRole('option', { name: 'The Mill', exact: false }).first().click();
+	await expect(edit).toHaveValue('#The Mill ');
+
+	// Left and back: the pick is still there, and Save sends it.
+	await reloadTable(page);
+	await openPane(page, 'Chat');
+	await box.press('ArrowUp');
+	await expect(edit).toHaveValue('#The Mill ');
+	await edit.press('Enter');
+	await expect(edit).toHaveCount(0);
+	await expect.poll(async () => (await storedPostByID(ctx.request, tableId, sent.id)).body).toMatch(/^#<@a:\d+>$/);
+});
+
+test('Cancel drops a pick kept unsaved: the next edit opens on the plain words', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, chat } = await chatPage(browser, 'alice', tableId);
+	const made = await ctx.request.post(`/api/dev/tables/${tableId}/assets`, {
+		data: { asset_type: 'holding', name: 'The Mill', marginalia: ['A note.'] },
+	});
+	expect(made.ok(), `asset: ${await made.text()}`).toBeTruthy();
+	const box = chat.getByPlaceholder('Write a message…');
+	const menu = chat.locator('.mention-menu');
+	const edit = chat.getByRole('textbox', { name: 'Edit your message' });
+
+	// Stored as plain words, so the pick is a change, and the draft keeps it while the edit is open.
+	await box.click();
+	await box.pressSequentially('#The Mill');
+	await box.press('Escape');
+	await box.press('Enter');
+	const sent = await storedPostWith(ctx.request, tableId, '#The Mill');
+	expect(sent.body).toBe('#The Mill');
+	await onScreen(chat, sent.id);
+
+	await box.press('ArrowUp');
+	await edit.press('ControlOrMeta+a');
+	await edit.pressSequentially('#The Mi');
+	await menu.getByRole('option', { name: 'The Mill', exact: false }).first().click();
+	await expect(edit).toHaveValue('#The Mill ');
+	await chat.getByRole('button', { name: 'Cancel' }).click();
+	await expect(edit).toHaveCount(0);
+
+	// Opened again: the plain words, with no pick, not the kept one.
+	await box.focus();
+	await box.press('ArrowUp');
+	await expect(edit).toHaveValue('#The Mill');
+});
+
+test('retyping a letter of a picked "@name" and back saves nothing: the ping stays', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, page, chat } = await chatPage(browser, 'alice', tableId);
+	const box = chat.getByPlaceholder('Write a message…');
+	const menu = chat.locator('.mention-menu');
+	const edit = chat.getByRole('textbox', { name: 'Edit your message' });
+
+	await box.click();
+	await box.pressSequentially('hi @bo');
+	await menu.getByRole('option', { name: 'bob', exact: false }).first().click();
+	await box.press('Enter');
+	const sent = await storedPostWith(ctx.request, tableId, /^hi <@p:\d+>$/);
+	await onScreen(chat, sent.id);
+	expect(sent.mentioned_player_ids).toHaveLength(1);
+
+	// The field drops the pick when its name is broken; the same letter back brings the words
+	// back as they opened, so Save closes the edit with nothing sent.
+	let patches = 0;
+	page.on('request', (r) => {
+		if (r.method() === 'PATCH') patches++;
+	});
+	await box.press('ArrowUp');
+	await expect(edit).toHaveValue('hi @bob');
+	await edit.press('Home');
+	for (let i = 0; i < 6; i++) await edit.press('ArrowRight');
+	await edit.press('Backspace');
+	await edit.pressSequentially('o');
+	await expect(edit).toHaveValue('hi @bob');
+	// Saved by its button, as the other retype specs are.
+	await chat.getByRole('button', { name: 'Save' }).click();
+	await expect(edit).toHaveCount(0);
+
+	expect(patches).toBe(0);
+	const after = await storedPostByID(ctx.request, tableId, sent.id);
+	expect(after.body).toBe(sent.body);
+	expect(after.mentioned_player_ids).toHaveLength(1);
+	expect(after.edited_at).toBeNull();
+});
+
+test('retyping a letter of a picked "#Name" and back saves nothing: the link stays', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, page, chat } = await chatPage(browser, 'alice', tableId);
+	const made = await ctx.request.post(`/api/dev/tables/${tableId}/assets`, {
+		data: { asset_type: 'holding', name: 'The Mill', marginalia: ['A note.'] },
+	});
+	expect(made.ok(), `asset: ${await made.text()}`).toBeTruthy();
+	const box = chat.getByPlaceholder('Write a message…');
+	const menu = chat.locator('.mention-menu');
+	const edit = chat.getByRole('textbox', { name: 'Edit your message' });
+
+	await box.click();
+	await box.pressSequentially('#The Mi');
+	await menu.getByRole('option', { name: 'The Mill', exact: false }).first().click();
+	await box.press('Enter');
+	const sent = await storedPostWith(ctx.request, tableId, /^#<@a:\d+>$/);
+	await onScreen(chat, sent.id);
+
+	let patches = 0;
+	page.on('request', (r) => {
+		if (r.method() === 'PATCH') patches++;
+	});
+	await box.press('ArrowUp');
+	await expect(edit).toHaveValue('#The Mill');
+	await edit.press('Home');
+	for (let i = 0; i < 8; i++) await edit.press('ArrowRight');
+	await edit.press('Backspace');
+	await edit.pressSequentially('l');
+	await expect(edit).toHaveValue('#The Mill');
+	// Saved by its button, as the other retype specs are.
+	await chat.getByRole('button', { name: 'Save' }).click();
+	await expect(edit).toHaveCount(0);
+
+	expect(patches).toBe(0);
+	const after = await storedPostByID(ctx.request, tableId, sent.id);
+	expect(after.body).toBe(sent.body);
+	expect(after.edited_at).toBeNull();
+});
+
+test('a retyped letter of the first of two picked names, the second picked too, saves nothing', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, page, chat } = await chatPage(browser, 'alice', tableId);
+	const box = chat.getByPlaceholder('Write a message…');
+	const menu = chat.locator('.mention-menu');
+	const edit = chat.getByRole('textbox', { name: 'Edit your message' });
+
+	await box.click();
+	await box.pressSequentially('hi @bo');
+	await menu.getByRole('option', { name: 'bob', exact: false }).first().click();
+	await box.pressSequentially('and @bo');
+	await menu.getByRole('option', { name: 'bob', exact: false }).first().click();
+	await box.press('Enter');
+	const sent = await storedPostWith(ctx.request, tableId, /^hi <@p:\d+> and <@p:\d+>$/);
+	await onScreen(chat, sent.id);
+
+	let patches = 0;
+	page.on('request', (r) => {
+		if (r.method() === 'PATCH') patches++;
+	});
+	await box.press('ArrowUp');
+	await expect(edit).toHaveValue('hi @bob and @bob');
+	await edit.press('Home');
+	for (let i = 0; i < 5; i++) await edit.press('ArrowRight');
+	await edit.press('Backspace');
+	await edit.pressSequentially('b');
+	await expect(edit).toHaveValue('hi @bob and @bob');
+	// Saved by its button, as the other retype specs are.
+	await chat.getByRole('button', { name: 'Save' }).click();
+	await expect(edit).toHaveCount(0);
+
+	expect(patches).toBe(0);
+	const after = await storedPostByID(ctx.request, tableId, sent.id);
+	expect(after.body).toBe(sent.body);
+	expect(after.edited_at).toBeNull();
+});
+
+test('a selected letter of a picked name, retyped, saves nothing', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, page, chat } = await chatPage(browser, 'alice', tableId);
+	const box = chat.getByPlaceholder('Write a message…');
+	const menu = chat.locator('.mention-menu');
+	const edit = chat.getByRole('textbox', { name: 'Edit your message' });
+
+	await box.click();
+	await box.pressSequentially('hi @bo');
+	await menu.getByRole('option', { name: 'bob', exact: false }).first().click();
+	await box.press('Enter');
+	const sent = await storedPostWith(ctx.request, tableId, /^hi <@p:\d+>$/);
+	await onScreen(chat, sent.id);
+
+	let patches = 0;
+	page.on('request', (r) => {
+		if (r.method() === 'PATCH') patches++;
+	});
+	await box.press('ArrowUp');
+	await expect(edit).toHaveValue('hi @bob');
+	await edit.press('Home');
+	for (let i = 0; i < 5; i++) await edit.press('ArrowRight');
+	await edit.press('Shift+ArrowRight');
+	await edit.pressSequentially('o');
+	await expect(edit).toHaveValue('hi @bob');
+	await chat.getByRole('button', { name: 'Save' }).click();
+	await expect(edit).toHaveCount(0);
+
+	expect(patches).toBe(0);
+	const after = await storedPostByID(ctx.request, tableId, sent.id);
+	expect(after.body).toBe(sent.body);
+	expect(after.edited_at).toBeNull();
+});
+
+test("a retyped name with a changed voice saves the name as a ping (bob's character)", async ({ browser }) => {
+	const { tableId, aliceCtx, bobCtx, aliceMC } = await seedPeerScene(browser);
+	const alicePage = await aliceCtx.newPage();
+	await alicePage.setViewportSize({ width: 375, height: 812 });
+	await visitTable(alicePage, tableId);
+	await openPane(alicePage, 'Chat');
+	const chat = alicePage.locator('[aria-label="Chat"]');
+	const box = chat.getByPlaceholder('Write a message…');
+	const menu = chat.locator('.mention-menu');
+
+	await speakAs(chat, aliceMC.name);
+	await box.click();
+	await box.pressSequentially('Well met @bo');
+	await menu.getByRole('option', { name: /^bob/ }).first().click();
+	await expect(box).toHaveValue("Well met @bob's main character ");
+	await box.press('Enter');
+	await expect(box).toHaveValue('');
+	const sent = await storedPostWith(aliceCtx.request, tableId, /^Well met <@a:\d+>$/);
+	await onScreen(chat, sent.id);
+
+	// A letter of the name retyped, and the voice changed to Does: the save sends the ping too.
+	await box.press('ArrowUp');
+	const editing = chat.locator('.message.editing');
+	const field = editing.getByRole('textbox', { name: 'Edit your message' });
+	await expect(field).toHaveValue("Well met @bob's main character");
+	// The caret after the "a" of "main": from the end, twelve steps back.
+	await field.press('End');
+	for (let i = 0; i < 12; i++) await field.press('ArrowLeft');
+	await field.press('Backspace');
+	await field.pressSequentially('a');
+	await editing.getByRole('radio', { name: 'Does' }).click();
+	await editing.getByRole('button', { name: 'Save' }).click();
+	await expect(editing).toHaveCount(0);
+
+	await expect.poll(async () => (await storedPostByID(aliceCtx.request, tableId, sent.id)).voice).toBe('does');
+	const after = await storedPostByID(aliceCtx.request, tableId, sent.id);
+	expect(after.body).toBe(sent.body);
+	expect(after.mentioned_player_ids).toHaveLength(1);
+	expect(after.edited_at).not.toBeNull();
+
+	await aliceCtx.close();
+	await bobCtx.close();
+});
+
+test('a linked name re-pointed to the other of two same-named assets, one letter selected and typed over inside it, saves the re-point', async ({
+	browser,
+}) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, chat } = await chatPage(browser, 'alice', tableId);
+	for (let i = 0; i < 2; i++) {
+		const made = await ctx.request.post(`/api/dev/tables/${tableId}/assets`, {
+			data: { asset_type: 'holding', name: 'The Mill', marginalia: ['A note.'] },
+		});
+		expect(made.ok(), `asset: ${await made.text()}`).toBeTruthy();
+	}
+	const box = chat.getByPlaceholder('Write a message…');
+	const menu = chat.locator('.mention-menu');
+	const edit = chat.getByRole('textbox', { name: 'Edit your message' });
+
+	// Sent as a pick of the first Mill.
+	await box.click();
+	await box.pressSequentially('#The Mi');
+	await menu.getByRole('option', { name: 'The Mill', exact: false }).first().click();
+	await box.press('Enter');
+	const sent = await storedPostWith(ctx.request, tableId, /^#<@a:\d+>$/);
+	await onScreen(chat, sent.id);
+
+	// Re-pointed to the other Mill from the list; then one letter inside the name is selected and typed over.
+	await box.press('ArrowUp');
+	await edit.press('ControlOrMeta+a');
+	await edit.pressSequentially('#The Mi');
+	await menu.getByRole('option', { name: 'The Mill', exact: false }).nth(1).click();
+	await expect(edit).toHaveValue('#The Mill ');
+	await edit.press('Home');
+	for (let i = 0; i < 6; i++) await edit.press('ArrowRight');
+	await edit.press('Shift+ArrowRight');
+	await edit.pressSequentially('i');
+	await expect(edit).toHaveValue('#The Mill ');
+	// Saved by its button, as the other retype specs are.
+	await chat.getByRole('button', { name: 'Save' }).click();
+	await expect(edit).toHaveCount(0);
+
+	await expect.poll(async () => (await storedPostByID(ctx.request, tableId, sent.id)).edited_at).not.toBeNull();
+	expect((await storedPostByID(ctx.request, tableId, sent.id)).body).not.toBe(sent.body);
+});
+
+test("a voice change alone keeps a plain name beside a ping plain: the stored words are sent as they are (bob's character)", async ({
+	browser,
+}) => {
+	const { tableId, aliceCtx, bobCtx, aliceMC } = await seedPeerScene(browser);
+	const alicePage = await aliceCtx.newPage();
+	await alicePage.setViewportSize({ width: 375, height: 812 });
+	await visitTable(alicePage, tableId);
+	await openPane(alicePage, 'Chat');
+	const chat = alicePage.locator('[aria-label="Chat"]');
+	const box = chat.getByPlaceholder('Write a message…');
+	const menu = chat.locator('.mention-menu');
+
+	// A ping of bob's character, sent.
+	await speakAs(chat, aliceMC.name);
+	await box.click();
+	await box.pressSequentially('Well met @bo');
+	await menu.getByRole('option', { name: /^bob/ }).first().click();
+	await box.press('Enter');
+	await expect(box).toHaveValue('');
+	const sent = await storedPostWith(aliceCtx.request, tableId, /^Well met <@a:\d+>$/);
+	await onScreen(chat, sent.id);
+
+	// The same name again, as plain words in the stored body: the box would pick it, so the words go in through the API.
+	const plain = `${sent.body} and @bob's main character`;
+	const patched = await aliceCtx.request.patch(`/api/tables/${tableId}/posts/${sent.id}`, { data: { body: plain } });
+	expect(patched.ok(), `patch: ${await patched.text()}`).toBeTruthy();
+	await expect.poll(async () => (await storedPostByID(aliceCtx.request, tableId, sent.id)).body).toBe(plain);
+	await expect(chat.locator(`[data-post-id="${sent.id}"]`).first()).toContainText("and @bob's main character");
+	const before = await storedPostByID(aliceCtx.request, tableId, sent.id);
+
+	// Only the voice changes, to Does: Save sends the stored body, so the plain name stays plain.
+	await box.press('ArrowUp');
+	const editing = chat.locator('.message.editing');
+	await editing.getByRole('radio', { name: 'Does' }).click();
+	await editing.getByRole('button', { name: 'Save' }).click();
+	await expect(editing).toHaveCount(0);
+
+	await expect.poll(async () => (await storedPostByID(aliceCtx.request, tableId, sent.id)).voice).toBe('does');
+	const after = await storedPostByID(aliceCtx.request, tableId, sent.id);
+	expect(after.body).toBe(plain);
+	expect(after.mentioned_player_ids).toEqual(before.mentioned_player_ids);
+	// The API patch above stamped edited_at, so `before` has one; the Save must stamp it again, later.
+	expect(before.edited_at).not.toBeNull();
+	expect(Date.parse(after.edited_at as string)).toBeGreaterThan(Date.parse(before.edited_at as string));
+
+	await aliceCtx.close();
+	await bobCtx.close();
+});
