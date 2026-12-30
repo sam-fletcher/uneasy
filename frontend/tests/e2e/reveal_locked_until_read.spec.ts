@@ -181,7 +181,7 @@ test("a parting's form is drawn at once, locked, and offers 'Part ways' once its
 	await partWays.click();
 	await expect(partWays).toHaveAttribute('aria-pressed', 'true');
 	const posted = bob.waitForResponse(
-		(r) => r.request().method() === 'POST' && /\/api\/reveals\/\d+\/submit$/.test(new URL(r.url()).pathname),
+		(r) => r.request().method() === 'POST' && /\/api\/plans\/\d+\/redelay-reveal$/.test(new URL(r.url()).pathname),
 	);
 	await parting.getByRole('button', { name: 'Submit', exact: true }).click();
 	expect((await posted).status(), 'the parting is sent').toBe(200);

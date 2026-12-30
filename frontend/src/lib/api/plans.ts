@@ -774,14 +774,22 @@ export interface SimultaneousReveal {
 	entries: SimultaneousRevealEntry[];
 }
 
-/** Submit a die face for a simultaneous reveal. `seat` is which of the caller's seats it fills, said by
- *  one who holds both of a liaison's, so a face sent again can't fill the other. */
-export function submitReveal(
-	revealID: number,
+/** Submit a die face to a delay vote. The liaison's redelay has its own route (submitRedelay). */
+export function submitReveal(revealID: number, face: number): Promise<{ reveal_id: number; is_complete: boolean }> {
+	return apiFetch(`/reveals/${revealID}/submit`, {
+		method: 'POST',
+		body: JSON.stringify({ face }),
+	});
+}
+
+/** Submit a die face (0 parts ways) to the liaison's "When will I see you again?". `seat` is which of the
+ *  caller's seats it fills, said by one who holds both, so a face sent again can't fill the other. */
+export function submitRedelay(
+	planID: number,
 	face: number,
 	seat?: number,
-): Promise<{ reveal_id: number; is_complete: boolean }> {
-	return apiFetch(`/reveals/${revealID}/submit`, {
+): Promise<{ plan_id: number; player_id: number; face: number }> {
+	return apiFetch(`/plans/${planID}/redelay-reveal`, {
 		method: 'POST',
 		body: JSON.stringify({ face, seat }),
 	});

@@ -6,7 +6,7 @@
 <script lang="ts">
 	import SimultaneousRevealInput from '../SimultaneousRevealInput.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
-	import type { Plan } from '#lib/api/index.js';
+	import { submitRedelay, type Plan } from '#lib/api/index.js';
 	import { viewerOf, type PlanContext } from '../types';
 	import { clStateOf, liaiseSeats, type Seats } from './shared';
 
@@ -43,6 +43,7 @@
 			revealID={clState.redelayRevealID}
 			{currentPlayerID}
 			actingAs={seats.mySeats}
+			send={(face, seat) => submitRedelay(plan.id, face, seat)}
 			{viewerSeats}
 			{players}
 			participants={seats.participants}

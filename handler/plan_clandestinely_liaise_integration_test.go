@@ -108,6 +108,27 @@ func clSubmitReveal(t *testing.T, h *planLifecycle, revealID int64, playerIdx in
 	require.Equalf(t, http.StatusOK, code, "reveal submit: %v", body)
 }
 
+// clFacesSeen is each entry's face as playerIdx reads the reveal, nil where hidden.
+func clFacesSeen(t *testing.T, h *planLifecycle, playerIdx int, revealID int64) map[int64]any {
+	t.Helper()
+	code, body := h.get(playerIdx, "/api/reveals/"+strconv.FormatInt(revealID, 10))
+	require.Equalf(t, http.StatusOK, code, "get reveal: %v", body)
+	seen := map[int64]any{}
+	for _, raw := range body["entries"].([]any) {
+		e := raw.(map[string]any)
+		seen[int64(e["player_id"].(float64))] = e["face"]
+	}
+	return seen
+}
+
+// clPostRedelay is one seat's face in "When will I see you again?", through the
+// liaison's own route.
+func clPostRedelay(t *testing.T, h *planLifecycle, planID int64, playerIdx int, face int16) {
+	t.Helper()
+	code, body := h.post(playerIdx, clPath(planID, "redelay-reveal"), map[string]any{"face": face})
+	require.Equalf(t, http.StatusOK, code, "redelay reveal: %v", body)
+}
+
 func clAdvance(t *testing.T, h *planLifecycle, planID int64) {
 	t.Helper()
 	clAdvanceAs(t, h, planID, 0)
@@ -938,23 +959,22 @@ func clDriveToRedelay(t *testing.T, h *planLifecycle) (clMeeting, int64) {
 }
 
 // TestLiaise_Redelay_SchedulesFollowUp proves that completing the "When will I
-// see you again?" reveal via the generic reveal-submit endpoint (the one the UI
-// actually calls) finalizes the liaison: it marks the phase done and schedules
+// see you again?" reveal through the liaison's route finalizes the liaison: it marks the phase done and schedules
 // a new Clandestinely Liaise plan on the result-delay row, carrying forward the
 // same partner and meeting peers. Regression test for the soft-lock where the
 // reveal completed but nothing downstream ran.
 func TestLiaise_Redelay_SchedulesFollowUp(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	ctx := context.Background()
-	m, redelayID := clDriveToRedelay(t, h)
+	m, _ := clDriveToRedelay(t, h)
 
 	currentRow := h.tg.Game.CurrentRow
 	preparerID := h.tg.Players[0].ID
 	partnerID := h.tg.Players[1].ID
 
 	// Sam=2, Charlie=1 → ceil(avg)=2, scheduling a meeting two rows ahead.
-	clSubmitReveal(t, h, redelayID, 0, 2)
-	clSubmitReveal(t, h, redelayID, 1, 1)
+	clPostRedelay(t, h, m.plan.ID, 0, 2)
+	clPostRedelay(t, h, m.plan.ID, 1, 1)
 
 	// The liaison auto-resolves on the final reveal — no manual Complete step.
 	refreshed, err := h.q.GetPlanByID(ctx, m.plan.ID)
@@ -1000,14 +1020,14 @@ func TestLiaise_Redelay_SchedulesFollowUp(t *testing.T) {
 func TestLiaise_Redelay_CancelSchedulesNothing(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	ctx := context.Background()
-	m, redelayID := clDriveToRedelay(t, h)
+	m, _ := clDriveToRedelay(t, h)
 
 	before, err := h.q.ListPlansByGame(ctx, h.tg.Game.ID)
 	require.NoError(t, err)
 
 	// The partner cancels with a 0.
-	clSubmitReveal(t, h, redelayID, 0, 3)
-	clSubmitReveal(t, h, redelayID, 1, 0)
+	clPostRedelay(t, h, m.plan.ID, 0, 3)
+	clPostRedelay(t, h, m.plan.ID, 1, 0)
 
 	refreshed, err := h.q.GetPlanByID(ctx, m.plan.ID)
 	require.NoError(t, err)
@@ -1031,15 +1051,15 @@ func TestLiaise_Redelay_CancelSchedulesNothing(t *testing.T) {
 func TestLiaise_Redelay_OverflowSaysWhyNoMeetingIsPlanned(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	ctx := context.Background()
-	m, redelayID := clDriveToRedelay(t, h)
+	m, _ := clDriveToRedelay(t, h)
 
 	before, err := h.q.ListPlansByGame(ctx, h.tg.Game.ID)
 	require.NoError(t, err)
 
 	// Row 12 plus a ceil-average delay of 3 is row 15: no room on the record.
 	h.jumpToRow(12)
-	clSubmitReveal(t, h, redelayID, 0, 2)
-	clSubmitReveal(t, h, redelayID, 1, 3)
+	clPostRedelay(t, h, m.plan.ID, 0, 2)
+	clPostRedelay(t, h, m.plan.ID, 1, 3)
 
 	refreshed, err := h.q.GetPlanByID(ctx, m.plan.ID)
 	require.NoError(t, err)
@@ -1340,12 +1360,11 @@ func TestLiaise_PerformStepsWinner_DrivesWholeLiaison(t *testing.T) {
 	require.Equalf(t, http.StatusOK, code, "the partner picks for their own: %v", body)
 	assert.Equal(t, LiaiseWhenWillISeeYouAgain, clLiaiseData(t, h, m.plan.ID).Phase)
 
-	// ── When will I see you again? — through the route the BROWSER uses ──
-	// The panel submits redelay faces via the generic reveals endpoint, which checks
-	// reveal-entry membership by player id; the entries are keyed by seat, so the
-	// winner has none. This is the path that 403'd in play.
+	// ── When will I see you again? ──
+	// The reveal's entries are keyed by seat, so the winner has none under their own
+	// id. A route that went by player id refused them in play.
 	redelayID := *clLiaiseData(t, h, m.plan.ID).RedelayRevealID
-	revealPath := "/api/reveals/" + strconv.FormatInt(redelayID, 10) + "/submit"
+	revealPath := clPath(m.plan.ID, "redelay-reveal")
 	h.assertWaitees("redelay, nothing in", model.RowStateLiaiseResolving, winnerID, partnerID)
 
 	// The preparer IS a registered entry on this reveal, but the winner holds that
@@ -1355,7 +1374,7 @@ func TestLiaise_PerformStepsWinner_DrivesWholeLiaison(t *testing.T) {
 		t,
 		http.StatusForbidden,
 		code,
-		"the locked-out preparer is refused on the generic route too: %v",
+		"the locked-out preparer is refused: %v",
 		body,
 	)
 
@@ -1365,15 +1384,14 @@ func TestLiaise_PerformStepsWinner_DrivesWholeLiaison(t *testing.T) {
 
 	// The winner sees the face they chose for that seat (a viewer always sees their
 	// own pick) while the reveal is still open.
-	code, body = h.get(winnerIdx, "/api/reveals/"+strconv.FormatInt(redelayID, 10))
-	require.Equal(t, http.StatusOK, code)
-	for _, e := range body["entries"].([]any) {
-		if entry := e.(map[string]any); entry["player_id"] == float64(preparerID) {
-			assert.NotNil(t, entry["face"], "a stand-in sees the face chosen for the seat they hold")
-		}
-	}
+	assert.Equal(t, map[int64]any{preparerID: float64(0), partnerID: nil}, clFacesSeen(t, h, winnerIdx, redelayID),
+		"a stand-in sees the face chosen for the seat they hold")
+	assert.Equal(t, map[int64]any{preparerID: nil, partnerID: nil}, clFacesSeen(t, h, 0, redelayID),
+		"the preparer they replaced sees neither, though the seat is under their id")
+	assert.Equal(t, map[int64]any{preparerID: nil, partnerID: nil}, clFacesSeen(t, h, 1, redelayID),
+		"the partner can't see the other seat's face")
 
-	clSubmitReveal(t, h, redelayID, 1, 0)
+	clPostRedelay(t, h, m.plan.ID, 1, 0)
 	done, err := h.q.GetPlanByID(ctx, m.plan.ID)
 	require.NoError(t, err)
 	assert.Equal(t, model.PlanResolved, done.Status, "the demanded liaison runs to completion")
@@ -1470,14 +1488,14 @@ func TestLiaise_DemanderIsPartner_HoldsBothSeats(t *testing.T) {
 	require.Equal(t, LiaiseWhenWillISeeYouAgain, clLiaiseData(t, h, m.plan.ID).Phase)
 
 	// Redelay: two faces, the second filling whichever seat is still open.
-	redelayID := *clLiaiseData(t, h, m.plan.ID).RedelayRevealID
-	revealPath := "/api/reveals/" + strconv.FormatInt(redelayID, 10) + "/submit"
+	revealPath := clPath(m.plan.ID, "redelay-reveal")
 	code, body = h.post(dualIdx, revealPath, map[string]any{"face": 0})
 	require.Equalf(t, http.StatusOK, code, "first face: %v", body)
-	assert.Equal(t, false, body["is_complete"], "one seat is still open")
+	assert.EqualValues(t, partnerID, body["player_id"], "their own seat first")
+	require.Equal(t, LiaiseWhenWillISeeYouAgain, clLiaiseData(t, h, m.plan.ID).Phase, "one seat is still open")
 	code, body = h.post(dualIdx, revealPath, map[string]any{"face": 0})
 	require.Equalf(t, http.StatusOK, code, "second face fills the other seat: %v", body)
-	assert.Equal(t, true, body["is_complete"])
+	assert.EqualValues(t, preparerID, body["player_id"])
 
 	done, err := h.q.GetPlanByID(ctx, m.plan.ID)
 	require.NoError(t, err)
@@ -1507,11 +1525,11 @@ func TestLiaise_NoDemand_SeatsAreUnchanged(t *testing.T) {
 // plan on row N" copy both read prepared_at_row as "when it was prepared".
 func TestLiaise_Redelay_FollowUpPreparedOnCurrentRow(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
-	m, redelayID := clDriveToRedelay(t, h)
+	m, _ := clDriveToRedelay(t, h)
 	currentRow := h.tg.Game.CurrentRow
 
-	clSubmitReveal(t, h, redelayID, 0, 2)
-	clSubmitReveal(t, h, redelayID, 1, 1)
+	clPostRedelay(t, h, m.plan.ID, 0, 2)
+	clPostRedelay(t, h, m.plan.ID, 1, 1)
 
 	followUp := clFollowUpOf(t, h, m.plan.ID, currentRow+2)
 	assert.Equal(t, currentRow, followUp.PreparedAtRow,
@@ -1528,12 +1546,12 @@ func TestLiaise_Redelay_FollowUpPreparedOnCurrentRow(t *testing.T) {
 func TestLiaise_FollowUp_ThenSpreadPropagandaCensuresEsteem(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	ctx := context.Background()
-	m, redelayID := clDriveToRedelay(t, h)
+	m, _ := clDriveToRedelay(t, h)
 	currentRow := h.tg.Game.CurrentRow
 	preparerID := h.tg.Players[0].ID
 
-	clSubmitReveal(t, h, redelayID, 0, 2)
-	clSubmitReveal(t, h, redelayID, 1, 1)
+	clPostRedelay(t, h, m.plan.ID, 0, 2)
+	clPostRedelay(t, h, m.plan.ID, 1, 1)
 	clFollowUpOf(t, h, m.plan.ID, currentRow+2)
 
 	// The game moves on one row, and the preparer's Spread Propaganda is

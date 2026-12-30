@@ -139,7 +139,7 @@ func TestPlanScene_EndScene_RefusesPlanScene(t *testing.T) {
 func TestPlanScene_Liaise_ClosesOnResolutionAndAllowsFollowScene(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	ctx := context.Background()
-	m, redelayID := clDriveToRedelay(t, h)
+	m, _ := clDriveToRedelay(t, h)
 
 	// Scene is open and live mid-resolution.
 	scene, _ := h.activeScene(0)
@@ -147,8 +147,8 @@ func TestPlanScene_Liaise_ClosesOnResolutionAndAllowsFollowScene(t *testing.T) {
 
 	// Finish the liaison (either face 0 cancels the redelay; the liaison still
 	// auto-resolves to done/make).
-	clSubmitReveal(t, h, redelayID, 0, 0)
-	clSubmitReveal(t, h, redelayID, 1, 3)
+	clPostRedelay(t, h, m.plan.ID, 0, 0)
+	clPostRedelay(t, h, m.plan.ID, 1, 3)
 
 	refreshed, err := h.q.GetPlanByID(ctx, m.plan.ID)
 	require.NoError(t, err)

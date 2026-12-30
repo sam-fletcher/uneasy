@@ -133,7 +133,7 @@ const MOVES: Record<string, string> = {
 		'demand-retarget draft-choice elect-champion enact-law end-event fair-trade finalize-peers ' +
 		'give-peer guest-choice guest-roll hide-source host-choice insist-host-mar introductions-arrival ' +
 		'introductions-mar introductions-marginalia join-council join-war keep-secret make-choice ' +
-		'make-step mar-choice messy-break pay-battle-cost propose-peace reaim request-take-consent ' +
+		'make-step mar-choice messy-break pay-battle-cost propose-peace reaim redelay-reveal request-take-consent ' +
 		'resolve-host-mar respond-challenge respond-take-consent reveal-secret riposte-break ' +
 		'seek-cast-roll seek-forfeit-step select-stakes set-addendum share-choice skip-amend sp-cast-roll ' +
 		'sp-decline-counter sp-forfeit-step sr-cast-roll sr-counter-rumor sr-forfeit-step start-debate ' +

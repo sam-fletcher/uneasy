@@ -283,6 +283,17 @@ type DelayRevealPlan interface {
 	ApplyDelayResult(ctx context.Context, tx *PlanDeps, planID int64, resultDelay int16) error
 }
 
+// SeatedReveal is an optional PlanHandler capability for a plan with a reveal whose
+// entries are keyed by a seat, which a player other than the one it is named for may
+// hold. SeatedRevealType is its reveal_type. RevealSeats is the entries viewerID fills,
+// the only faces they may see before the reveal completes. Its answer is final, nil
+// included: GetReveal never falls back to the viewer's own id, which the player a
+// stand-in replaced still has. A read that fails is logged and gives nil.
+type SeatedReveal interface {
+	SeatedRevealType() string
+	RevealSeats(ctx context.Context, q *dbgen.Queries, reveal *dbgen.SimultaneousReveal, viewerID int64) []int64
+}
+
 // PrepRequestChecker is an optional PlanHandler capability for a last check of the
 // prepare request, made after ValidatePreparation and the turn-end gate, so their
 // refusals win, and before the preparation's transaction. Return a user-facing

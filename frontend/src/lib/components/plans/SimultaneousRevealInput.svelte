@@ -52,6 +52,9 @@
 		 *  both seats, if they are also the partner). The server routes a submission
 		 *  to the first of these still open; the picker stays live until none is. */
 		actingAs?: number[];
+		/** How a face is sent, for a reveal with its own route (the parting). `seat` is said by a viewer
+		 *  who holds more than one. Left out, the face goes to the shared delay-vote route. */
+		send?: (face: number, seat?: number) => Promise<unknown>;
 		/** Inside a watcher's copy (round 16): `currentPlayerID` is the first waiting player, whose own
 		 *  empty ballot is drawn grey, and these are the seats the real VIEWER fills. Once every one of
 		 *  them is in, the viewer's own locked ballot is told beside the copy (OwnSettled), from the
@@ -72,6 +75,7 @@
 		maxFace = 6,
 		prompt = 'Pick a face',
 		actingAs,
+		send,
 		viewerSeats,
 		initial = null,
 	}: Props = $props();
@@ -194,7 +198,7 @@
 			{ step: open, compared: true },
 		);
 		try {
-			await submitReveal(revealID, face, mySeats.length > 1 ? seat : undefined);
+			await (send ? send(face, mySeats.length > 1 ? seat : undefined) : submitReveal(revealID, face));
 			unanswered.answered();
 			taken.push(seat);
 			// Until the reveal is on the page (it may wait for the row state), the pick stays as it was, under

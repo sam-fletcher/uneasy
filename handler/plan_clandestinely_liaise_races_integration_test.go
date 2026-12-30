@@ -4,14 +4,16 @@ package handler
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"uneasy/hub"
 	"uneasy/model"
 )
 
@@ -203,13 +205,6 @@ func followUps(t *testing.T, h *planLifecycle, planID int64) int {
 	return n
 }
 
-func redelayViaReveal(h *planLifecycle, idx int, revealID int64, face int16) func() (int, map[string]any) {
-	return func() (int, map[string]any) {
-		return postConcurrently(h, idx, "/api/reveals/"+strconv.FormatInt(revealID, 10)+"/submit",
-			map[string]any{"face": face})
-	}
-}
-
 func redelayViaPlan(h *planLifecycle, idx int, planID int64, face int16) func() (int, map[string]any) {
 	return func() (int, map[string]any) {
 		return postConcurrently(h, idx, clPath(planID, "redelay-reveal"), map[string]any{"face": face})
@@ -228,37 +223,34 @@ func assertRedelayFinishedOnce(t *testing.T, h *planLifecycle, round int, planID
 	assert.Equalf(t, 1, clLogCount(t, h, "arranged to meet again"), "round %d: the outcome is logged once", round)
 }
 
-// Both seats submit their redelay face in the same instant through the table's own
-// route, the generic reveal submit. The second face in must finish the liaison, once:
-// the reveal completes, one follow-up is scheduled, the plan resolves. Before the fix
-// each request could count one face and neither finished (a stuck liaison), or both
-// finished (two follow-ups).
-func TestLiaise_TwoRedelayFacesAtOnce_ViaReveal_FinishOnce(t *testing.T) {
+// Both seats submit their redelay face in the same instant. The second face in must
+// finish the liaison, once: the reveal completes, one follow-up is scheduled, the plan
+// resolves. Before the fix each request could count one face and neither finished (a
+// stuck liaison), or both finished (two follow-ups).
+func TestLiaise_TwoRedelayFacesAtOnce_FinishOnce(t *testing.T) {
 	for round := range raceRounds {
 		h := newPlanLifecycle(t, 3)
 		m, revealID := clDriveToRedelay(t, h)
-		res := fireTogether(redelayViaReveal(h, 0, revealID, 2), redelayViaReveal(h, 1, revealID, 1))
-		require.Equalf(t, http.StatusOK, res[0].code, "round %d, preparer: %v", round, res[0].body)
-		require.Equalf(t, http.StatusOK, res[1].code, "round %d, partner: %v", round, res[1].body)
-		completes := 0
-		for _, r := range res {
-			if r.body["is_complete"] == true {
-				completes++
-			}
-		}
-		assert.Equalf(t, 1, completes, "round %d: exactly one request finished the reveal", round)
-		assertRedelayFinishedOnce(t, h, round, m.plan.ID, revealID)
-	}
-}
-
-// The same, through the plan's own redelay-reveal route.
-func TestLiaise_TwoRedelayFacesAtOnce_ViaPlanRoute_FinishOnce(t *testing.T) {
-	for round := range raceRounds {
-		h := newPlanLifecycle(t, 3)
-		m, revealID := clDriveToRedelay(t, h)
+		hb := h.manager.GetOrCreate(h.tg.Game.ID)
+		table := hub.NewClient(hb, nil, h.tg.Players[2], slog.Default())
+		require.True(t, hb.Register(table))
 		res := fireTogether(redelayViaPlan(h, 0, m.plan.ID, 2), redelayViaPlan(h, 1, m.plan.ID, 1))
 		require.Equalf(t, http.StatusOK, res[0].code, "round %d, preparer: %v", round, res[0].body)
 		require.Equalf(t, http.StatusOK, res[1].code, "round %d, partner: %v", round, res[1].body)
+		// The hub delivers after the responses are back. Wait as long as a slow runner
+		// needs for the first reveal.complete, then until quiet, for a second.
+		completes, wait := 0, 10*time.Second
+		for quiet := false; !quiet; {
+			select {
+			case msg := <-table.Outbox():
+				if strings.Contains(string(msg), `"type":"`+string(model.EventRevealComplete)+`"`) {
+					completes, wait = completes+1, 200*time.Millisecond
+				}
+			case <-time.After(wait):
+				quiet = true
+			}
+		}
+		assert.Equalf(t, 1, completes, "round %d: the table is told once that the faces are up", round)
 		assertRedelayFinishedOnce(t, h, round, m.plan.ID, revealID)
 	}
 }
@@ -448,12 +440,12 @@ func TestLiaise_TakeGiftDestroyedMeanwhile_IsANoOp(t *testing.T) {
 func TestLiaise_RedelayFollowUpFailing_RollsBackTheFinish(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	m, revealID := clDriveToRedelay(t, h)
-	code, body := redelayViaReveal(h, 0, revealID, 2)()
+	code, body := redelayViaPlan(h, 0, m.plan.ID, 2)()
 	require.Equalf(t, http.StatusOK, code, "first face: %v", body)
 	logsBefore := len(allLogBodies(t, h))
 
 	restore := failStatements(t, h, "plans", "INSERT")
-	code, body = redelayViaReveal(h, 1, revealID, 1)()
+	code, body = redelayViaPlan(h, 1, m.plan.ID, 1)()
 	require.Equalf(t, http.StatusInternalServerError, code, "the follow-up cannot be created: %v", body)
 	restore()
 
@@ -475,7 +467,7 @@ func TestLiaise_RedelayFollowUpFailing_RollsBackTheFinish(t *testing.T) {
 	}
 	assert.Equal(t, 1, submitted, "the failed face rolled back; the first stands")
 
-	code, body = redelayViaReveal(h, 1, revealID, 1)()
+	code, body = redelayViaPlan(h, 1, m.plan.ID, 1)()
 	require.Equalf(t, http.StatusOK, code, "the seat can submit again: %v", body)
 	assertRedelayFinishedOnce(t, h, 0, m.plan.ID, revealID)
 }
