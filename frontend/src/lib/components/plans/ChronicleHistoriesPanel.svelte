@@ -1,7 +1,5 @@
 <!-- ChronicleHistoriesPanel.svelte
-  Prep + resolve UI for Chronicle Histories (Tier 1, Knowledge).
-
-  Prep: notes only (the historical problem).
+  Resolve UI for Chronicle Histories (Tier 1, Knowledge).
 
   Resolve:
     - Pre-roll: every player sees a live difficulty meter
@@ -23,7 +21,7 @@
   Pre-roll artifact-invocation is gated by resolution_data.invoke_phase_closed,
   which the server flips true inside the cast-roll route.
 
-  This panel is the frame. Each step's UI lives in `histories/`: PrepForm, PreRoll,
+  This panel is the frame. Each step's UI lives in `histories/`: PreRoll,
   MakeStep (PickMake, ResolvedSoFar) and MarStep (PickMar), with InvokedArtifacts between.
   The frame picks the open step and works out the facts several steps read
   (`chronicleScene`, handed to each); it keeps the error line ResolvingCard draws, and the
@@ -39,7 +37,6 @@
 	import Buffet from './shared/Buffet.svelte';
 	import type { PlanPanelProps } from './types';
 
-	import PrepForm from './histories/PrepForm.svelte';
 	import InvokedArtifacts from './histories/InvokedArtifacts.svelte';
 	import PreRoll from './histories/PreRoll.svelte';
 	import MakeStep from './histories/MakeStep.svelte';
@@ -48,7 +45,7 @@
 	import { BUFFET_TABS, chronicleBody, chronicleScene } from './histories/shared';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
-	let { ctx, plan = null, mode }: PlanPanelProps = $props();
+	let { ctx, plan = null }: PlanPanelProps = $props();
 
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
@@ -56,7 +53,7 @@
 	const plans = $derived(ctx.plans);
 	const rollOutcome = $derived(ctx.rollOutcome);
 
-	const scene = $derived(plan && mode !== 'prep' ? chronicleScene(ctx, plan) : null);
+	const scene = $derived(plan ? chronicleScene(ctx, plan) : null);
 	// The error line ResolvingCard draws, filed under the step it was sent from, so it goes when the table
 	// moves on, however late the answer or the news (#lib/plans/stepLine). Each pick of a make is a step.
 	// A mar's picks go in any order, so there the step is the screen's own: whose it is, and whether they
@@ -74,9 +71,7 @@
 	const picks = new InvokePicks();
 </script>
 
-{#if mode === 'prep'}
-	<PrepForm {ctx} />
-{:else if plan && scene}
+{#if plan && scene}
 	<!-- The piece (shared/PlanDifficulty) works out max(knowledge rank, #invoked), clamped
 	     to the book's 1–6 band, from the table's rankings: the rank is the ringed stop and the
 	     artifacts past it are the bracket. Before the cast the preparer's count is their live,

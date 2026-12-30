@@ -170,6 +170,6 @@ describe("the preparation rows' watcher mirror", () => {
 
 	it("a watcher's copy of the open form is the read-only mirror of the focus player's", () => {
 		expect(PLAN_PANEL).toContain('readOnly: !isFocusPlayer');
-		expect(PLAN_PANEL).toContain('<LazyPlanPanel planType={pt} {ctx} mode="prep" />');
+		expect(PLAN_PANEL).toContain('<PrepForm {ctx} />');
 	});
 });

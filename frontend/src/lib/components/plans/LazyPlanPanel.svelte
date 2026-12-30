@@ -20,9 +20,8 @@
 	let { planType, ctx, plan, mode }: Props = $props();
 
 	// Takeovers and the war drawer mount plan panels from here, outside PlanPanel, so they
-	// publish the screen player too. `ctx` is already drawn as the screen's player in every mode
-	// (a preparation mirror is a copy of the focus player: PlanPanel's copyOfID), so it is just
-	// `ctx.currentPlayerID`, and `ctx.copy` says whether anyone reads "you" (a copy: nobody).
+	// publish the screen player too. `ctx` is already drawn as the screen's player in every mode,
+	// so it is just `ctx.currentPlayerID`, and `ctx.copy` says whether anyone reads "you" (a copy: nobody).
 	provideScreenPlayer(
 		() => ctx.currentPlayerID,
 		() => ctx.copy === true,

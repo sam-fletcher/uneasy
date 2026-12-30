@@ -1,20 +1,35 @@
-// Plan registry — the single source of truth for "which Svelte component
-// renders which plan type, and when does it appear out-of-band."
+// Plan registry — the single source of truth for "which Svelte components
+// draw which plan type."
 //
-// PlanPanel reads this map and dispatches through LazyPlanPanel. Adding a
-// new plan type = writing one panel that conforms to PlanPanelProps + one
+// A plan is drawn in two parts. Its form is what a plan row opens while
+// preparing; its panel is everything after that, mostly its resolution.
+// PlanPanel draws the form itself and the panel through LazyPlanPanel. Adding a
+// new plan type = a PrepForm, a panel that conforms to PlanPanelProps, and one
 // entry here.
 //
-// Entries are `load()` thunks rather than component references so each panel
-// becomes its own Vite chunk instead of being pulled into the table route's
-// bundle. All twelve together were the bulk of a 549KB (165KB gzipped) chunk
-// that every table load paid for up front, in every phase — including lobby,
-// prologue and the endgame, where no plan panel can render at all. They are
-// now fetched the moment a player actually opens one.
+// The forms are imported outright, so they are part of the table page and a
+// tapped row draws its form with nothing left to download (it also fetches that
+// one plan's panel, behind the form: ReadPanelAhead). The panels are
+// `load()` thunks, so each becomes its own Vite chunk: all twelve together were
+// the bulk of a 549KB (165KB gzipped) chunk that every table load paid for up
+// front, in every phase. So a PrepForm should import only what its form draws:
+// whatever it imports comes onto the table page with it (prepImports.test.ts).
 
 import type { Component } from 'svelte';
 import type { PlanType } from '#lib/api/index.js';
-import type { PlanPanelProps } from './types';
+import type { PlanContext, PlanPanelProps } from './types';
+import CourtiersForm from './courtiers/PrepForm.svelte';
+import IntroductionsForm from './introductions/PrepForm.svelte';
+import PropagandaForm from './propaganda/PrepForm.svelte';
+import SeekForm from './seek/PrepForm.svelte';
+import RumorsForm from './rumors/PrepForm.svelte';
+import HistoriesForm from './histories/PrepForm.svelte';
+import DecreeForm from './decree/PrepForm.svelte';
+import DuelForm from './duel/PrepForm.svelte';
+import FestivityForm from './festivity/PrepForm.svelte';
+import DemandForm from './demand/PrepForm.svelte';
+import WarForm from './war/PrepForm.svelte';
+import LiaiseForm from './liaise/PrepForm.svelte';
 import { noStepLabel, type StepLabelFn } from '#lib/plans/stepLabel.js';
 import { chronicleHistoriesStepLabel } from '#lib/plans/stepLabels/chronicle_histories.js';
 import { clandestinelyLiaiseStepLabel } from '#lib/plans/stepLabels/clandestinely_liaise.js';
@@ -29,6 +44,8 @@ import { spreadPropagandaStepLabel } from '#lib/plans/stepLabels/spread_propagan
 import { spreadRumorsStepLabel } from '#lib/plans/stepLabels/spread_rumors.js';
 
 export interface PlanRegistryEntry {
+	/** The form a plan row opens while preparing. */
+	prepForm: Component<{ ctx: PlanContext }>;
 	/** Dynamic import of the panel. Vite statically analyses these literals to
 	 *  emit one chunk per panel, so the specifier must stay inline — hoisting
 	 *  it into a variable would defeat the split. */
@@ -44,27 +61,55 @@ const C = (m: { default: unknown }) => m.default as Component<PlanPanelProps>;
 
 export const REGISTRY: Record<PlanType, PlanRegistryEntry> = {
 	exchange_courtiers: {
+		prepForm: CourtiersForm,
 		load: () => import('./ExchangeCourtiersPanel.svelte').then(C),
 		stepLabel: exchangeCourtiersStepLabel,
 	},
 	make_introductions: {
+		prepForm: IntroductionsForm,
 		load: () => import('./MakeIntroductionsPanel.svelte').then(C),
 		stepLabel: makeIntroductionsStepLabel,
 	},
 	spread_propaganda: {
+		prepForm: PropagandaForm,
 		load: () => import('./SpreadPropagandaPanel.svelte').then(C),
 		stepLabel: spreadPropagandaStepLabel,
 	},
-	seek_answers: { load: () => import('./SeekAnswersPanel.svelte').then(C), stepLabel: seekAnswersStepLabel },
-	spread_rumors: { load: () => import('./SpreadRumorsPanel.svelte').then(C), stepLabel: spreadRumorsStepLabel },
+	seek_answers: {
+		prepForm: SeekForm,
+		load: () => import('./SeekAnswersPanel.svelte').then(C),
+		stepLabel: seekAnswersStepLabel,
+	},
+	spread_rumors: {
+		prepForm: RumorsForm,
+		load: () => import('./SpreadRumorsPanel.svelte').then(C),
+		stepLabel: spreadRumorsStepLabel,
+	},
 	chronicle_histories: {
+		prepForm: HistoriesForm,
 		load: () => import('./ChronicleHistoriesPanel.svelte').then(C),
 		stepLabel: chronicleHistoriesStepLabel,
 	},
-	propose_decree: { load: () => import('./ProposeDecreePanel.svelte').then(C), stepLabel: proposeDecreeStepLabel },
-	propose_duel: { load: () => import('./ProposeDuelPanel.svelte').then(C), stepLabel: proposeDuelStepLabel },
-	host_festivity: { load: () => import('./HostFestivityPanel.svelte').then(C), stepLabel: hostFestivityStepLabel },
-	make_demands: { load: () => import('./MakeDemandsPanel.svelte').then(C), stepLabel: makeDemandsStepLabel },
+	propose_decree: {
+		prepForm: DecreeForm,
+		load: () => import('./ProposeDecreePanel.svelte').then(C),
+		stepLabel: proposeDecreeStepLabel,
+	},
+	propose_duel: {
+		prepForm: DuelForm,
+		load: () => import('./ProposeDuelPanel.svelte').then(C),
+		stepLabel: proposeDuelStepLabel,
+	},
+	host_festivity: {
+		prepForm: FestivityForm,
+		load: () => import('./HostFestivityPanel.svelte').then(C),
+		stepLabel: hostFestivityStepLabel,
+	},
+	make_demands: {
+		prepForm: DemandForm,
+		load: () => import('./MakeDemandsPanel.svelte').then(C),
+		stepLabel: makeDemandsStepLabel,
+	},
 
 	// Make War and Clandestinely Liaise's simultaneous-reveal phase is
 	// driven by the row_state kind 'await_delay_reveal'; MainEventView
@@ -74,8 +119,9 @@ export const REGISTRY: Record<PlanType, PlanRegistryEntry> = {
 	// also rendered from MainEventView, not via the registry. Make War has no step
 	// of its own to name (the delay vote, a cost of battle and a surrender claim are
 	// all the server's own row-state kinds), hence noStepLabel.
-	make_war: { load: () => import('./MakeWarPanel.svelte').then(C), stepLabel: noStepLabel },
+	make_war: { prepForm: WarForm, load: () => import('./MakeWarPanel.svelte').then(C), stepLabel: noStepLabel },
 	clandestinely_liaise: {
+		prepForm: LiaiseForm,
 		load: () => import('./ClandestinelyLiaisePanel.svelte').then(C),
 		stepLabel: clandestinelyLiaiseStepLabel,
 	},

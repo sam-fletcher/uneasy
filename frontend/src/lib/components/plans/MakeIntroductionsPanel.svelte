@@ -1,5 +1,5 @@
 <!-- MakeIntroductionsPanel.svelte
-  Prep + resolve UI for the Make Introductions plan.
+  Resolve UI for the Make Introductions plan.
   Resolve flow: name the peers → dice roll → make/mar → arrivals → complete.
 
   The peers named pre-roll are DRAFTS, not assets: nobody joins a retinue until
@@ -12,7 +12,7 @@
     - another player's (`introductions/AuthorMarginalia`), for the two mar outcomes whose
       marginalia isn't the preparer's to write.
 
-  This panel is the frame. Each step's UI lives in `introductions/`: PrepForm, NamePeers,
+  This panel is the frame. Each step's UI lives in `introductions/`: NamePeers,
   Arrival, MarFates (AuthorMarginalia, ResolvePeer and FatesMirror). The frame picks the open
   step and works out the facts several steps read (`introductionsScene`, handed to each); it
   keeps the error line ResolvingCard draws, and each step its own typed text and picks.
@@ -26,14 +26,13 @@
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
 	import type { PlanPanelProps } from './types';
 
-	import PrepForm from './introductions/PrepForm.svelte';
 	import NamePeers from './introductions/NamePeers.svelte';
 	import Arrival from './introductions/Arrival.svelte';
 	import MarFates from './introductions/MarFates.svelte';
 	import { MI_BUFFET_TABS, introductionsBody, introductionsScene } from './introductions/shared';
 	import { noError, shownError, writeError } from '#lib/plans/stepError.js';
 
-	let { ctx, plan = null, mode }: PlanPanelProps = $props();
+	let { ctx, plan = null }: PlanPanelProps = $props();
 
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
@@ -47,9 +46,7 @@
 	const write = (step: string, text: string) => (errorLine = writeError(errorLine, text, step));
 </script>
 
-{#if mode === 'prep'}
-	<PrepForm {ctx} />
-{:else if plan}
+{#if plan}
 	{@const scene = introductionsScene(ctx, plan)}
 
 	{@const body = introductionsBody(scene, rollOutcome)}

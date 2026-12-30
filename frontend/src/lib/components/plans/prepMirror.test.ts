@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import { screenOf } from './standInFixture';
-import ExchangeCourtiersPanel from './ExchangeCourtiersPanel.svelte';
-import ClandestinelyLiaisePanel from './ClandestinelyLiaisePanel.svelte';
+import CourtiersForm from './courtiers/PrepForm.svelte';
+import LiaiseForm from './liaise/PrepForm.svelte';
 import DuelPrepForm from './duel/PrepForm.svelte';
 import WarPrepForm from './war/PrepForm.svelte';
-import SpreadRumorsPanel from './SpreadRumorsPanel.svelte';
-import MakeDemandsPanel from './MakeDemandsPanel.svelte';
+import RumorsForm from './rumors/PrepForm.svelte';
+import DemandForm from './demand/PrepForm.svelte';
 import type { PlanContext } from './types';
 import { prepCtx } from './prepCopyKit';
 import { text as htmlText } from '#lib/testing/html.js';
@@ -80,8 +80,7 @@ const targetOptions = (html: string) =>
 
 describe('Exchange Courtiers: the target list', () => {
 	const DRAFT = { target_player_id: TARGET, target_asset_id: 11, notes: 'x' };
-	const render_ = (seat: number) =>
-		render(ExchangeCourtiersPanel, { props: { ctx: ctxFor(seat, DRAFT), plan: null, mode: 'prep' } }).body;
+	const render_ = (seat: number) => render(CourtiersForm, { props: { ctx: ctxFor(seat, DRAFT) } }).body;
 
 	it("the preparer's own list is everyone but the preparer", () => {
 		expect(rowNames(render_(PREPARER))).toEqual(['bob', 'carol']);
@@ -100,10 +99,10 @@ describe('Exchange Courtiers: the target list', () => {
 describe('Clandestinely Liaise: the partner chips and the meeting-peer list', () => {
 	const DRAFT = { partner_id: TARGET, preparer_peer_id: 10, partner_peer_id: 11, notes: 'x' };
 	const render_ = (seat: number, assets = ASSETS) =>
-		render(ClandestinelyLiaisePanel, {
+		render(LiaiseForm, {
 			// The focus player's form, or a copy of it for anyone else (PlanPanel).
 			context: screenOf(PREPARER, seat !== PREPARER),
-			props: { ctx: ctxFor(seat, DRAFT, assets), plan: null, mode: 'prep' },
+			props: { ctx: ctxFor(seat, DRAFT, assets) },
 		}).body;
 
 	it("the preparer's own form: everyone but themself, and their own peers as 'Your meeting peer'", () => {
@@ -187,7 +186,7 @@ describe("Spread Rumors: a watcher never sees the rumor's text as it is typed", 
 	const SECRET_DRAFT = { filter_owner_id: TARGET, target_asset_id: 11, keep_secret: true, secret_asset_id: 10 };
 	const OPEN_DRAFT = { filter_owner_id: TARGET, target_asset_id: 11, keep_secret: false, secret_asset_id: null };
 	const render_ = (seat: number, draft: Record<string, unknown> | null) =>
-		render(SpreadRumorsPanel, { props: { ctx: ctxFor(seat, draft), plan: null, mode: 'prep' } }).body;
+		render(RumorsForm, { props: { ctx: ctxFor(seat, draft) } }).body;
 
 	it('is told a secret rumor is kept secret, and by whom, where the text would be', () => {
 		const html = render_(BYSTANDER, SECRET_DRAFT);
@@ -218,8 +217,7 @@ describe("Spread Rumors: a watcher never sees the rumor's text as it is typed", 
 
 describe('Make Demands: the target plans', () => {
 	const DRAFT = { target_plan_id: 21, notes: 'the square' };
-	const render_ = (seat: number) =>
-		render(MakeDemandsPanel, { props: { ctx: ctxFor(seat, DRAFT, ASSETS, PLANS), plan: null, mode: 'prep' } }).body;
+	const render_ = (seat: number) => render(DemandForm, { props: { ctx: ctxFor(seat, DRAFT, ASSETS, PLANS) } }).body;
 
 	it("the preparer's own target list is everyone's plans but their own", () => {
 		expect(targetOptions(render_(PREPARER))).toEqual([

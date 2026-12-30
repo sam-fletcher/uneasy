@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import ClandestinelyLiaisePanel from './ClandestinelyLiaisePanel.svelte';
 import ExchangeCourtiersPanel from './ExchangeCourtiersPanel.svelte';
 import MakeIntroductionsPanel from './MakeIntroductionsPanel.svelte';
+import IntroductionsForm from './introductions/PrepForm.svelte';
 import ProposeDecreePanel from './ProposeDecreePanel.svelte';
 import type { PlanContext } from './types';
 import { stepFoldersImported } from './stepFolderKit';
@@ -155,8 +156,8 @@ function ctxFor(over: Partial<PlanContext> & { plans: never; currentPlayerID: nu
 
 describe('Make Introductions chips', () => {
 	it('the preparation form picks the peer count with chips, one selected', () => {
-		const body = render(MakeIntroductionsPanel, {
-			props: { ctx: ctxFor({ plans: [] as never, currentPlayerID: PREPARER }), plan: null, mode: 'prep' },
+		const body = render(IntroductionsForm, {
+			props: { ctx: ctxFor({ plans: [] as never, currentPlayerID: PREPARER }) },
 		}).body;
 		const counts = ['1', '2', '3', '4'].map((n) => byLabel(body, n));
 		for (const c of counts) expect(hasClass(c, 'chip')).toBe(true);

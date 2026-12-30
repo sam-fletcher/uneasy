@@ -3,12 +3,12 @@
   entirely in plans/registry.ts; this file only orchestrates the dispatch
   sites and constructs the PlanContext that every panel consumes.
 
-  Modes:
-    'prep'    — the preparation step: twelve disclosure rows under Power,
-                Knowledge and Esteem, and the Refresh row (action step 2). Opening
-                a row is the pick. A watcher sees a 1:1 read-only copy of the
-                focus player's step.
-    'resolve' — currently resolving plan
+  Draws one of two things:
+    the preparation step — twelve disclosure rows under Power, Knowledge and
+                Esteem, and the Refresh row (action step 2). Opening a row is the
+                pick: it draws that plan's PrepForm and fetches its panel. A watcher sees a 1:1
+                read-only copy of the focus player's step.
+    the resolving plan — its panel, through LazyPlanPanel.
 
   Delay-reveal panels (Make War, Clandestinely Liaise) are rendered
   directly from MainEventView for every player via the row_state kind
@@ -54,6 +54,7 @@
 	import { REGISTRY } from './plans/registry';
 	import { activeResolvingPlan } from '#lib/plans/resolutionData/host_festivity.js';
 	import LazyPlanPanel from './plans/LazyPlanPanel.svelte';
+	import ReadPanelAhead from './plans/ReadPanelAhead.svelte';
 	import { provideScreenPlayer } from '#lib/plans/screenPlayerContext.js';
 	import PlanRow from './plans/PlanRow.svelte';
 	import PrepareHelp from './plans/PrepareHelp.svelte';
@@ -226,7 +227,7 @@
 	const roll = $derived(rollDrawn ? rollOnRow : null);
 	const rollOpen = $derived(rollDrawn && rollOpenOnRow);
 
-	// ── Eligibility (prep mode) ───────────────────────────────────────────────
+	// ── Eligibility (preparation step) ───────────────────────────────────────────────
 	// The answers are the FOCUS player's whoever is looking, so a watcher draws a 1:1
 	// copy: the focus player's rows, rank marks and reasons.
 	//
@@ -733,15 +734,9 @@
 				<PlanSummaryLines planType={pt} />
 			</HelpDisclosure>
 			{#if displaySelectedPlanType === pt}
-				{#if REGISTRY[pt]}
-					<LazyPlanPanel planType={pt} {ctx} mode="prep" />
-				{:else}
-					<div class="plan-form">
-						<p class="form-hint">
-							Preparation form for {PLAN_SHORT[pt] ?? pt} is not yet implemented.
-						</p>
-					</div>
-				{/if}
+				{@const PrepForm = REGISTRY[pt].prepForm}
+				<PrepForm {ctx} />
+				<ReadPanelAhead planType={pt} />
 			{/if}
 		{/if}
 	</PlanRow>

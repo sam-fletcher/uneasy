@@ -1,9 +1,9 @@
 <!-- ExchangeCourtiersPanel.svelte
-  Prep + resolve UI for the Exchange Courtiers plan.
+  Resolve UI for the Exchange Courtiers plan.
   Resolve flow: fair trade → dice roll → make/mar choices → messy break
   (when required) → complete.
 
-  This panel is the frame. Each step's UI lives in `courtiers/`: PrepForm, FairTrade,
+  This panel is the frame. Each step's UI lives in `courtiers/`: FairTrade,
   RollStakes, PickChoice and AfterChoices (MessyBreak, Riposte). The frame picks the open
   step and works out the facts several steps read (`courtiersScene`, handed to each); it
   keeps the error line ResolvingCard draws, and each step its own picks.
@@ -19,7 +19,6 @@
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
 	import type { PlanPanelProps } from './types';
 
-	import PrepForm from './courtiers/PrepForm.svelte';
 	import FairTrade from './courtiers/FairTrade.svelte';
 	import RollStakes from './courtiers/RollStakes.svelte';
 	import PickChoice from './courtiers/PickChoice.svelte';
@@ -27,7 +26,7 @@
 	import { EC_BUFFET_TABS, courtiersBody, courtiersScene, courtiersStep } from './courtiers/shared';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
-	let { ctx, plan = null, mode }: PlanPanelProps = $props();
+	let { ctx, plan = null }: PlanPanelProps = $props();
 
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
@@ -36,15 +35,13 @@
 	const rollActive = $derived(ctx.rollActive);
 	const rollOutcome = $derived(ctx.rollOutcome);
 
-	const scene = $derived(plan && mode !== 'prep' ? courtiersScene(ctx, plan) : null);
+	const scene = $derived(plan ? courtiersScene(ctx, plan) : null);
 	// The error line ResolvingCard draws, filed under the step that sent it, so it is not drawn over the
 	// next, however late the answer (#lib/plans/stepLine).
 	const line = new StepLine(() => `${plan?.id}:${scene ? courtiersStep(scene, rollActive) : ''}`);
 </script>
 
-{#if mode === 'prep'}
-	<PrepForm {ctx} />
-{:else if plan && scene}
+{#if plan && scene}
 	<!-- The trade's subject is fixed at preparation, so the preparation line says it. -->
 	{@const body = courtiersBody(scene, rollActive, rollOutcome)}
 	<ResolvingCard {plan} {players} error={line.text} step={body}>

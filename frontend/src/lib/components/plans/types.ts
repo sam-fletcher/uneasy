@@ -10,14 +10,14 @@
 
 import type { Plan, Asset, Player, Ranking, DiceRoll, WarStateResponse } from '#lib/api/index.js';
 
-// 'prep' — preparation form (post-scene action).
+// A plan's preparation form is not a mode: it is a component of its own (registry.ts).
 // 'resolve' — currently resolving plan (also reused for read-only views
 //   like the Make War "active wars" drawer, since the resolve UI is
 //   already a "show me this war" view).
 // 'delayReveal' — Make War / Clandestinely Liaise simultaneous-reveal
 //   panel, rendered by MainEventView for every player when the row_state
 //   kind is 'await_delay_reveal'.
-export type PlanMode = 'prep' | 'resolve' | 'delayReveal';
+export type PlanMode = 'resolve' | 'delayReveal';
 
 export interface PlanContext {
 	gameID: number;
@@ -64,7 +64,7 @@ export interface PlanContext {
 	onPlansChanged: () => void;
 	onPlanPrepared: () => void;
 	/**
-	 * True for non-focus viewers in prep mode: the form is a copy of the preparer's. Decided from
+	 * True for non-focus viewers preparing: the form is a copy of the preparer's. Decided from
 	 * the real viewer. A prep form uses it only to render values from `prepDraft` instead of
 	 * local state, never to emit or submit, to grey the picks (`theirs`), and for what the
 	 * viewer may not read. The controls are inert through copyGuard (the whole preparation step
@@ -78,7 +78,7 @@ export interface PlanContext {
 	 */
 	prepDraft: Record<string, unknown> | null;
 	/**
-	 * Called by panels (focus player only) when their prep inputs change.
+	 * Called by a prep form (focus player only) when its inputs change.
 	 * Fans out an EventPreparePlanDraft over the WS, stitched with the
 	 * currently-selected plan_type by PlanPanel.
 	 *

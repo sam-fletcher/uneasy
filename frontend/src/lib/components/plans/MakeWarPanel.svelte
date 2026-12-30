@@ -1,5 +1,5 @@
 <!-- MakeWarPanel.svelte
-  Prep + full lifecycle UI for Make War (Tier 3, Power, variable delay).
+  Lifecycle UI, from its declaration on, for Make War (Tier 3, Power, variable delay).
 
   A Make War plan creates a `war` row and a simultaneous delay reveal at prep
   time. The plan itself sits at row 0 (pending) until the reveal closes; then
@@ -10,7 +10,7 @@
   visible long after the plan itself has resolved.
 
   This panel is a dispatcher. The actual phase-specific UI lives in
-  `war/`: PrepForm, DelayReveal, WarStatus, CostOfBattle, PeaceFlow,
+  `war/`: DelayReveal, WarStatus, CostOfBattle, PeaceFlow,
   SurrenderClaims. The parent owns the war-state fetch and refresh
   lifecycle; children receive a slice + `onChanged` callback that re-fetches.
 
@@ -38,7 +38,6 @@
 	import OwnSettled from './shared/OwnSettled.svelte';
 	import AsPlayer from './shared/AsPlayer.svelte';
 
-	import PrepForm from './war/PrepForm.svelte';
 	import DelayReveal from './war/DelayReveal.svelte';
 	import WarStatus from './war/WarStatus.svelte';
 	import CostOfBattle from './war/CostOfBattle.svelte';
@@ -56,17 +55,15 @@
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 	import { warStepKey } from '#lib/war/warStep.js';
 
-	let { ctx, plan = null, mode }: PlanPanelProps = $props();
+	let { ctx, plan = null }: PlanPanelProps = $props();
 
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
 	const currentPlayerID = $derived(ctx.currentPlayerID);
 
-	// Make War uses a single "war view" for the resolving plan, the
-	// pre-row delay reveal, and the war drawer — anything that isn't
-	// the prep form. The branches differ only in which sub-component
+	// Make War uses one "war view" for the resolving plan, the pre-row delay
+	// reveal, and the war drawer. They differ only in which sub-component
 	// (DelayReveal vs WarStatus etc.) self-shows based on war state.
-	const isWarView = $derived(mode !== 'prep');
 
 	// ── War-mode state ───────────────────────────────────────────────────────
 	// Starts from the page's own list of wars when it holds this one: the panel is drawn whole in the frame
@@ -252,7 +249,7 @@
 	// reads it would re-run the effect once.
 	let lastKey: string | null = null;
 	$effect(() => {
-		if (!isWarView || !plan) return;
+		if (!plan) return;
 		const key = `${plan.id}:${warID ?? ''}`;
 		if (key !== lastKey) {
 			lastKey = key;
@@ -293,7 +290,7 @@
 
 	// Nothing to show once the plan has resolved and the war has ended, unless
 	// a surrender claim is still open (see warPanelHidden).
-	const shouldHide = $derived(isWarView && warPanelHidden(plan, war));
+	const shouldHide = $derived(warPanelHidden(plan, war));
 
 	// A report from a control of the copy, kept only while that copy is the one drawn: the answer to a payment
 	// can arrive after the step has moved on (the server sends the row state first), from a control that is
@@ -342,9 +339,7 @@
 	const notes = $derived((plan?.preparation_notes ?? '').trim());
 </script>
 
-{#if mode === 'prep'}
-	<PrepForm {ctx} />
-{:else if plan && !shouldHide}
+{#if plan && !shouldHide}
 	<div class="plan-panel resolving">
 		<!-- A copy is drawn fresh when whose copy it is changes (the first payer pays, the next is drawn): a
 		     copy keeps nothing of the last payer. The viewer's own move below the copy is outside this, so

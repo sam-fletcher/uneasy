@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import DifficultyList from './DifficultyList.svelte';
-import ExchangeCourtiersPanel from './ExchangeCourtiersPanel.svelte';
+import CourtiersForm from './courtiers/PrepForm.svelte';
 import DuelPrepForm from './duel/PrepForm.svelte';
 import { piecesIn, listRowsIn } from './pieceTestKit';
 import { rumorRank, targetPlayerRank, viewAtStop } from '#lib/plans/difficulty.js';
@@ -121,7 +121,7 @@ function ctxFor(over: Partial<PlanContext> = {}): PlanContext {
 
 describe("the target pickers' rows", () => {
 	it("Exchange Courtiers: a row per other player, each the target's power from the hard end", () => {
-		const html = render(ExchangeCourtiersPanel, { props: { ctx: ctxFor(), plan: null, mode: 'prep' } }).body;
+		const html = render(CourtiersForm, { props: { ctx: ctxFor() } }).body;
 		// bob is power 2 -> 4; carol power 4 -> 2.
 		expect(listRowsIn(html)).toEqual([
 			{ value: 4, open: false },

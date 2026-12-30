@@ -1,12 +1,12 @@
 <!-- ClandestinelyLiaisePanel.svelte
-  Prep + resolve UI for Clandestinely Liaise (Tier 2, Knowledge, variable delay).
+  Resolve UI for Clandestinely Liaise (Tier 2, Knowledge, variable delay).
 
   Unlike other plans, CL does not use a standard dice roll. Delay is set by a
   simultaneous reveal at prep time; resolution walks through four phases
   (together_at_last → secrets_we_keep → things_we_share →
   when_will_i_see_you_again → done).
 
-  This panel is the frame. Each step's UI lives in `liaise/`: PrepForm, DelayReveal,
+  This panel is the frame. Each step's UI lives in `liaise/`: DelayReveal,
   TogetherAtLast, SecretsWeKeep, ThingsWeShare, WhenWillISeeYouAgain. The frame picks
   the open step from resolution_data.liaise.phase, works out which SEATS the viewer
   fills (`liaiseSeats`, handed to each step), and keeps the Make Demands winner the
@@ -20,7 +20,6 @@
 
 	import type { PlanPanelProps } from './types';
 
-	import PrepForm from './liaise/PrepForm.svelte';
 	import DelayReveal from './liaise/DelayReveal.svelte';
 	import TogetherAtLast from './liaise/TogetherAtLast.svelte';
 	import SecretsWeKeep from './liaise/SecretsWeKeep.svelte';
@@ -48,9 +47,7 @@
 	const aimSettler = $derived(plan ? pendingAimSettler(plan, plans) : null);
 </script>
 
-{#if mode === 'prep'}
-	<PrepForm {ctx} />
-{:else if mode === 'delayReveal' && plan}
+{#if mode === 'delayReveal' && plan}
 	<DelayReveal {ctx} {plan} />
 {:else if plan}
 	{@const seats = liaiseSeats(ctx, plan, clState)}
