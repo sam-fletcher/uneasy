@@ -2,7 +2,7 @@
         test test-integration test-integration-run test-frontend-unit test-e2e \
         vet check-frontend check sqlc deadcode lint-install lint-check test-hooks test-race \
         tracker tracker-check docs-check pr-precheck pr-shots bite test-tooling points-values leftovers \
-        private-e2e pr-copy pr-combine \
+        private-e2e pr-copy pr-combine health \
         tools-install tools-check lint-repo lint-migrations zizmor-online vulncheck image-check fix \
         play-games
 
@@ -204,7 +204,8 @@ test-hooks:
 
 # The work tracker: one file per item in docs/work/next/ or later/, per cause of small
 # findings in seen/, and per owner question in questions/. `tracker` prints the overview;
-# `tracker-check` fails on malformed front matter or a returning TRACKER.md.
+# `tracker-check` fails on malformed front matter (health-look.md's too, or its absence)
+# or a returning TRACKER.md.
 tracker:
 	@python3 docs/work/tracker.py
 
@@ -267,6 +268,12 @@ pr-copy pr-combine:
 	@test -n "$(N)" || { echo 'usage: make $@ N="<PR number> ..."' >&2; exit 2; }
 	@python3 scripts/pr_copy.py $(N) $(if $(filter pr-combine,$@),--check)
 
+# Where the code is growing or getting harder to work in (scripts/health.py): a
+# report a person picks a refactor from, never a gate, so it is in neither
+# `check` nor `check-fast`. About 20 seconds.
+health: frontend-install
+	@python3 scripts/health.py
+
 # Finished worktrees and orphaned private databases on this machine. Only lists;
 # `make leftovers REMOVE=1` removes what it lists. What it will not touch is in
 # the script's docstring.
@@ -275,8 +282,9 @@ leftovers:
 
 # The tests for docs/work/ tooling (the tracker's hand-over checks and pr-precheck), and for the
 # scripts/ tools: the integration database guard, the bite check, pr_images, pr_shots,
-# the docs check, leftovers, private_e2e and pr_copy.
-test-tooling:
+# the docs check, leftovers, private_e2e, pr_copy and health (which runs ESLint,
+# hence the frontend install).
+test-tooling: frontend-install
 	python3 docs/work/test_pr_precheck.py
 	python3 docs/work/test_tracker.py
 	python3 scripts/test_check_test_database_url.py
@@ -287,6 +295,7 @@ test-tooling:
 	python3 scripts/test_leftovers.py
 	python3 scripts/test_private_e2e.py
 	python3 scripts/test_pr_copy.py
+	python3 scripts/test_health.py
 
 # Playwright end-to-end tests. Drives a real browser against the server-e2e
 # container on :8090, which is bound to uneasy_test — never the dev DB.

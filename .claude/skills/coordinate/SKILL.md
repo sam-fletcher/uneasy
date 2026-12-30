@@ -50,7 +50,10 @@ and at the start of the session:
    Before telling the owner a PR is waiting on them, check that it is still
    open (`gh pr view <n> --json state`): they may have merged it into such a
    branch.
-2. **Start what's unblocked.** Run `make tracker` and `gh pr list`. A cause it marks
+2. **Start what's unblocked.** Run `make tracker` and `gh pr list`. When it marks
+   code health as due, run `make health`, give the owner the two or three things
+   most worth fixing and what each would gain, and once they pick (or pick
+   nothing) record it in `docs/work/health-look.md`, in your next setup PR. A cause `make tracker` marks
    goes to the owner once: one piece on the cause, or leave it. Start each
    item that is on `main`, waits on nothing, and touches no files a running
    session touches (§2). An item that needs an unmerged PR's code is rarely

@@ -4,7 +4,8 @@
 The tracker is one file per item (docs/work/next/, or docs/work/later/ for a rare
 fault that isn't queued), one per cause of small findings (docs/work/seen/), one per
 open owner question (docs/work/questions/) and one per coordinator hand-over waiting to be
-taken over (docs/work/coord/), so parallel PRs never edit the same file. This
+taken over (docs/work/coord/), plus the record of the last code-health look
+(docs/work/health-look.md), so parallel PRs never edit the same file. This
 script assembles the overview a single TRACKER.md used to give.
 
     python3 docs/work/tracker.py          # print it (make tracker)
@@ -41,6 +42,10 @@ SIGHTING = re.compile(r"- (\d{4}-\d{2}-\d{2}) \((?:#\d+|this PR), (?:open|fixed)
 SIGHTING_MARK = re.compile(
     r"\((?:#\d+|this PR), (?:open|fixed)\)|^\s*[-*+]\s*\d{4}-\d{2}-\d{2}")
 SEEN_ENOUGH = 3
+
+# The last time the owner was shown `make health` (scripts/health.py), and what they picked.
+HEALTH_LOOK = "health-look.md"
+HEALTH_DAYS = 30
 
 # Question files already on origin/main when the `checked:` rule landed. They
 # predate the rule, so they are exempt from `checked:` (they still need a
@@ -225,6 +230,34 @@ def sightings(items, required):
     return causes, problems
 
 
+def marked_causes():
+    """The causes `make tracker` marks: (rel, fields, total, new). `make health` lists them."""
+    causes = []
+    for folder, required in (("seen", True), ("later", False)):
+        causes += sightings(load(folder, ("title",))[0], required=required)[0]
+    return sorted((c for c in causes if is_marked(c[3])), key=lambda c: (-c[3], c[0]))
+
+
+def is_marked(new):
+    return new >= SEEN_ENOUGH
+
+
+def health_look():
+    """(date, picked, problems) from the record of the last `make health` look."""
+    path = WORK / HEALTH_LOOK
+    fields = front_matter(path) if path.exists() else None
+    if fields is None:
+        return None, "", [f"{HEALTH_LOOK}: missing, or no front matter (--- looked: ... ---)"]
+    looked, picked = fields.get("looked", ""), fields.get("picked", "")
+    problems = []
+    if not real_date(looked):
+        problems.append(f"{HEALTH_LOOK}: 'looked' must be a past date, YYYY-MM-DD")
+        looked = None
+    if not picked:
+        problems.append(f"{HEALTH_LOOK}: missing 'picked' (what the owner chose, or 'nothing')")
+    return looked and datetime.date.fromisoformat(looked), picked, problems
+
+
 def main():
     next_items, p1 = load("next", ("title", "order"))
     later_items, p3 = load("later", ("title", "order"))
@@ -234,7 +267,8 @@ def main():
     seen, p5 = sightings(seen_items, required=True)
     later_seen, p6 = sightings(later_items, required=False)
     _, p7 = sightings(next_items, required=False)
-    problems = p1 + p2 + p3 + p4 + p5 + p6 + p7
+    looked, picked, p8 = health_look()
+    problems = p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8
     handovers = []
     if (WORK / "TRACKER.md").exists():
         problems.append(
@@ -264,6 +298,10 @@ def main():
             print(f"tracker: {p}", file=sys.stderr)
         return 1 if problems else 0
 
+    if looked:
+        due = (datetime.date.today() - looked).days > HEALTH_DAYS
+        mark = f"  <- over {HEALTH_DAYS} days ago: run `make health` (coordinate skill)" if due else ""
+        print(f"Code health last looked at {looked} (picked: {picked}){mark}\n")
     print("Next (by order):")
     for rel, f in sorted(next_items, key=lambda i: (int(i[1].get("order") or 0), i[0])):
         extra = ""
@@ -281,7 +319,7 @@ def main():
     print("\nSeen (small findings, by cause):")
     for rel, f, total, new in sorted(seen + later_seen, key=lambda c: (-c[3], c[0])):
         since = f", {new} since the owner left it on {f['left']}" if f.get("left") else ""
-        mark = "  <- look at the cause" if new >= SEEN_ENOUGH else ""
+        mark = "  <- look at the cause" if is_marked(new) else ""
         print(f"  {total}x  {f.get('title', rel)}{since}{mark}")
         print(f"       {rel}")
     if not seen + later_seen:
