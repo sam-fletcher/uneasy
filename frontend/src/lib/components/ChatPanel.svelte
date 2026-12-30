@@ -60,7 +60,6 @@
 		holdOwnPost,
 		postsToDraw,
 		withoutHeld,
-		deleteOwnPost,
 		returnToNow,
 		rewindMarkerTo,
 		rowPostID,
@@ -69,7 +68,7 @@
 	import type { RollsSeen } from '#lib/rollsSeen.svelte.js';
 	import { orphanClaimLines } from '#lib/prologueClaim.js';
 	import { useChatOutbox } from '#lib/chatOutboxState.svelte.js';
-	import { fmtTime, shownText as shownTextOf, speakerName as speakerNameOf } from '#lib/chatText.js';
+	import { shownText as shownTextOf } from '#lib/chatText.js';
 	import { useChatFolds } from '#lib/chatFoldState.svelte.js';
 	import { useChatEdit } from '#lib/chatEditState.svelte.js';
 	import { drawOrder, standInPost, unsentRows } from '#lib/chatUnsent.js';
@@ -86,11 +85,11 @@
 	} from '#lib/chatMentions.js';
 	import FeedDivider from '#lib/components/chat/FeedDivider.svelte';
 	import ComposerField from '#lib/components/chat/ComposerField.svelte';
-	import MessageSheet from '#lib/components/chat/MessageSheet.svelte';
 	import UnsentSheet from '#lib/components/chat/UnsentSheet.svelte';
 	import VoiceToggle from '#lib/components/chat/VoiceToggle.svelte';
 	import ChatHeader from '#lib/components/chat/ChatHeader.svelte';
 	import ChatMessage from '#lib/components/chat/ChatMessage.svelte';
+	import PostSheet from '#lib/components/chat/PostSheet.svelte';
 	import LogEntry from '#lib/components/chat/LogEntry.svelte';
 	import FeedSpan from '#lib/components/chat/FeedSpan.svelte';
 	import Chip from '#lib/components/shared/Chip.svelte';
@@ -1202,6 +1201,7 @@
 	$effect(() => {
 		if (unsentSheetID != null && unsentSheetMessage == null) closeUnsentSheet();
 	});
+	const shownText = (post: ChatPost) => shownTextOf(post, players, assets);
 	const unsentSheetText = $derived.by(() => {
 		if (!unsentSheetMessage || currentPlayerID == null) return '';
 		return shownText(
@@ -1276,7 +1276,7 @@
 		chatWindow: () => chatWindow,
 		players: () => players,
 		assets: () => assets,
-		onStart: () => (sheetPostID = null),
+		onStart: () => postSheet?.close(),
 		showField: showEditField,
 	});
 
@@ -1290,79 +1290,17 @@
 	}
 
 	// ── A message's sheet ─────────────────────────────────────────────────────
-	// A long-press on a phone, the "⋯" for a mouse and a keyboard: the same sheet.
-	// It holds the post's ID, not a copy, so a message edited while it is open (by
-	// its author, in another tab) shows its new words here at once, and the row
-	// moving on takes Delete away; it closes if the post leaves the window or is
-	// deleted.
-	let sheetPostID = $state<number | null>(null);
-	const sheetPost = $derived(sheetPostID == null ? null : (posts.find((p) => p.id === sheetPostID) ?? null));
-	const sheetRights = $derived(sheetPost ? edit.rightsOf(sheetPost) : null);
-	$effect(() => {
-		if (sheetPostID != null && (sheetPost == null || sheetPost.deleted_at)) sheetPostID = null;
-	});
-	let deletingID = $state<number | null>(null);
-	let deleteError = $state('');
-
-	function openSheet(postID: number) {
-		if (edit.editing?.postID === postID) return;
-		deleteError = '';
-		sheetPostID = postID;
-	}
-	function closeSheet() {
-		sheetPostID = null;
-	}
-
-	async function deleteMessage() {
-		const post = sheetPost;
-		if (!post) return;
-		deleteError = '';
-		deletingID = post.id;
-		try {
-			// A second tap while the request is out sends nothing (lib/chatFeed).
-			if (!(await deleteOwnPost(feed, post.id))) return;
-			edit.forgetSaved(post.id);
-			// A Send whose answer was lost left its key on the words in the box. If it
-			// made this message, that key would now answer with the empty line. Any
-			// other words keep theirs: without it, a send that landed would post twice.
-			if (wireWords() === post.body) newBody.forgetSendKey();
-			if (sheetPostID === post.id) closeSheet();
-		} catch (e) {
-			if (sheetPostID === post.id) deleteError = e instanceof Error ? e.message : 'Could not delete.';
-		}
-		deletingID = null;
-	}
-
-	const speakerName = (post: ChatPost) => speakerNameOf(post, players, assets);
-	const shownText = (post: ChatPost) => shownTextOf(post, players, assets);
-	const sheetHeading = $derived(
-		sheetPost
-			? `${sheetPost.author_id === currentPlayerID ? 'Your message' : speakerName(sheetPost)} · ${fmtTime(sheetPost.created_at)}`
-			: '',
-	);
-	async function copyText() {
-		const post = sheetPost;
-		closeSheet();
-		if (!post) return;
-		try {
-			await navigator.clipboard.writeText(shownText(post));
-		} catch {
-			error = 'Could not copy the text.';
-		}
-	}
+	let postSheet = $state<ReturnType<typeof PostSheet> | null>(null);
 
 	// "Unread from here" moves the marker back to just before the message. The
 	// feed's own reading must not push it straight forward again while that message
 	// is on screen, so a rewind HOLDS reports (see scheduleReadReport) until new
 	// reading happens: the reader scrolls well away from where they were, or leaves
 	// the pane. It is a rule about the reader, not a timer.
-	async function unreadFromHere() {
-		const post = sheetPost;
-		closeSheet();
-		if (!post) return;
+	async function unreadFromHere(postID: number) {
 		holdReadReports();
 		try {
-			await rewindMarkerTo(feed, post.id);
+			await rewindMarkerTo(feed, postID);
 		} catch (e) {
 			readHold = false;
 			error = e instanceof Error ? e.message : 'Could not mark it unread.';
@@ -1478,7 +1416,7 @@
 					{activeScenePeers}
 					recentIDs={recentNamed}
 					{toggleTimeReveal}
-					{openSheet}
+					openSheet={(postID) => postSheet?.open(postID)}
 					{openUnsentSheet}
 					{sendAgain}
 					{editUnsent}
@@ -1692,20 +1630,22 @@
 		</div>
 	</div>
 
-	<MessageSheet
-		open={sheetPost != null}
-		onClose={closeSheet}
-		heading={sheetHeading}
-		text={sheetPost ? shownText(sheetPost) : ''}
-		canEdit={sheetRights?.canEdit ?? false}
-		canDelete={sheetRights?.canDelete ?? false}
-		why={sheetRights?.why ?? null}
-		deleting={deletingID != null && deletingID === sheetPostID}
-		error={deleteError}
-		onEdit={() => sheetPost && edit.start(sheetPost.id)}
-		onCopy={copyText}
+	<PostSheet
+		bind:this={postSheet}
+		{feed}
+		{posts}
+		{currentPlayerID}
+		{players}
+		{assets}
+		{edit}
+		onDeleted={(post) => {
+			// A Send whose answer was lost left its key on the words in the box. If it
+			// made this message, that key would now answer with the empty line. Any
+			// other words keep theirs: without it, a send that landed would post twice.
+			if (wireWords() === post.body) newBody.forgetSendKey();
+		}}
 		onUnread={unreadFromHere}
-		onDelete={deleteMessage}
+		onError={(message) => (error = message)}
 	/>
 	<UnsentSheet
 		open={unsentSheetMessage != null}
