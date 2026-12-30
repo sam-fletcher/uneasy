@@ -1,14 +1,14 @@
 package handler
 
-// handler/plan_make_war_costs.go — Shared cost-of-battle queries used by the
-// row-advance gate (turn.go) and the /pay-battle-cost route. Splitting this
-// out of plan_make_war.go keeps the core plan handler readable.
+// handler/wars_costs.go — the cost of battle as the whole game reads it: who owes
+// whom on a row, who must act, and the event that says so. A war outlasts the plan
+// that declared it, so the row advance, the row state, the endgame vote and the war
+// views read these, as Make War's own moves do.
 
 import (
 	"context"
 	"errors"
 	"maps"
-	"net/http"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -232,26 +232,6 @@ func mwWaitsOnOlderWar(ctx context.Context, q warReader, war dbgen.War, row int1
 	}
 	return mwEarlierWarOwesCosts(ctx, q, war, row)
 }
-
-// mwRefuseWhileOlderWarOwes is the refusal, as an error ready to answer with, while
-// an older war still owes its cost of battle on row; nil once it is settled.
-func mwRefuseWhileOlderWarOwes(ctx context.Context, q *dbgen.Queries, war dbgen.War, row int16) error {
-	earlier, err := mwEarlierWarOwesCosts(ctx, q, war, row)
-	if err != nil {
-		return failedErr(ctx, "could not check the older war's costs", err)
-	}
-	if earlier {
-		return httpErr(http.StatusConflict, mwEarlierWarMsg)
-	}
-	return nil
-}
-
-// mwEarlierWarMsg is the 409 for a payer or proposer in a younger war while an
-// older war's cost of battle is still owed.
-const mwEarlierWarMsg = "the older war pays its cost of battle first: wait until it is settled"
-
-// mwWarOverMsg is the 409 for a move in a war that has ended.
-const mwWarOverMsg = "war is no longer active"
 
 // mwPeaceAwaitees returns the active participants who still owe a vote on this
 // war's open peace proposal, and whether a proposal is open at all. No open

@@ -7,7 +7,7 @@ package dbgen
 // and a table waits for it at every payment of a war's cost of battle.
 //
 // The answers come through methods shaped like the generated queries they stand in for, so the war
-// rules (handler/plan_make_war_costs.go) decide from either: a move reads through *Queries, inside
+// rules (handler/wars_costs.go) decide from either: a move reads through *Queries, inside
 // its transaction and under its locks, and a view from here. Each method filters and orders as its
 // query does, and TestWarReadsMatchTheGeneratedQueries holds them to it.
 
