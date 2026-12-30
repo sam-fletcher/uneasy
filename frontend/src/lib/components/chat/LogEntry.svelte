@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';
+	import '#lib/components/shared/inlineText.css';
 	import '#lib/components/chat/timeChip.css';
 	import type { Asset, ChatPost, Plan, Player } from '#lib/api/index.js';
 	import { assetTypeForLogPost, joinedPlayerID, markForCode, type FeedItem } from '#lib/chatFeed.js';
@@ -205,7 +206,7 @@
 				</div>
 			{:else if post.system_code === 'ranking.updated'}
 				<!-- The group's own mark slot (log-marks S2). This post is
-				     SeverityBoundary but never reaches the boundary branch below
+				     SeverityBoundary but never reaches the panel's boundary branch
 				     — every ranking.* post collapses in here — so the headline is
 				     where the podium goes. -->
 				<div class="ranking-headline" data-post-id={post.id}>

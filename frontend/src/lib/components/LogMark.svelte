@@ -11,7 +11,7 @@
 	viewBox, stroke=currentColor, stroke-width 2, round caps/joins. Die pips are
 	the one exception (filled, unstroked). The mark inherits colour from its
 	slot and fills whatever box the caller sizes — see `.log-mark` in
-	ChatPanel.svelte, which owns the 16px.
+	chat/LogEntry.svelte, which owns the 16px.
 
 	The set is closed and owner-approved; the plan's "Constraints these marks
 	encode" section records what each shape is deliberately avoiding (the tear's

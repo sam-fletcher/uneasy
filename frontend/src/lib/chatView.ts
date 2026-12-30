@@ -1,6 +1,6 @@
 // chatView.ts — what the chat feed says about a plan's resolution, as plain data.
 //
-// ChatPanel draws a plan's resolution as one tappable header row (the plan's
+// chat/FeedSpan draws a plan's resolution as one tappable header row (the plan's
 // mark, its name, the preparer's shape, a status word, a caret) with its lines
 // behind a thin rule. The words and the choices behind that row are decided
 // here rather than in the markup so they can be tested without a DOM:

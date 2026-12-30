@@ -117,7 +117,7 @@
 						</li>
 					{/each}
 					{#if box.claimable.length > 0}
-						<!-- Peers nobody plays: picking one claims them (above). -->
+						<!-- Peers nobody plays: picking one claims them (lib/chatBoxState). -->
 						<li role="presentation" class="persona-part">Claim and speak as</li>
 						{#each box.claimable as peer (peer.id)}
 							{@const owner = playerByID(players, peer.owner_id)}
