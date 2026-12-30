@@ -17,9 +17,8 @@ import (
 // clRedelayRevealHandler handles POST /api/plans/:planId/redelay-reveal.
 //
 // Phase 4 — When Will I See You Again?: both players submit a die face (1–6)
-// or 0 to cancel the future meeting. The table's own panel submits through
-// POST /api/reveals/:revealId/submit instead, which runs the same transaction
-// (clSubmitRedelay); this route is the plan-addressed twin.
+// or 0 to cancel the future meeting. This is the redelay's only route: the page
+// posts here, and the shared reveal route refuses it.
 //
 // Request body: {"face": N, "seat": P}  (0 = cancel, 1–6 = schedule new meeting; seat: see clSubmitRedelay)
 func clRedelayRevealHandler(deps *PlanDeps) http.HandlerFunc {
@@ -36,13 +35,17 @@ func clRedelayRevealHandler(deps *PlanDeps) http.HandlerFunc {
 			Face int16  `json:"face"`
 			Seat *int64 `json:"seat"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Face < 0 || body.Face > 6 {
-			respondErr(w, http.StatusBadRequest, "face must be 0–6 (0 = cancel)")
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			respondErr(w, http.StatusBadRequest, "invalid JSON")
+			return
+		}
+		if body.Face < 0 || body.Face > 6 {
+			respondErr(w, http.StatusBadRequest, "face must be between 0 and 6")
 			return
 		}
 
 		ctx := r.Context()
-		res, err := clSubmitRedelay(ctx, deps, plan.ID, player.ID, body.Face, body.Seat, false)
+		res, err := clSubmitRedelay(ctx, deps, plan.ID, player.ID, body.Face, body.Seat)
 		if err != nil {
 			respondHTTPErr(w, r, err)
 			return
@@ -63,44 +66,35 @@ func clRedelayRevealHandler(deps *PlanDeps) http.HandlerFunc {
 	}
 }
 
-// clRedelayResult is what a committed redelay submission leaves for the response and
-// the announcements.
+// clRedelayResult is what a redelay submission leaves for its route: the seat the face
+// filled, and the announcements to run inside the commit.
 type clRedelayResult struct {
-	seat      int64
-	submitted int64
-	total     int64
-	// finalized is true when this submission was the second face in, so the same
-	// transaction completed the reveal and finished the liaison.
-	finalized bool
-	// repeat: the seat the page named already holds this face, so nothing was written, and
-	// complete says whether the reveal is over.
-	repeat, complete bool
-	resultDelay      int16
-	entryResults     []model.RevealEntryResult
-	after            afterWrites
+	seat int64
+	// repeat: the seat the page named already holds this face, so nothing was written.
+	repeat bool
+	after  afterWrites
 }
 
-// clSubmitRedelay is one seat's face in "When will I see you again?", from either
-// route that takes it, as one transaction under the plan's row lock. The "both are in"
-// count is taken under the lock, so of two faces submitted together the second always
-// sees the first and is the one that finalizes: the reveal completes, the follow-up
-// meeting is scheduled (or not), the liaison is marked done and the plan resolved,
-// once, in the same commit. Their announcements are in res.after, to run after it.
+// clSubmitRedelay is one seat's face in "When will I see you again?", as one transaction
+// under the plan's row lock. The "both are in" count is taken under the lock, so of two
+// faces submitted together the second always sees the first and is the one that
+// finalizes: the reveal completes, the follow-up meeting is scheduled (or not), the
+// liaison is marked done and the plan resolved, once, in the same commit. Their
+// announcements are in res.after, run as the transaction's last step (afterWrites).
 //
-// resubmitRefused is the generic reveal route's rule (a seat that has submitted
-// cannot submit again); the plan route lets a seat change its face until both are in.
-// A refusal comes back as an *httpError, which rolls everything back.
+// A seat that has submitted cannot change its face. A refusal comes back as an
+// *httpError, which rolls everything back.
 //
 // seat is the one the page filled, sent by a player who holds both (nil otherwise, and from
 // an older tab): without it, the second copy of a face whose answer was lost would fill the
 // other seat.
 func clSubmitRedelay(
-	ctx context.Context, deps *PlanDeps, planID, callerID int64, face int16, seat *int64, resubmitRefused bool,
+	ctx context.Context, deps *PlanDeps, planID, callerID int64, face int16, seat *int64,
 ) (clRedelayResult, error) {
 	var res clRedelayResult
 	err := deps.InTx(ctx, func(tx *PlanDeps) error {
 		var inErr error
-		res, inErr = clSubmitRedelayInTx(ctx, tx.Q, planID, callerID, face, seat, resubmitRefused)
+		res, inErr = clSubmitRedelayInTx(ctx, tx.Q, planID, callerID, face, seat)
 		if inErr != nil {
 			return inErr
 		}
@@ -115,34 +109,39 @@ func clSubmitRedelay(
 func clRedelayLanded(
 	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, ld *LiaiseResolutionData,
 	callerID, seat int64, face int16,
-) (landed, complete bool, err error) {
+) (bool, error) {
 	seats, err := clSeatsOrErr(ctx, q, plan, ld, callerID, "redelay-reveal")
 	if err != nil {
-		return false, false, err
+		return false, err
 	}
 	if !slices.Contains(seats, seat) {
-		return false, false, httpErr(http.StatusForbidden,
+		return false, httpErr(http.StatusForbidden,
 			"only the partner, and whoever holds the preparer's slot, may submit redelay-reveal")
 	}
 	if ld.RedelayRevealID == nil {
-		return false, false, nil
+		return false, nil
 	}
 	entry, err := q.GetRevealEntry(ctx, dbgen.GetRevealEntryParams{RevealID: *ld.RedelayRevealID, PlayerID: seat})
 	if err != nil {
-		return false, false, lookupErr(ctx, err, http.StatusForbidden, "you are not a participant in this reveal")
+		return false, lookupErr(ctx, err, http.StatusForbidden, "you are not a participant in this reveal")
 	}
-	if !entry.RevealedAt.Valid || entry.Face == nil || *entry.Face != face {
-		return false, false, nil
+	return entry.RevealedAt.Valid && entry.Face != nil && *entry.Face == face, nil
+}
+
+// clRedelayOver says whether the redelay reveal has completed; false before there is one.
+func clRedelayOver(ctx context.Context, q *dbgen.Queries, ld *LiaiseResolutionData) (bool, error) {
+	if ld.RedelayRevealID == nil {
+		return false, nil
 	}
 	reveal, err := q.GetSimultaneousReveal(ctx, *ld.RedelayRevealID)
 	if err != nil {
-		return false, false, fmt.Errorf("load redelay reveal: %w", err)
+		return false, fmt.Errorf("load redelay reveal: %w", err)
 	}
-	return true, reveal.IsComplete, nil
+	return reveal.IsComplete, nil
 }
 
 func clSubmitRedelayInTx(
-	ctx context.Context, q *dbgen.Queries, planID, callerID int64, face int16, shown *int64, resubmitRefused bool,
+	ctx context.Context, q *dbgen.Queries, planID, callerID int64, face int16, shown *int64,
 ) (clRedelayResult, error) {
 	plan, err := q.LockPlanForUpdate(ctx, planID)
 	if err != nil {
@@ -151,13 +150,22 @@ func clSubmitRedelayInTx(
 	resData := loadResolutionData(plan.ResolutionData)
 	ld := resData.EnsureLiaise()
 	if shown != nil {
-		landed, complete, lErr := clRedelayLanded(ctx, q, &plan, ld, callerID, *shown, face)
+		landed, lErr := clRedelayLanded(ctx, q, &plan, ld, callerID, *shown, face)
 		if lErr != nil {
 			return clRedelayResult{}, lErr
 		}
 		if landed {
-			return clRedelayResult{seat: *shown, repeat: true, complete: complete}, nil
+			return clRedelayResult{seat: *shown, repeat: true}, nil
 		}
+	}
+	revealDone, err := clRedelayOver(ctx, q, ld)
+	if err != nil {
+		return clRedelayResult{}, err
+	}
+	// Ahead of the status check: the face that completes the reveal also resolves the
+	// plan, so any later face that hasn't landed is told the reveal is over.
+	if revealDone {
+		return clRedelayResult{}, httpErr(http.StatusConflict, "reveal is already complete")
 	}
 	if plan.Status != model.PlanResolving {
 		return clRedelayResult{}, httpErr(http.StatusConflict, "plan is not in resolving status")
@@ -175,13 +183,6 @@ func clSubmitRedelayInTx(
 		return clRedelayResult{}, httpErr(http.StatusConflict, "redelay reveal not initialised")
 	}
 	revealID := *ld.RedelayRevealID
-	reveal, err := q.GetSimultaneousReveal(ctx, revealID)
-	if err != nil {
-		return clRedelayResult{}, fmt.Errorf("load redelay reveal: %w", err)
-	}
-	if reveal.IsComplete {
-		return clRedelayResult{}, httpErr(http.StatusConflict, "reveal is already complete")
-	}
 
 	// The reveal's entries are keyed by seat (the preparer's and the partner's
 	// own ids), so a stand-in submits under the seat they hold, not their own id.
@@ -191,19 +192,12 @@ func clSubmitRedelayInTx(
 	} else {
 		seat = clOpenSeat(seats, liaiseRedelaySubmitters(ctx, q, ld))
 	}
-	if resubmitRefused {
-		entry, eErr := q.GetRevealEntry(ctx, dbgen.GetRevealEntryParams{RevealID: revealID, PlayerID: seat})
-		if eErr != nil {
-			return clRedelayResult{}, lookupErr(
-				ctx,
-				eErr,
-				http.StatusForbidden,
-				"you are not a participant in this reveal",
-			)
-		}
-		if entry.RevealedAt.Valid {
-			return clRedelayResult{}, httpErr(http.StatusConflict, "you have already submitted your reveal")
-		}
+	entry, eErr := q.GetRevealEntry(ctx, dbgen.GetRevealEntryParams{RevealID: revealID, PlayerID: seat})
+	if eErr != nil {
+		return clRedelayResult{}, lookupErr(ctx, eErr, http.StatusForbidden, "you are not a participant in this reveal")
+	}
+	if entry.RevealedAt.Valid {
+		return clRedelayResult{}, httpErr(http.StatusConflict, "you have already submitted your reveal")
 	}
 
 	if err = q.SetRevealEntryFace(ctx, dbgen.SetRevealEntryFaceParams{
@@ -221,13 +215,15 @@ func clSubmitRedelayInTx(
 		})
 	})
 
-	if res.submitted, err = q.CountRevealEntriesSubmitted(ctx, revealID); err != nil {
+	submitted, err := q.CountRevealEntriesSubmitted(ctx, revealID)
+	if err != nil {
 		return clRedelayResult{}, fmt.Errorf("could not check reveal status: %w", err)
 	}
-	if res.total, err = q.CountRevealEntries(ctx, revealID); err != nil {
+	total, err := q.CountRevealEntries(ctx, revealID)
+	if err != nil {
 		return clRedelayResult{}, fmt.Errorf("could not count reveal entries: %w", err)
 	}
-	if res.submitted < res.total {
+	if submitted < total {
 		return res, nil
 	}
 	if err = clFinishRedelayInTx(ctx, q, &plan, &resData, revealID, &res); err != nil {
@@ -287,22 +283,19 @@ func clFinishRedelayInTx(
 		return fmt.Errorf("could not complete redelay reveal: %w", err)
 	}
 
-	res.finalized = true
-	res.resultDelay = resultDelay
-	res.entryResults = make([]model.RevealEntryResult, 0, len(entries))
+	entryResults := make([]model.RevealEntryResult, 0, len(entries))
 	for _, e := range entries {
 		var f int16
 		if e.Face != nil {
 			f = *e.Face
 		}
-		res.entryResults = append(res.entryResults, model.RevealEntryResult{PlayerID: e.PlayerID, Face: f})
+		entryResults = append(entryResults, model.RevealEntryResult{PlayerID: e.PlayerID, Face: f})
 	}
 	gameID := plan.GameID
-	results := res.entryResults
 	res.after.add(func(_ context.Context, deps *PlanDeps) {
 		broadcastEvent(ctx, deps.Manager, gameID, model.EventRevealComplete, model.RevealCompletePayload{
 			RevealID:    revealID,
-			Entries:     results,
+			Entries:     entryResults,
 			ResultDelay: resultDelay,
 		})
 	})
@@ -514,29 +507,28 @@ func clPreparerSeatHolder(ctx context.Context, q *dbgen.Queries, plan *dbgen.Pla
 	return plan.PreparerID
 }
 
-// clRevealSeatsFor is clSeatsFor for a reveal row: the seats viewerID fills in
-// the redelay reveal. It is nil both for a viewer who holds none and for any
-// other reveal type, so callers must check the type first (reveals.go does) before
-// reading nil as "no seat". Only liaise_redelay can have a stand-in — it happens
-// mid-resolution, after a demand can have resolved against the plan, whereas the
-// delay reveal at prep time precedes any row to demand on. reveals.go uses it so
-// the generic submit/get routes agree with this file's.
-func clRevealSeatsFor(
+// SeatedRevealType implements SeatedReveal.
+func (clHandler) SeatedRevealType() string { return revealTypeLiaiseRedelay }
+
+// RevealSeats implements SeatedReveal: clSeatsFor for the redelay reveal's row. Only
+// that reveal can have a stand-in, since it happens mid-resolution, after a demand can
+// have resolved against the plan; the delay vote precedes any row to demand on.
+func (clHandler) RevealSeats(
 	ctx context.Context,
 	q *dbgen.Queries,
 	reveal *dbgen.SimultaneousReveal,
 	viewerID int64,
 ) []int64 {
-	if reveal.RevealType != revealTypeLiaiseRedelay || reveal.PlanID == nil {
+	if reveal.PlanID == nil {
 		return nil
 	}
 	plan, err := q.GetPlanByID(ctx, *reveal.PlanID)
 	if err != nil {
+		logFailure(ctx, "read failed", err, "otherwise", "no seat held")
 		return nil
 	}
 	resData := loadResolutionData(plan.ResolutionData)
-	// Its one caller decides which faces the viewer sees early, so a failed read
-	// shows none.
+	// This decides which faces the viewer sees early, so a failed read shows none.
 	seats, err := clSeatsFor(ctx, q, &plan, resData.EnsureLiaise(), viewerID)
 	if err != nil {
 		logFailure(ctx, "read failed", err, "otherwise", "no seat held")

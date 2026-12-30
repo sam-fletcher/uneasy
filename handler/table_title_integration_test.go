@@ -429,15 +429,15 @@ func TestTitle_TwoPlansOnARow(t *testing.T) {
 // the plan's name. When the liaison resolves, the follow-scene is the row's.
 func TestTitle_APlansOwnSceneKeepsItsName(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
-	m, redelayID := clDriveToRedelay(t, h)
+	m, _ := clDriveToRedelay(t, h)
 
 	scene, _ := h.activeScene(0)
 	require.NotNil(t, scene, "the fixture must have a plan-scene open mid-resolution")
 	require.Equal(t, model.SceneKindPlan, scene.Kind)
 	requireTitle(t, h.q, h.store, h.tg, model.TitleStepPlan, model.PlanClandestinelyLiaise, "", "mid-resolution")
 
-	clSubmitReveal(t, h, redelayID, 0, 0)
-	clSubmitReveal(t, h, redelayID, 1, 3)
+	clPostRedelay(t, h, m.plan.ID, 0, 0)
+	clPostRedelay(t, h, m.plan.ID, 1, 3)
 	require.NotNil(t, m.plan)
 	after, _ := h.activeScene(0)
 	require.Nil(t, after, "the plan-scene closes when the liaison resolves")

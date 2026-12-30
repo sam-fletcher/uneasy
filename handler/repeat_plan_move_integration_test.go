@@ -12,7 +12,6 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +24,7 @@ import (
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
+	"uneasy/model"
 )
 
 // stepTarget is one move as a test sends it, on a game set up to owe two or more of it.
@@ -212,7 +212,7 @@ func stepRedelay(t *testing.T, h *planLifecycle) stepTarget {
 	m, revealID := clDriveToRedelay(t, h)
 	h.seedMadeDemand(dualIdx, m.plan.ID, gamepkg.DemandOptionWinners{gamepkg.DemandOptionPerformSteps: partner})
 	return stepTarget{
-		idx: dualIdx, planID: m.plan.ID, path: "/api/reveals/" + strconv.FormatInt(revealID, 10) + "/submit",
+		idx: dualIdx, planID: m.plan.ID, path: clPath(m.plan.ID, "redelay-reveal"),
 		repeat: http.StatusOK,
 		body:   map[string]any{"face": 3, "seat": partner},
 		landed: func() int {
@@ -527,7 +527,8 @@ func TestRepeatPlanMove_AChallengeAndItsAnswer(t *testing.T) {
 func TestRepeatPlanMove_TheSameDieForTheSecondSeat(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	s := stepRedelay(t, h)
-	code, body := h.sendStep(s, s.json(t))
+	first := s.json(t)
+	code, body := h.sendStep(s, first)
 	require.Equalf(t, http.StatusOK, code, "%v", body)
 	code, body = h.sendStep(s, `{"face":5,"seat":`+mustJSON(t, s.body["seat"])+`}`)
 	require.Equalf(t, http.StatusConflict, code, "another die for a seat that is in: %v", body)
@@ -536,22 +537,31 @@ func TestRepeatPlanMove_TheSameDieForTheSecondSeat(t *testing.T) {
 	second := s.json(t)
 	code, body = h.sendStep(s, second)
 	require.Equalf(t, http.StatusOK, code, "%v", body)
-	require.Equal(t, true, body["is_complete"])
+	require.Equal(t, model.PlanResolved, planOf(t, h, s.planID).Status, "the second face ended the liaison")
 	require.Equal(t, 2, s.landed())
 	quiet := h.quiet(t)
 
 	code, body = h.sendStep(s, second)
 
 	assert.Equalf(t, http.StatusOK, code, "%v", body)
-	assert.Equal(t, true, body["is_complete"])
+	quiet()
+	// So is the first seat's, whose answer may be the one that was lost.
+	code, body = h.sendStep(s, first)
+	assert.Equalf(t, http.StatusOK, code, "%v", body)
+	quiet()
+	// Another die for a seat that is in has not landed, and there is nothing left to
+	// put it on.
+	code, body = h.sendStep(s, `{"face":5,"seat":`+mustJSON(t, s.body["seat"])+`}`)
+	assert.Equalf(t, http.StatusConflict, code, "%v", body)
+	assert.Equal(t, "reveal is already complete", body["error"])
 	quiet()
 }
 
 // The seat a face names is one of the sender's own: neither partner can fill the other's.
 func TestRepeatPlanMove_AFaceFillsOnlyTheSendersSeat(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
-	_, revealID := clDriveToRedelay(t, h)
-	path := "/api/reveals/" + strconv.FormatInt(revealID, 10) + "/submit"
+	m, revealID := clDriveToRedelay(t, h)
+	path := clPath(m.plan.ID, "redelay-reveal")
 	const preparerIdx, partnerIdx = 0, 1
 
 	for sender, other := range map[int]int{preparerIdx: partnerIdx, partnerIdx: preparerIdx} {

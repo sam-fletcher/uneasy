@@ -16,11 +16,12 @@ package handler
 // Every submission is one transaction under the reveal's plan's row lock, so the
 // "all submitted" count is taken after any face submitted together with it and only
 // the last face in closes the reveal: the delay reveals here (submitDelayFace), the
-// liaison's redelay reveal in plan_clandestinely_liaise_helpers.go (clSubmitRedelay).
-// What a closed delay reveal does to its plan, and the focus pass, follow the commit.
+// liaison's redelay reveal through the liaison's own route (clSubmitRedelay), which this
+// file's submit route refuses. What a closed delay reveal does to its plan, and the focus
+// pass, follow the commit.
 
 // Routes (mounted in main.go):
-//   POST /api/reveals/:revealId/submit   Submit a die face.
+//   POST /api/reveals/:revealId/submit   Submit a die face to a delay vote.
 //   GET  /api/reveals/:revealId          Read reveal state (faces hidden until complete).
 
 import (
@@ -77,17 +78,12 @@ func GetReveal(s *db.Store) http.HandlerFunc {
 			Face       *int16  `json:"face"`        // null until the reveal completes
 			RevealedAt *string `json:"revealed_at"` // submission time, or null if not yet in
 		}
-		// Whose face the viewer may see early ("their own"). Normally the entry under
-		// their id — but the redelay reveal is keyed by liaison SEAT, so there it is
-		// the seats they hold: a perform_steps winner sees the face they chose for the
-		// preparer's seat, and the locked-out preparer does not (see clSeatsFor).
-		redelay := reveal.RevealType == revealTypeLiaiseRedelay
-		heldSeats := clRevealSeatsFor(ctx, s.Q, reveal, viewer.ID)
-		isOwnEntry := func(playerID int64) bool {
-			if redelay {
-				return slices.Contains(heldSeats, playerID)
-			}
-			return playerID == viewer.ID
+		// Whose face the viewer may see early ("their own"): the entry under their id,
+		// unless the reveal is keyed by seat (SeatedReveal), where it is the seats they
+		// hold and nothing else.
+		ownEntries := []int64{viewer.ID}
+		if seated, ok := seatedReveal(reveal.RevealType); ok {
+			ownEntries = seated.RevealSeats(ctx, s.Q, reveal, viewer.ID)
 		}
 		views := make([]entryView, 0, len(entries))
 		for _, e := range entries {
@@ -99,7 +95,7 @@ func GetReveal(s *db.Store) http.HandlerFunc {
 			// Faces are hidden until the reveal completes — except a viewer may
 			// always see their OWN face (they chose it; it leaks nothing), so the
 			// UI can keep their pick highlighted across reloads.
-			if e.Face != nil && (reveal.IsComplete || isOwnEntry(e.PlayerID)) {
+			if e.Face != nil && (reveal.IsComplete || slices.Contains(ownEntries, e.PlayerID)) {
 				ev.Face = e.Face
 			}
 			views = append(views, ev)
@@ -121,11 +117,12 @@ func GetReveal(s *db.Store) http.HandlerFunc {
 
 // SubmitReveal handles POST /api/reveals/:revealId/submit.
 //
-// A participant submits their die face. For liaise_delay and make_war_delay,
-// face must be 1–6. For liaise_redelay, face may be 0 (cancel).
+// A participant submits their die face, 1–6, to a delay vote (DelayRevealPlan).
+// Any other reveal is refused: the liaison's redelay is taken by its plan's own
+// route, and a tab older than that still posts here.
 //
 // When all participants have submitted, the reveal is marked complete, all
-// faces are broadcast, and any linked plan effects are applied.
+// faces are broadcast, and the plan takes the result.
 //
 // Request body: {"face": N}
 func SubmitReveal(s *db.Store, manager *hub.Manager) http.HandlerFunc {
@@ -134,30 +131,25 @@ func SubmitReveal(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		// An allow-list, ahead of every other check: a redelay must never reach the
+		// delay vote's finish.
+		if _, ok = delayRevealPlan(reveal.RevealType); !ok {
+			respondErr(w, http.StatusConflict, "This die is sent another way now. Reload the page.")
+			return
+		}
 		var body struct {
 			Face int16 `json:"face"`
-			// Seat is for the liaison's redelay reveal alone (clSubmitRedelay).
-			Seat *int64 `json:"seat"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
 			return
 		}
-		// A named seat may be the second copy of the face that completed the reveal.
-		namedSeat := body.Seat != nil && reveal.RevealType == revealTypeLiaiseRedelay
-		if reveal.IsComplete && !namedSeat {
+		if reveal.IsComplete {
 			respondErr(w, http.StatusConflict, "reveal is already complete")
 			return
 		}
-
-		// Validate face range by reveal type.
-		minFace := int16(1)
-		if reveal.RevealType == revealTypeLiaiseRedelay {
-			minFace = 0 // 0 means "cancel future meeting"
-		}
-		if body.Face < minFace || body.Face > 6 {
-			respondErr(w, http.StatusBadRequest,
-				"face must be between "+strconv.Itoa(int(minFace))+" and 6")
+		if body.Face < 1 || body.Face > 6 {
+			respondErr(w, http.StatusBadRequest, "face must be between 1 and 6")
 			return
 		}
 
@@ -171,18 +163,6 @@ func SubmitReveal(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 		deps := &PlanDeps{Store: s, Manager: manager}
-
-		// The redelay reveal is keyed by liaison SEAT, not by the caller: seats are
-		// held by whoever clSeatsFor says (a Make Demands perform_steps winner holds the
-		// preparer's seat without being a registered participant, and the preparer they
-		// replaced is registered but locked out), and the second face in finishes the
-		// liaison, which must happen once. It has its own transaction under the plan's
-		// row lock, shared with the plan's redelay-reveal route (clSubmitRedelay).
-		if reveal.RevealType == revealTypeLiaiseRedelay {
-			submitLiaiseRedelay(w, r, s, manager, reveal, player.ID, body.Face, body.Seat)
-			return
-		}
-
 		res, err := submitDelayFace(ctx, deps, reveal.ID, *reveal.PlanID, player.ID, body.Face)
 		if err != nil {
 			respondHTTPErr(w, r, err)
@@ -217,9 +197,7 @@ func SubmitReveal(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// with nowhere for the plan to go. Only the focus pass is left for after the
 		// commit; it depends on the placement, and a failed one is retried by
 		// /pass-focus (see passFocusAfterDelayReveal).
-		if _, ok := delayRevealPlan(reveal.RevealType); ok {
-			passFocusAfterDelayReveal(r, s, manager, *reveal.PlanID)
-		}
+		passFocusAfterDelayReveal(r, s, manager, *reveal.PlanID)
 		broadcastRowState(ctx, s.Q, manager, reveal.GameID)
 		respond(w, http.StatusOK, map[string]any{
 			"reveal_id":    reveal.ID,
@@ -249,8 +227,7 @@ type delayFaceResult struct {
 }
 
 // submitDelayFace is one seat's face in a delay reveal (Clandestinely Liaise or Make
-// War) as one transaction under the plan's row lock, the shape the liaison's redelay
-// reveal has (clSubmitRedelay). The face write, both counts and SetRevealComplete are
+// War) as one transaction under the plan's row lock. The face write, both counts and SetRevealComplete are
 // inside it, and the counts are taken under the lock, so of two faces submitted
 // together the second always sees the first and is the one that closes the reveal:
 // once, never neither and never both. A refusal rolls the whole request back.
@@ -337,7 +314,7 @@ func submitDelayFaceInTx(
 	}
 
 	// All submitted: the delay reveals use the ceil-average of the faces. (The liaison's
-	// redelay reveal, where a 0 cancels, has its own finish: see clFinishRedelayInTx.)
+	// redelay reveal, where a 0 cancels, has its own route and finish.)
 	entries, err := q.ListRevealEntries(ctx, revealID)
 	if err != nil {
 		return delayFaceResult{}, fmt.Errorf("could not load reveal entries: %w", err)
@@ -368,50 +345,6 @@ func submitDelayFaceInTx(
 		})
 	})
 	return res, nil
-}
-
-// submitLiaiseRedelay takes a face for the liaison's "When will I see you again?"
-// reveal through the plan's locked transaction, then announces what it committed and
-// answers in the generic route's shapes.
-func submitLiaiseRedelay(
-	w http.ResponseWriter,
-	r *http.Request,
-	s *db.Store,
-	manager *hub.Manager,
-	reveal *dbgen.SimultaneousReveal,
-	callerID int64,
-	face int16,
-	seat *int64,
-) {
-	ctx := r.Context()
-	deps := &PlanDeps{Store: s, Manager: manager}
-	res, err := clSubmitRedelay(ctx, deps, *reveal.PlanID, callerID, face, seat, true)
-	if err != nil {
-		respondHTTPErr(w, r, err)
-		return
-	}
-	if res.repeat {
-		respond(w, http.StatusOK, map[string]any{"reveal_id": reveal.ID, "is_complete": res.complete})
-		return
-	}
-	// A submission drops the submitter from the acting set, and the final one
-	// finalizes the liaison; both change row state.
-	broadcastRowState(ctx, s.Q, manager, reveal.GameID)
-	if !res.finalized {
-		respond(w, http.StatusOK, map[string]any{
-			"reveal_id":       reveal.ID,
-			"submitted_count": res.submitted,
-			"total_count":     res.total,
-			"is_complete":     false,
-		})
-		return
-	}
-	respond(w, http.StatusOK, map[string]any{
-		"reveal_id":    reveal.ID,
-		"result_delay": res.resultDelay,
-		"entries":      res.entryResults,
-		"is_complete":  true,
-	})
 }
 
 // passFocusAfterDelayReveal completes the focus pass that PreparePlan deferred
@@ -546,6 +479,17 @@ func placePlanOnRow(ctx context.Context, tx *PlanDeps, plan dbgen.Plan, targetRo
 func delayRevealPlan(revealType string) (DelayRevealPlan, bool) {
 	for _, h := range AllHandlers() {
 		if d, ok := h.(DelayRevealPlan); ok && d.DelayRevealType() == revealType {
+			return d, true
+		}
+	}
+	return nil, false
+}
+
+// seatedReveal is the plan whose reveal of revealType is keyed by seat
+// (SeatedReveal).
+func seatedReveal(revealType string) (SeatedReveal, bool) {
+	for _, h := range AllHandlers() {
+		if d, ok := h.(SeatedReveal); ok && d.SeatedRevealType() == revealType {
 			return d, true
 		}
 	}

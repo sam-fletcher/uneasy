@@ -568,7 +568,7 @@ test('one player at both seats: a parting face that landed unanswered is not car
 	const face = bob.getByRole('button', { name: 'Pick 3' });
 	const submit = bob.getByRole('button', { name: 'Submit', exact: true });
 	await face.click();
-	await loseNext(bob, /submit/);
+	await loseNext(bob, /redelay-reveal/);
 	await submit.click();
 
 	await expect(bob.getByText('1 of 2 submitted.')).toBeVisible();
@@ -589,12 +589,12 @@ test('one player at both seats: a face left picked after it landed is not sent t
 	const bob = await deafPage(ctx, f.gameID);
 	const submit = bob.getByRole('button', { name: 'Submit', exact: true });
 	await bob.getByRole('button', { name: 'Pick 3' }).click();
-	await dropNext(bob, /submit/);
+	await dropNext(bob, /redelay-reveal/);
 	await submit.click();
 	await expect(submit).toBeEnabled({ timeout: 10_000 });
 	const four = bob.getByRole('button', { name: 'Pick 4' });
 	await four.click();
-	await loseNext(bob, /submit/);
+	await loseNext(bob, /redelay-reveal/);
 	await submit.click();
 	await expect(bob.getByText('1 of 2 submitted.')).toBeVisible();
 	await expect(four).toHaveAttribute('aria-pressed', 'true');

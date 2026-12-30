@@ -63,29 +63,16 @@ var sharedPlanFiles = []string{
 	"plan_validation.go",
 }
 
-const (
-	// The router's job is naming handlers.
-	routesReason  = "a route mounted by name"
-	redelayReason = "for now: the page still submits the liaison's redelay through the shared reveal " +
-		"route; once it uses the plan's own route these entries go"
-)
+// The router's job is naming handlers.
+const routesReason = "a route mounted by name"
 
 // planLinksAllowed are the links left on purpose, keyed by "file.go: Name" (a
 // method or field as Type.name), with the reason. An entry that matches nothing
 // fails.
 var planLinksAllowed = map[string]string{
-	"routes.go: GetDuelState":                  routesReason,
-	"routes.go: GetLiaiseLookMarks":            routesReason,
-	"routes.go: GetSeekRevealMarks":            routesReason,
-	"reveals.go: clRevealSeatsFor":             redelayReason,
-	"reveals.go: clSubmitRedelay":              redelayReason,
-	"reveals.go: clRedelayResult.repeat":       redelayReason,
-	"reveals.go: clRedelayResult.complete":     redelayReason,
-	"reveals.go: clRedelayResult.finalized":    redelayReason,
-	"reveals.go: clRedelayResult.submitted":    redelayReason,
-	"reveals.go: clRedelayResult.total":        redelayReason,
-	"reveals.go: clRedelayResult.resultDelay":  redelayReason,
-	"reveals.go: clRedelayResult.entryResults": redelayReason,
+	"routes.go: GetDuelState":       routesReason,
+	"routes.go: GetLiaiseLookMarks": routesReason,
+	"routes.go: GetSeekRevealMarks": routesReason,
 }
 
 // planLinkCheck is what planLinks checks a package against.
