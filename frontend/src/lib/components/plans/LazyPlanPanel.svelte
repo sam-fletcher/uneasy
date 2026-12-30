@@ -10,6 +10,8 @@
 	import { parseResolutionData } from './shared';
 	import { provideScreenPlayer } from '#lib/plans/screenPlayerContext.js';
 	import { setStepRise, useStepRise } from '#lib/motion/stepRise.js';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import '#lib/components/shared/actionButton.css';
 
 	interface Props {
 		planType: PlanType;
@@ -90,11 +92,19 @@
 	{@const Panel = Comp}
 	<Panel {ctx} {plan} {mode} />
 {:else if failed}
-	<!-- The chunk could not be fetched — nearly always a stale tab across a
-	     redeploy, where the hashed asset no longer exists (see "A tab left
-	     open across a deploy" in docs/OPERATIONS.md). A reload fixes it. -->
-	<div class="plan-form">
-		<p class="form-hint">This plan's panel could not be loaded. Refresh the page to try again.</p>
+	<!-- The chunk could not be fetched, most often because the tab is older than the
+	     build the server now runs (see "A tab left open across a deploy" in
+	     docs/OPERATIONS.md). A reload, not a retry: a deploy removes the old file, and
+	     Safari keeps a failed module download until the page is reloaded (seen in the iOS
+	     Simulator with a preload link, as the build adds, in 27.2 and 27.3; without one it
+	     stuck in 27.2 and asked again in 27.3).
+	     Reloading is the viewer's own move, so inside a watcher's copy it is neither
+	     faded nor switched off (app.css, [data-watching='off']). -->
+	<div class="plan-form" data-watching="off">
+		<ErrorText message="This plan's panel could not be loaded." variant="panel" />
+		<div class="form-actions">
+			<button class="action-btn secondary not-a-move" onclick={() => location.reload()}>Reload the page</button>
+		</div>
 	</div>
 {:else}
 	<div class="plan-form">

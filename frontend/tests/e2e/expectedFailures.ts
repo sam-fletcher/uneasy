@@ -50,18 +50,20 @@ function pathOf(url: string): string | null {
 }
 
 /**
- * The only shape a declared path may have: `/api/`, then literal text, `\/`, `\d+`
- * and `(a|b)` of non-empty literals, to a closing `$`. Nothing here can be left out
- * or match an open run of characters, so a path names one route.
+ * The only shapes a declared path may have, each to a closing `$`: `/api/`, then literal
+ * text, `\/`, `\d+` and `(a|b)` of non-empty literals; or one of the build's code chunks
+ * by its whole name (a hash, so a spec reads it off the request it is about to abort).
+ * Nothing here can be left out or match an open run of characters, so a path names one route.
  */
-const ONE_ROUTE = /^\^?\\\/api\\\/(?:\\\/|[\w-]|\\d\+|\([\w-]+(?:\|[\w-]+)*\))*\$$/;
+const ONE_ROUTE =
+	/^\^?\\\/(?:api\\\/(?:\\\/|[\w-]|\\d\+|\([\w-]+(?:\|[\w-]+)*\))*|_app\\\/immutable\\\/chunks\\\/[\w-]+\\\.js)\$$/;
 
 /** Why this path may not be declared, or null when it names one route. */
 function refusal({ status, path }: ExpectedFailure): string | null {
 	const { source, flags } = path;
 	if (flags !== '') return `it has the flag "${flags}" (with g or y, a match depends on the one before)`;
 	if (!ONE_ROUTE.test(source))
-		return 'write /api/ to $ with only literal text, \\d+ for an id and (a|b) for a choice of words';
+		return 'write /api/ to $ with only literal text, \\d+ for an id and (a|b) for a choice of words, or one chunk by name';
 	for (const line of GENERIC_LINES) {
 		const [, text, url] = /^(.*?) @ (.*)$/.exec(line) ?? [];
 		if (url === undefined) continue;
