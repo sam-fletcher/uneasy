@@ -15,7 +15,9 @@
 
 	Each card says who plays it ("Played by …"), or "Not claimed in chat yet" for a
 	peer nobody plays, which reads "Nobody is playing them" once somebody has sat
-	out and no player without a character still owes an answer. A peer is claimed
+	out and no player without a character still owes an answer. A card whose player
+	has pressed "Nothing to add" also says "· nothing to add", on every screen as
+	each press happens, until the press ends (DECISIONS, "Who has nothing to add"). A peer is claimed
 	by speaking as them in chat, never here. Every card is the shared asset card,
 	opening as anywhere so the table can draw on its notes and the secrets each
 	player knows.
@@ -168,7 +170,13 @@
 
 	// Filled: End Scene once everyone else is finished, else the reply.
 	const endIsNext = $derived(myMove && !!turn?.everyone_done);
-	const doneNames = $derived(turn?.everyone_done ? turn.nothing_to_add : []);
+
+	// "· nothing to add" on each card its player plays, from each press as it happens
+	// (DECISIONS, "Who has nothing to add"). The server never lists the scene's owner, and a
+	// null `turn` (something else holds the row) draws none.
+	function nothingToAdd(id: number | null): boolean {
+		return id != null && !!turn?.nothing_to_add.includes(id);
+	}
 
 	const myAnswer = $derived<SceneAnswer>(inCast ? 'nothing_to_add' : 'sit_out');
 	const pressed = $derived(me != null && !!(inCast ? turn?.nothing_to_add : turn?.sitting_out)?.includes(me));
@@ -226,10 +234,14 @@
      a player the roster can find is a <PlayerName>, and when
      there is none to find the old words stand in (`fallback`), as they did when this was a string. -->
 {#snippet playedBy(id: number | null, fallback: string)}
-	Played by {#if !copy && id === currentPlayerID}you{:else if players.some((p) => p.id === id)}<PlayerName
-			{players}
-			{id}
-		/>{:else}{fallback}{/if}
+	<!-- A block, so the note wraps as text; the button would balance its lines and split a long name
+	     (DECISIONS, "Who has nothing to add"). "· nothing to add" is nowrap: it moves whole. -->
+	<span class="played-note">
+		Played by {#if !copy && id === currentPlayerID}you{:else if players.some((p) => p.id === id)}<PlayerName
+				{players}
+				{id}
+			/>{:else}{fallback}{/if}{#if nothingToAdd(id)}{' '}<span class="nothing">· nothing to add</span>{/if}
+	</span>
 {/snippet}
 
 <section class="scene-details">
@@ -314,15 +326,6 @@
 			<StepHeading
 				heading={{ ...whileYouWaitHeading('end the scene'), whenSatisfied: copy ? (focusPlayer ?? 'someone') : 'you' }}
 			/>
-			{#if doneNames.length > 0}
-				<p class="note">
-					{#each doneNames as id, i (id)}{#if i > 0}{i === doneNames.length - 1 ? ' and ' : ', '}{/if}<PlayerName
-							{players}
-							{id}
-						/>{/each}
-					{doneNames.length === 1 ? 'has' : 'have'} nothing to add.
-				</p>
-			{/if}
 			<div class="group">
 				<label class="note" for="scene-summary">A summary for the Public Record</label>
 				<textarea
@@ -437,6 +440,17 @@
 		margin: 0;
 		font-size: var(--text-small);
 		color: var(--color-text-secondary);
+	}
+
+	/* The note under a card's name (the shared card's owner line). Set as a block with the
+	   browser's own wrapping, so a long name is not split by the button's text-wrap: balance. */
+	.played-note {
+		display: block;
+		text-wrap: wrap;
+	}
+	/* "· nothing to add" stays whole on its line. */
+	.nothing {
+		white-space: nowrap;
 	}
 
 	/* A group: a small heading, then what it holds, a closer gap apart. */

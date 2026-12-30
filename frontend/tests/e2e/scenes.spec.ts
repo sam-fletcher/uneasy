@@ -371,9 +371,20 @@ test('scene details: one scene for all, each with their own buttons below it; th
 	await details(bob.page).getByRole('button', { name: 'Nothing to add' }).click();
 	await expect(details(bob.page).getByRole('button', { name: 'Nothing to add ✓ (tap to undo)' })).toBeVisible();
 	await expect(stepHeading(alice.page)).toContainText('Your move', { timeout: 10_000 });
-	await expect(aliceScene.getByText('bob has nothing to add.')).toBeVisible();
+	// The press is said on bob's card, on alice's screen and on his own ("you"); no line under End Scene.
+	await expect(aliceScene.locator('.played-note', { hasText: 'Played by bob · nothing to add' })).toBeVisible();
+	await expect(details(bob.page).locator('.played-note', { hasText: 'Played by you · nothing to add' })).toBeVisible();
+	await expect(aliceScene.locator('.ending')).not.toContainText('nothing to add.');
 	await expect(aliceScene.locator('.action-btn.primary')).toHaveText('End Scene');
 	await expect(stepHeading(bob.page)).toContainText('Waiting on alice');
+
+	// Bob taps again: the press ends, and the words go from alice's screen. Then he presses once more.
+	await details(bob.page).getByRole('button', { name: 'Nothing to add ✓ (tap to undo)' }).click();
+	await expect(aliceScene.locator('.played-note', { hasText: 'nothing to add' })).toHaveCount(0, { timeout: 10_000 });
+	await details(bob.page).getByRole('button', { name: 'Nothing to add', exact: true }).click();
+	await expect(aliceScene.locator('.played-note', { hasText: 'Played by bob · nothing to add' })).toBeVisible({
+		timeout: 10_000,
+	});
 
 	// ── "Claim a character" leads to the chat with the list showing; once it is claimed, a player
 	//    without one only watches: alice's screen, faded and still ─
