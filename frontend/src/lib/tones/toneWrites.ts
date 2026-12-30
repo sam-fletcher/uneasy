@@ -35,8 +35,8 @@
 //     fetches its own view of that topic. That fetch must never repaint over the
 //     player's own taps: see refreshToneTopic for the three rules.
 //
-// Same shape as chatFeed.ts / ws-handlers.ts: plain functions over a context
-// the component implements with $state-backed accessors, so the logic is
+// Same shape as chatFeed.ts and the table page's live handlers: plain functions
+// over a context whose reactive accessors the page supplies, so the logic is
 // unit-testable without a component harness.
 
 import { updateToneTopic, listToneTopics } from '#lib/api/index.js';
@@ -170,7 +170,7 @@ export interface ToneWriteContext {
 	noteWritten?: (topicID: number, rev: number | undefined) => void;
 	/** Surfaces a failure inside the Tones sheet. */
 	setError: (message: string) => void;
-	/** In-flight episodes keyed by topic id. Shared with ws-handlers.ts,
+	/** In-flight episodes keyed by topic id. Shared with the table page's tone.updated handler,
 	 *  which reads it through acceptToneEcho. */
 	readonly inFlight: Map<number, ToneWrite>;
 	readonly counters: ToneCounters;

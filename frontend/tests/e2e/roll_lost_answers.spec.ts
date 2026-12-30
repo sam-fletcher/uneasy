@@ -9,7 +9,7 @@ import { failableReads, failNext } from './helpers/sockets';
 // A roll the page couldn't read, and a move that may cast the dice, lost or refused. Seek Answers and
 // Exchange Courtiers are only the vehicles.
 
-// ws-handlers.ts's ROLL_FETCH_TRIES: how many asks fail before the page stops asking for the roll itself.
+// ws/rollReads.ts's ROLL_FETCH_TRIES: how many asks fail before the page stops asking for the roll itself.
 const ROLL_FETCH_TRIES = 3;
 
 const track = cleanupGameAfterEach();

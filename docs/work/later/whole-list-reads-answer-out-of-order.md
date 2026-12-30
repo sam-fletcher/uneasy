@@ -18,7 +18,7 @@ read in `loadGameState`, and events patch each of them (`law.*`, `rumor.*`,
 they stand, an older read puts an entry back as it was. Before choosing a fix:
 
 - Count the writers of each list (every `ctx.laws =`, `ctx.rumors =`, `ctx.treaties =`,
-  `ctx.truths =`, `ctx.players =`, `ctx.game =` in `ws-handlers.ts`, and any child that
+  `ctx.truths =`, `ctx.players =`, `ctx.game =` under the table page's `ws/` folder, and any child that
   writes one through a binding), and say which ones replace an entry and which only add.
 - `game` changes often (focus, row, phase, the Shake-Up's step), and `phase.changed`
   already asks for a whole reload with `loadGameState('live')`; check which `game`

@@ -71,7 +71,7 @@ final choice is made.
   - `hub.go handleCommand` (`CmdPreparePlanDraft`) stamps `PlayerID` and
     relays it to every client past the outbox (`broadcastNowEvent`, ADR-010) —
     explicitly *"a UI hint, not a state change"*: no validation, no DB write.
-  - `ws-handlers.ts` files it in `ctx.preparePlanDraft` under its turn, and the
+  - `ws/plans.ts` (beside the table page) files it in `ctx.preparePlanDraft` under its turn, and the
     page draws it only while that is the turn on screen (`lib/plans/turnDraft.ts`: a
     phone that slept holds a draft no event will clear). Non-focus viewers render from
     `prepDraft` (guarded by `plan_type` so a stale card can't leak). Since PR #254

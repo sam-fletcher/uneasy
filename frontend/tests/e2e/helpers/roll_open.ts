@@ -14,7 +14,7 @@ import { expect, type Page } from '@playwright/test';
  * before its fetch has landed. The page used to ignore it and let the late
  * fetch put back the unresolved roll ("Dice roll in progress…" until a reload);
  * that is fixed now (a roll fetch applies only if nothing newer has happened,
- * see `fetchRoll` in the table page's `ws-handlers.ts`). A slow runner
+ * see `fetchRoll` in the table page's `ws/rollReads.ts`). A slow runner
  * (GitHub's) hit it in two specs on the first nightly run; delaying
  * `GET /api/rolls/<id>` by 400 ms made 14 fail. Specs should still wait for the
  * panel, as a player would: it is the signal that the page has the roll.

@@ -607,7 +607,7 @@ func shakeUpClaimTitle(
 	}
 
 	// Broadcast the new marginalia so connected clients update the peer's card and
-	// flip throne_established live (ws-handlers' establishThroneIfMonarch) — that's
+	// flip throne_established live (ws/assets.ts, establishThroneIfMonarch) — that's
 	// what lights up the Phase D crown UI without a refresh.
 	event := model.EventMarginaliaAdded
 	if onExisting {

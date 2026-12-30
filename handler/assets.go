@@ -42,7 +42,7 @@ type assetWithMarginalia struct {
 // list of marginalia or a zero count must not stand in for one that couldn't be
 // read: the client would show it as the truth. If either can't be read it
 // answers the bare row, which has no marginalia or secret_count keys. The client
-// merges asset.updated over the asset it holds (ws-handlers.ts), so it keeps its
+// merges asset.updated over the asset it holds (ws/assets.ts), so it keeps its
 // own. The error is for the row itself, which is all there is to announce.
 func loadAssetEnriched(r *http.Request, q *dbgen.Queries, assetID int64) (any, error) {
 	ctx := r.Context()

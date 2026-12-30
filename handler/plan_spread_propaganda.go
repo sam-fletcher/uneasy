@@ -702,7 +702,7 @@ func applyCoOpt(
 		map[string]any{"plan_id": plan.ID, "counter_plan_id": recursivePlan.ID})
 	// The counter starts here, not through PlanResolution. The plan.resolving event
 	// carries the whole plan, so an open page adds the counter to the Public Record at
-	// once (PlanResolving in ws-handlers.ts). Its "is resolving" log line waits for the
+	// once (PlanResolving in ws/plans.ts). Its "is resolving" log line waits for the
 	// parent's close (spPostCounterResolving), so it opens its own block in the chat
 	// after the parent's closing line, not inside the parent's block. Until then the record's
 	// line for it opens the line above (spHandler.ResolvingAnchor).

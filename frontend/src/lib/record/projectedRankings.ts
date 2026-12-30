@@ -9,8 +9,8 @@
 // asked for — two players preparing within milliseconds, a rank update arriving
 // while a resync is out — and applying it would put the board back. Every
 // request takes a number first and a response applies only while its number is
-// still the latest, the same shape as the plan and roll guards in
-// ws-handlers.ts. The numbers are per page (one guard object), not module-wide,
+// still the latest, the same shape as the plan and roll guards in the
+// table page's ws/ folder. The numbers are per page (one guard object), not module-wide,
 // so a second table opened in another tab of the SPA doesn't cancel this one.
 
 import type { ProjectedRankings, RankMove, RankingCategory } from '#lib/api/types.js';
