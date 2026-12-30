@@ -124,7 +124,7 @@ viewport, player or delay only when each variant can fail separately. When a
 review round adds tests, drop those they replace. More test lines than product
 lines needs a sentence in the PR saying why.
 
-1. `make check-fast`.
+1. `make -k check-fast` (`-k` goes on past a failure, so one run shows more of them).
 2. `make test-integration` on a **private** database, never `uneasy_test`.
 3. **Prove each new test bites:** undo the fix, watch the test fail, restore,
    with `make bite` (the Makefile shows its use). Not a hand-rolled `sed -i`,
@@ -154,7 +154,7 @@ lines needs a sentence in the PR saying why.
    the copy, and hidden information (secrets, stakes, votes). That holds in
    every phase: plan resolution, preparation and the Refresh row (PlanPanel's
    `screenCopyOf`), scene setup and the Shake-Up.
-5. **e2e:** run the specs covering what you touched, against your own server.
+5. **e2e:** run the specs covering what you touched (`test-worktree`), new ones first.
    The full suite is the coordinator's: once per batch of PRs, and nightly.
 6. **Changing a written rule** (in `CLAUDE.md`, a skill, a doc or a ruling):
    search the whole repo for other places that state the old one, in other
@@ -165,8 +165,13 @@ lines needs a sentence in the PR saying why.
 Run each suite in the **foreground**, with the Bash `timeout` at its 600000
 maximum, and stay in the turn until it finishes: a turn that ends on
 "waiting on tests" wakes the coordinator with nothing to review. Background a
-run only if it could pass 10 minutes. Long-lived servers still go in the
-background (`test-worktree`).
+run only if it could pass 10 minutes, as the full integration suite now can, and wait
+for it inside the turn. Long-lived servers still go in the background (`test-worktree`).
+
+**Once the PR is open,** rerun the full integration suite only if you have changed Go or
+SQL since your last full run, or a rebase conflicted in either: CI runs it on every push,
+so read that result, or say it was still running. After a small fix, run the tests and
+specs nearest it, and reshoot only the screens it changed.
 
 ## 5. Record
 
@@ -190,7 +195,9 @@ On your branch, alongside the code:
   and it names each new item and question file.
 - **Check your facts before you report.** A subagent (`model: haiku`) checks
   each factual sentence in the PR body, changed comments and tracker files
-  against the final diff. Fix what's false.
+  against the final diff and the code it names. Fix what's false. Give it also the
+  comments and docs elsewhere that name what you changed, since the diff doesn't show
+  those, and link a source you opened for any claim about a browser, a phone or a library.
 
 ## 6. Git
 
@@ -200,12 +207,12 @@ On your branch, alongside the code:
   messages keep the reason, the tracker files last.
 - `git fetch origin && git rebase origin/main`. If `main` moved, re-run
   `make check-fast` on the rebased branch, plus `make test-integration` if
-  main's new commits touched Go code.
+  main's new commits touched Go code and the PR isn't open yet (§4).
 - **Stacked on another PR:** before every push, fetch and rebase onto that
   base branch's latest (not `origin/main`), then run `make check-fast`. The
   reviewer sees your commits on top of whatever the base is now.
 - Push your branch and open a **draft** PR with the `pr` skill. If the
-  coordinator's review sends it back, fix, tidy and force-push.
+  coordinator's review sends it back, fix, tidy and force-push (to a draft: `pr` §3).
 - If verification didn't pass, don't open a PR — report what's blocking.
 
 ## 7. Report
