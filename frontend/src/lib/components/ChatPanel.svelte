@@ -45,7 +45,6 @@
 		fetchOlderPage,
 		filledIn,
 		reportReadMarker,
-		holdOwnPost,
 		postsToDraw,
 		withoutHeld,
 		returnToNow,
@@ -55,11 +54,9 @@
 	import { rollLine } from '#lib/rollLine.js';
 	import type { RollsSeen } from '#lib/rollsSeen.svelte.js';
 	import { orphanClaimLines } from '#lib/prologueClaim.js';
-	import { useChatOutbox } from '#lib/chatOutboxState.svelte.js';
-	import { shownText as shownTextOf } from '#lib/chatText.js';
+	import { useChatUnsent } from '#lib/chatUnsentState.svelte.js';
 	import { useChatFolds } from '#lib/chatFoldState.svelte.js';
 	import { useChatEdit } from '#lib/chatEditState.svelte.js';
-	import { drawOrder, standInPost, unsentRows } from '#lib/chatUnsent.js';
 	import { unreadDividerAria, unreadDividerLabel } from '#lib/chatView.js';
 	import { recentlyNamed } from '#lib/chatMentions.js';
 	import { useChatBox } from '#lib/chatBoxState.svelte.js';
@@ -209,7 +206,7 @@
 		activeScene: () => activeScene,
 		activeScenePeers: () => activeScenePeers,
 		allPosts: () => [...posts, ...feed.ownPosts],
-		outbox: () => outbox,
+		outbox: () => unsent.outbox,
 		showSent: (id) => showSent(id),
 		onError: (message) => (error = message),
 	});
@@ -297,38 +294,20 @@
 	}
 
 	// ── Your unsent messages (DECISIONS "Your own chat message, from the tap") ──
-	// The queue holds them (lib/chatOutbox); here they are drawn, at the foot of the feed, as
-	// stand-ins that are never in the list (lib/chatUnsent). The server's copy takes over from the
-	// answer or the live message, whichever comes first, and is held beside the list until the list
-	// has it (`holdOwnPost`).
-	const outbox = useChatOutbox(
-		() => (currentPlayerID == null ? null : { gameID: Number(gameID), playerID: currentPlayerID }),
-		(post, answered) => {
-			holdOwnPost(feed, post);
-			if (answered && post.deleted_at) box.wordsBack(answered);
-		},
-	);
-	// A list, or a live message the list took, settles each message whose request id it carries.
-	$effect(() => {
-		const have = [...posts, ...feed.ownPosts];
-		untrack(() => outbox.seen(have));
+	// lib/chatUnsentState holds them, their sheet and what it does; the panel draws them.
+	const unsent = useChatUnsent({
+		gameID: () => gameID,
+		currentPlayerID: () => currentPlayerID,
+		players: () => players,
+		assets: () => assets,
+		feed: () => feed,
+		posts: () => posts,
+		box,
+		showSent: (id) => showSent(id),
+		goToSent,
+		focusBox: () => composer?.focus(),
+		onError: (message) => (error = message),
 	});
-	// Never both the message and its post: a post can be drawn before the queue has been told.
-	const unsent = $derived.by(() => {
-		const have = new Set([...posts, ...feed.ownPosts].map((p) => p.request_id));
-		return drawOrder(outbox.messages.filter((m) => !have.has(m.id)));
-	});
-	const standIns = $derived.by(() => {
-		if (currentPlayerID == null) return [];
-		const after = postsToDraw(feed).at(-1)?.created_at ?? null;
-		return unsent.map((m) => standInPost(m, { gameID: Number(gameID), playerID: currentPlayerID, after }));
-	});
-	const unsentByStandIn = $derived(new Map(standIns.map((p, i) => [p.id, unsent[i]])));
-	const rows = $derived(unsentRows(unsent));
-	// A row ends its speaker's run: the message under it says who again.
-	const afterRow = $derived(new Set(unsent.slice(1).flatMap((m, i) => (rows.has(unsent[i].id) ? [m.id] : []))));
-	// What a new row or a settled message changes, for the feed to follow.
-	const unsentShape = $derived(unsent.map((m) => `${m.id}:${m.state}`).join());
 
 	// Render list: day dividers + the "New messages" divider (Phase 2a).
 	// `feed.initialReadMarker` is a snapshot taken when the window was last
@@ -342,7 +321,7 @@
 		),
 	);
 	// The unsent are drawn in the live window only; while history is up they sit above the box.
-	const shownUnsent = $derived(feed.mode === 'live' ? standIns : []);
+	const shownUnsent = $derived(feed.mode === 'live' ? unsent.standIns : []);
 	const feedItems = $derived(
 		buildFeedItems([...drawnPosts, ...shownUnsent], {
 			unreadAfterID: feed.initialReadMarker,
@@ -354,7 +333,7 @@
 	const aboveBox = $derived.by<FeedItem[]>(() => {
 		if (feed.mode !== 'history') return [];
 		const held = new Set(posts.map((p) => p.id));
-		return [...feed.ownPosts.filter((p) => !held.has(p.id)), ...standIns].map((post) => ({
+		return [...feed.ownPosts.filter((p) => !held.has(p.id)), ...unsent.standIns].map((post) => ({
 			kind: 'post',
 			key: `post-${post.id}`,
 			post,
@@ -365,7 +344,7 @@
 	let aboveBoxEl = $state<HTMLElement | null>(null);
 	$effect(() => {
 		void aboveBox.length;
-		void unsentShape;
+		void unsent.shape;
 		void tick().then(() => aboveBoxEl?.scrollTo({ top: aboveBoxEl.scrollHeight }));
 	});
 
@@ -594,7 +573,7 @@
 	let didInitialScroll = false;
 	$effect(() => {
 		void posts.length;
-		void unsentShape;
+		void unsent.shape;
 		void rollShape;
 		if (!feedEl) return;
 		if (!didInitialScroll) {
@@ -854,67 +833,6 @@
 		else scrollToBottomNow();
 	}
 
-	// ── A message that did not get through ────────────────────────────────────
-	function sendAgain(id: string) {
-		closeUnsentSheet();
-		outbox.sendAgain(id);
-		for (const m of outbox.messages) if (m.state === 'waiting') showSent(m.id);
-		goToSent();
-	}
-
-	/** Back into the box (lib/chatBoxState's `putBack`). */
-	function putBack(id: string) {
-		closeUnsentSheet();
-		const message = outbox.take(id);
-		if (!message) return;
-		box.putBack(message);
-		if (window.matchMedia('(pointer: fine)').matches) composer?.focus();
-	}
-
-	let unsentSheetID = $state<string | null>(null);
-	let askPutBack = $state(false);
-	const unsentSheetMessage = $derived(unsent.find((m) => m.id === unsentSheetID && m.state !== 'waiting') ?? null);
-	// It went, or is on its way again, while the sheet was open.
-	$effect(() => {
-		if (unsentSheetID != null && unsentSheetMessage == null) closeUnsentSheet();
-	});
-	const shownText = (post: ChatPost) => shownTextOf(post, players, assets);
-	const unsentSheetText = $derived.by(() => {
-		if (!unsentSheetMessage || currentPlayerID == null) return '';
-		return shownText(
-			standInPost(unsentSheetMessage, { gameID: Number(gameID), playerID: currentPlayerID, after: null }),
-		);
-	});
-
-	function openUnsentSheet(id: string) {
-		askPutBack = false;
-		unsentSheetID = id;
-	}
-	function closeUnsentSheet() {
-		unsentSheetID = null;
-		askPutBack = false;
-	}
-	/** The row's Edit: asks first if the server may have it, as the sheet's Put back does. */
-	function editUnsent(id: string) {
-		if (!unsent.find((m) => m.id === id)?.maybeSaved) return putBack(id);
-		askPutBack = true;
-		unsentSheetID = id;
-	}
-	async function copyUnsent() {
-		const text = unsentSheetText;
-		closeUnsentSheet();
-		try {
-			await navigator.clipboard.writeText(text);
-		} catch {
-			error = 'Could not copy the text.';
-		}
-	}
-	function deleteUnsent() {
-		const id = unsentSheetID;
-		closeUnsentSheet();
-		if (id != null) outbox.take(id);
-	}
-
 	// ↑ in an empty box starts an edit of your latest message (owner, 2026-12-05: how a
 	// keyboard starts one), unless that one is deleted.
 	function onArrowUp(e: KeyboardEvent) {
@@ -922,7 +840,7 @@
 			box.words === '' &&
 			edit.latestID != null &&
 			// Your latest is then one the list does not have yet.
-			!unsent.some((m) => m.state === 'waiting') &&
+			!unsent.messages.some((m) => m.state === 'waiting') &&
 			!feed.ownPosts.some((p) => p.id > edit.latestID!) &&
 			!posts.find((p) => p.id === edit.latestID)?.deleted_at &&
 			!e.shiftKey &&
@@ -1001,7 +919,7 @@
 <div class="panel">
 	<ChatHeader
 		{showName}
-		marked={unsent.some((m) => m.state !== 'waiting') ? 'unsent' : unreadMention ? 'mention' : unreadCount > 0}
+		marked={unsent.messages.some((m) => m.state !== 'waiting') ? 'unsent' : unreadMention ? 'mention' : unreadCount > 0}
 		{hideEdits}
 		onToggleHideEdits={toggleHideEdits}
 		{tonesSetCount}
@@ -1073,9 +991,9 @@
 					{post}
 					continuesSpeaker={item.continuesSpeaker}
 					{inScene}
-					mine={unsentByStandIn.get(post.id)}
-					row={rows.get(unsentByStandIn.get(post.id)?.id ?? '')}
-					followsRow={afterRow.has(unsentByStandIn.get(post.id)?.id ?? '')}
+					mine={unsent.byStandIn.get(post.id)}
+					row={unsent.rows.get(unsent.byStandIn.get(post.id)?.id ?? '')}
+					followsRow={unsent.afterRow.has(unsent.byStandIn.get(post.id)?.id ?? '')}
 					listed={listIDs.has(post.id)}
 					revealed={revealedTimeID === post.id}
 					{edit}
@@ -1087,9 +1005,9 @@
 					recentIDs={recentNamed}
 					{toggleTimeReveal}
 					openSheet={(postID) => postSheet?.open(postID)}
-					{openUnsentSheet}
-					{sendAgain}
-					{editUnsent}
+					openUnsentSheet={unsent.openSheet}
+					sendAgain={unsent.sendAgain}
+					editUnsent={unsent.edit}
 				/>
 			{/if}
 		{/if}
@@ -1143,7 +1061,7 @@
 	{/if}
 
 	<!-- Said once however many messages are on their way, in place of who is writing. -->
-	<div class="typing" aria-live="polite">{outbox.slow ? 'Sending…' : typingLabel}</div>
+	<div class="typing" aria-live="polite">{unsent.outbox.slow ? 'Sending…' : typingLabel}</div>
 
 	{#if toNow.error}<ErrorText message={toNow.error} extra="error" />{/if}
 	{#if error}<ErrorText message={error} extra="error" />{/if}
@@ -1188,17 +1106,17 @@
 		onError={(message) => (error = message)}
 	/>
 	<UnsentSheet
-		open={unsentSheetMessage != null}
-		onClose={closeUnsentSheet}
-		text={unsentSheetText}
-		uncertain={unsentSheetMessage?.maybeSaved ?? false}
-		{askPutBack}
-		canSend={unsentSheetMessage?.state === 'stuck'}
-		canPutBack={unsentSheetMessage?.editable ?? false}
-		onSendAgain={() => unsentSheetID != null && sendAgain(unsentSheetID)}
-		onPutBack={() => unsentSheetID != null && putBack(unsentSheetID)}
-		onCopy={copyUnsent}
-		onDelete={deleteUnsent}
+		open={unsent.sheetMessage != null}
+		onClose={unsent.closeSheet}
+		text={unsent.sheetText}
+		uncertain={unsent.sheetMessage?.maybeSaved ?? false}
+		askPutBack={unsent.askPutBack}
+		canSend={unsent.sheetMessage?.state === 'stuck'}
+		canPutBack={unsent.sheetMessage?.editable ?? false}
+		onSendAgain={() => unsent.sheetID != null && unsent.sendAgain(unsent.sheetID)}
+		onPutBack={() => unsent.sheetID != null && unsent.putBack(unsent.sheetID)}
+		onCopy={unsent.copy}
+		onDelete={unsent.delete}
 	/>
 </div>
 
