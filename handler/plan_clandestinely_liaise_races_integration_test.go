@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -237,19 +236,8 @@ func TestLiaise_TwoRedelayFacesAtOnce_FinishOnce(t *testing.T) {
 		res := fireTogether(redelayViaPlan(h, 0, m.plan.ID, 2), redelayViaPlan(h, 1, m.plan.ID, 1))
 		require.Equalf(t, http.StatusOK, res[0].code, "round %d, preparer: %v", round, res[0].body)
 		require.Equalf(t, http.StatusOK, res[1].code, "round %d, partner: %v", round, res[1].body)
-		// The hub delivers after the responses are back. Wait as long as a slow runner
-		// needs for the first reveal.complete, then until quiet, for a second.
-		completes, wait := 0, 10*time.Second
-		for quiet := false; !quiet; {
-			select {
-			case msg := <-table.Outbox():
-				if strings.Contains(string(msg), `"type":"`+string(model.EventRevealComplete)+`"`) {
-					completes, wait = completes+1, 200*time.Millisecond
-				}
-			case <-time.After(wait):
-				quiet = true
-			}
-		}
+		completes := strings.Count(strings.Join(drainFrames(t, hb, table), "\n"),
+			`"type":"`+string(model.EventRevealComplete)+`"`)
 		assert.Equalf(t, 1, completes, "round %d: the table is told once that the faces are up", round)
 		assertRedelayFinishedOnce(t, h, round, m.plan.ID, revealID)
 	}

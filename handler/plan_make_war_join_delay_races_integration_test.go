@@ -265,17 +265,7 @@ func TestMakeWarJoin_DelayVote_ARefusedJoinLeavesNothing(t *testing.T) {
 	hb := h.manager.GetOrCreate(h.tg.Game.ID)
 	client := hub.NewClient(hb, nil, h.tg.Players[s.prepIdx], slog.Default())
 	require.True(t, hb.Register(client))
-	drain := func() string {
-		var sb strings.Builder
-		for {
-			select {
-			case msg := <-client.Outbox():
-				sb.Write(msg)
-			default:
-				return sb.String()
-			}
-		}
-	}
+	drain := func() string { return strings.Join(drainFrames(t, hb, client), "\n") }
 	drain()
 	logsBefore := len(allLogBodies(t, h))
 	entriesBefore, _ := entryState(t, h, s.revealID)
@@ -308,17 +298,7 @@ func TestMakeWarJoin_DelayVote_ARolledBackJoinLeavesNothing(t *testing.T) {
 	hb := h.manager.GetOrCreate(h.tg.Game.ID)
 	client := hub.NewClient(hb, nil, h.tg.Players[s.prepIdx], slog.Default())
 	require.True(t, hb.Register(client))
-	drain := func() string {
-		var sb strings.Builder
-		for {
-			select {
-			case msg := <-client.Outbox():
-				sb.Write(msg)
-			default:
-				return sb.String()
-			}
-		}
-	}
+	drain := func() string { return strings.Join(drainFrames(t, hb, client), "\n") }
 	drain()
 	logsBefore := len(allLogBodies(t, h))
 	entriesBefore, _ := entryState(t, h, s.revealID)

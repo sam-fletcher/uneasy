@@ -104,7 +104,7 @@ func (h *planLifecycle) watch(seat int) func() []string {
 	table := h.manager.GetOrCreate(h.tg.Game.ID)
 	c := hub.NewClient(table, nil, h.tg.Players[seat], slog.Default())
 	require.True(h.t, table.Register(c))
-	return func() []string { return drainFrames(c) }
+	return func() []string { return drainFrames(h.t, table, c) }
 }
 
 func assertHeardNothing(t *testing.T, frames []string) {

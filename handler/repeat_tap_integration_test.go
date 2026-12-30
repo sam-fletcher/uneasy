@@ -328,10 +328,10 @@ func twoCopiesAtOnce(t *testing.T, h *planLifecycle, tg repeatTarget) {
 	hb := h.manager.GetOrCreate(h.tg.Game.ID)
 	client := hub.NewClient(hb, nil, h.tg.Players[1], slog.Default())
 	require.True(t, hb.Register(client))
-	drainFrames(client) // the presence frame a connecting socket is sent
+	drainFrames(t, hb, client) // the presence frame a connecting socket is sent
 
 	raceTwoCopies(t, h, tg)
-	assert.Equal(t, 1, strings.Count(strings.Join(drainFrames(client), "\n"), `"type":"`+tg.event+`"`),
+	assert.Equal(t, 1, strings.Count(strings.Join(drainFrames(t, hb, client), "\n"), `"type":"`+tg.event+`"`),
 		"and the table is told once")
 }
 
@@ -383,18 +383,6 @@ func raceTwoCopies(t *testing.T, h *planLifecycle, tg repeatTarget) {
 	assert.ElementsMatch(t, []int{http.StatusCreated, http.StatusOK}, []int{got[0].code, got[1].code})
 	assert.Equal(t, 1, tg.rows(), "one row")
 	assert.Equal(t, h.rowID(tg, got[0].body), h.rowID(tg, got[1].body), "both copies name it")
-}
-
-func drainFrames(c *hub.Client) []string {
-	var out []string
-	for {
-		select {
-		case msg := <-c.Outbox():
-			out = append(out, string(msg))
-		default:
-			return out
-		}
-	}
 }
 
 // A player who means to send the same words again (a new tap after the first succeeded, so a new
@@ -554,7 +542,7 @@ func (h *planLifecycle) quiet(t *testing.T) func() {
 		assert.Equal(t, posts, p, "no log line or post was added")
 		assert.Equal(t, news, n, "no news was recorded")
 		var told []string
-		for _, f := range drainFrames(client) {
+		for _, f := range drainFrames(t, hb, client) {
 			if !strings.Contains(f, `"type":"presence.`) { // who is online is not what a move announces
 				told = append(told, f)
 			}

@@ -3,6 +3,7 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 
 	dbgen "uneasy/db/gen"
 	"uneasy/hub"
+	"uneasy/model"
 
 	"github.com/stretchr/testify/require"
 )
@@ -86,12 +88,40 @@ func captureFrames(t *testing.T, m *hub.Manager, gameID int64, player dbgen.Play
 	}
 }
 
-// frameWait is how long captureFrames waits for its marker. The hub answers in
+// drainFrames returns the frames c was sent since the last drain, for a test that holds the client
+// itself. It waits for a marker of its own, as captureFrames does. Reading only what is already
+// queued is a race: a response can be back before the hub's loop has passed its frames on, so a
+// "was told once" check failed now and then, and a "was told nothing" check could pass on a frame
+// still on its way.
+func drainFrames(t *testing.T, h *hub.Hub, c *hub.Client) []string {
+	t.Helper()
+	payload := map[string]int64{"seq": markerSeq.Add(1)}
+	marker, err := json.Marshal(model.WSMessage{Type: markerEvent, Payload: payload})
+	require.NoError(t, err)
+	h.SendChat(context.Background(), markerEvent, payload)
+	var out []string
+	for {
+		select {
+		case f, ok := <-c.Outbox():
+			require.True(t, ok, "the client's queue is closed: it was unregistered, or the hub dropped it")
+			if bytes.Equal(f, marker) {
+				return out
+			}
+			if !bytes.Contains(f, []byte(`"type":"`+markerEvent+`"`)) { // another reader's marker
+				out = append(out, string(f))
+			}
+		case <-time.After(frameWait):
+			require.Fail(t, "the marker never arrived: is this client registered on this hub?")
+		}
+	}
+}
+
+// frameWait is how long captureFrames and drainFrames wait for a marker. The hub answers in
 // microseconds; the margin is for a machine under load, and is only ever spent
 // when something is wrong.
 const frameWait = 10 * time.Second
 
-// markerSeq numbers captureFrames' markers, so two captured clients on one hub
+// markerSeq numbers the markers, so two captured clients on one hub
 // can tell their own marker from the other's.
 var markerSeq atomic.Int64
 

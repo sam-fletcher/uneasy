@@ -38,6 +38,7 @@ type roundsHarness struct {
 	players []dbgen.Player
 	router  http.Handler
 	path    string
+	hub     *hub.Hub
 	client  *hub.Client
 }
 
@@ -55,6 +56,7 @@ func newRoundsHarness(t *testing.T, n int) *roundsHarness {
 		t: t, pool: pool, q: q, game: game, players: players,
 		router: mountedRouter(store, manager),
 		path:   fmt.Sprintf("/api/tables/%d/prologue/choose", game.ID),
+		hub:    hb,
 		client: client,
 	}
 }
@@ -289,17 +291,10 @@ func (h *roundsHarness) seedClaim(player int, turn int16, tileID string) {
 	require.NoError(h.t, err)
 }
 
-// events drains the frames the table's client has been sent, one string per frame.
+// events is the frames the table's client has been sent since the last call, one string per frame.
 func (h *roundsHarness) events() []string {
-	var out []string
-	for {
-		select {
-		case msg := <-h.client.Outbox():
-			out = append(out, string(msg))
-		default:
-			return out
-		}
-	}
+	h.t.Helper()
+	return drainFrames(h.t, h.hub, h.client)
 }
 
 // payloadsOf decodes the payload of every frame of one event type, in order.
