@@ -436,7 +436,7 @@ export function pickedMention(option: MentionOption): PickedMention {
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 
 /** Whether a pick still stands, whole, where it was put. */
-function standsAt(text: string, pick: PickedMention): boolean {
+export function standsAt(text: string, pick: PickedMention): boolean {
 	const { at } = pick;
 	return (
 		at != null &&
@@ -462,6 +462,9 @@ export function isSettled(text: string, trigger: MentionTrigger, picks: PickedMe
  * which of two like stretches changed (typing a second "#" before a "#", say).
  */
 export function movePicks(before: string, after: string, caret: number, picks: PickedMention[]): PickedMention[] {
+	// The text is the same: a letter typed over itself changes nothing, so no name is broken,
+	// though the caret may sit inside one.
+	if (before === after) return picks;
 	const max = Math.min(before.length, after.length);
 	let tail = 0;
 	const tailMax = Math.min(max, after.length - caret);
