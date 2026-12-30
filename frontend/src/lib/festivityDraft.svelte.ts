@@ -20,9 +20,13 @@
 // One draft of each at a time is enough: a tab shows one table, and a game has
 // at most one resolving Host Festivity. A different plan starts fresh, and a
 // successful send clears it.
+//
+// The busy states of the host's Makes and a guest's Roll and Insist are here too, with the line of an answer
+// that never came (plans/moveStatus): those cards can be rebuilt while their move is still owed.
 
-import { SavedText, savedKey, sendingAll, type SavedTextOwner } from './savedText.svelte.js';
-import { sentUnlessEdited, UnansweredMove } from './plans/unansweredMove.svelte.js';
+import { SavedText, savedKey, type SavedTextOwner } from './savedText.svelte.js';
+import { UnansweredMove } from './plans/unansweredMove.svelte.js';
+import { MoveStatus } from './plans/moveStatus.svelte.js';
 
 class HostMakeDraft {
 	planId = $state(-1);
@@ -88,29 +92,23 @@ class HostMakeDraft {
 		this.#clearPicks();
 	}
 
-	/** Call as the make is sent; call what it returns once the server has taken it. */
-	sending(): () => void {
-		const planId = this.planId;
-		const sent = sendingAll(...this.#texts());
-		return () => {
-			sent();
-			if (this.planId === planId) this.#clearPicks();
-		};
-	}
-
-	/** `sending`, for a make whose answer may be lost: what it returns drops only what still reads as sent,
-	 *  and the picks only if no words changed either. A pick gone null counts as unchanged, since the card
-	 *  drops one that is no longer on offer. */
+	/** Call as the make is sent; call what it returns once the make is seen to be taken. It drops only what
+	 *  still reads as sent, and the picks only if no words changed either: the host may be on the next make
+	 *  by then. A pick gone null counts as unchanged, since the card drops one that is no longer on offer. */
 	sendingUnlessEdited(): () => void {
-		const { planId, picked, assetID, duelTargetID } = this;
-		const texts = this.#texts().map(sentUnlessEdited);
+		const { planId, picked, assetID, duelTargetID, duelType } = this;
+		const texts = this.#texts().map((t) => t.sendingUnlessEdited());
 		return () => {
-			if (this.planId !== planId) return;
-			// Every one of them: `every` on the calls themselves would stop at the first edited field.
+			// Every one of them: `every` on the calls themselves would stop at the first edited field. And
+			// even after another plan's draft has begun: the sent words are still saved under this one.
 			const dropped = texts.map((drop) => drop());
+			if (this.planId !== planId) return;
 			const asSent = (now: number | null, then: number | null) => now === then || now == null;
 			const picksStand =
-				this.picked === picked && asSent(this.assetID, assetID) && asSent(this.duelTargetID, duelTargetID);
+				this.picked === picked &&
+				this.duelType === duelType &&
+				asSent(this.assetID, assetID) &&
+				asSent(this.duelTargetID, duelTargetID);
 			if (dropped.every(Boolean) && picksStand) {
 				this.#clearPicks();
 			}
@@ -178,3 +176,9 @@ class HostMarDraft {
 
 export const hostMakeDraft = new HostMakeDraft();
 export const hostMarDraft = new HostMarDraft();
+
+export const hostMakeStatus = new MoveStatus();
+/** A guest's Roll or Opt out. */
+export const turnRollStatus = new MoveStatus();
+/** A guest's Insist. */
+export const insistStatus = new MoveStatus();

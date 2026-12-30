@@ -38,7 +38,7 @@ describe('hostMakeDraft', () => {
 		hostMakeDraft.peerMarginalia = 'Owes everyone';
 		hostMakeDraft.assetID = 4;
 
-		hostMakeDraft.sending()();
+		hostMakeDraft.sendingUnlessEdited()();
 		expect(hostMakeDraft.picked).toBeNull();
 		expect(hostMakeDraft.peerName).toBe('');
 		expect(hostMakeDraft.peerMarginalia).toBe('');
@@ -56,7 +56,7 @@ describe('hostMakeDraft', () => {
 		expect(hostMakeDraft.duelType).toBe('wits');
 		expect(hostMakeDraft.duelPlace).toBe('The sunken garden.');
 
-		hostMakeDraft.sending()();
+		hostMakeDraft.sendingUnlessEdited()();
 		expect(hostMakeDraft.duelType).toBe('arms');
 		expect(hostMakeDraft.duelPlace).toBe('');
 	});
@@ -126,7 +126,7 @@ describe('a reply that arrives after the card has moved on', () => {
 	it('forgets the make that was sent and keeps the next festivity’s', () => {
 		hostMakeDraft.begin(32, HOST);
 		hostMakeDraft.rumor = 'of the first night';
-		const sent = hostMakeDraft.sending();
+		const sent = hostMakeDraft.sendingUnlessEdited();
 		hostMakeDraft.begin(33, HOST);
 		hostMakeDraft.picked = 'spread_rumor';
 		hostMakeDraft.rumor = 'of the second night';
@@ -137,7 +137,7 @@ describe('a reply that arrives after the card has moved on', () => {
 		expect(hostMakeDraft.picked).toBe('spread_rumor');
 	});
 
-	it('for a make whose answer was lost, drops what still reads as sent and keeps what was edited', () => {
+	it('for a make sent and since followed by another, drops what still reads as sent and keeps what was edited', () => {
 		hostMakeDraft.begin(34, HOST);
 		hostMakeDraft.picked = 'spread_rumor';
 		hostMakeDraft.rumor = 'as it was sent';
@@ -151,7 +151,7 @@ describe('a reply that arrives after the card has moved on', () => {
 		expect(hostMakeDraft.picked).toBe('introduce_peer');
 	});
 
-	it('for a lost answer, keeps the pick that shows words edited since', () => {
+	it('keeps the pick that shows words edited since', () => {
 		hostMakeDraft.begin(36, HOST);
 		hostMakeDraft.picked = 'spread_rumor';
 		hostMakeDraft.rumor = 'as it was sent';
@@ -161,6 +161,18 @@ describe('a reply that arrives after the card has moved on', () => {
 
 		expect(hostMakeDraft.picked).toBe('spread_rumor');
 		expect(hostMakeDraft.rumor).toBe('rewritten since');
+	});
+
+	it("keeps a duel's picks when only its kind was changed since", () => {
+		hostMakeDraft.begin(39, HOST);
+		hostMakeDraft.picked = 'challenge_duel';
+		hostMakeDraft.duelTargetID = 3;
+		const landed = hostMakeDraft.sendingUnlessEdited();
+		hostMakeDraft.duelType = 'wits';
+		landed();
+
+		expect(hostMakeDraft.picked).toBe('challenge_duel');
+		expect(hostMakeDraft.duelType).toBe('wits');
 	});
 
 	it("waits for nothing from another plan's makes", () => {

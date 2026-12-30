@@ -23,7 +23,7 @@
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import { destructionWarning } from '#lib/assetRisk.js';
 	import { parseResolutionData, tearOffered } from '../shared';
-	import { sentUnlessEdited, useUnansweredMove } from '#lib/plans/unansweredMove.svelte.js';
+	import { useUnansweredMove, type SentMove } from '#lib/plans/unansweredMove.svelte.js';
 	import type { PlanContext } from '../types';
 	import ResolvedSoFar from './ResolvedSoFar.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
@@ -85,21 +85,20 @@
 		if (btBusy || !btPicked || btMargID == null) return;
 		btBusy = true;
 		error = '';
+		let move: SentMove | undefined;
 		try {
 			const margID = btMargID;
-			btUnanswered.sent(btDone, margID, () => {
+			move = btUnanswered.send(btDone, margID, () => {
 				if (btMargID !== margID) return;
 				btMargID = null;
 				btAssetID = null;
 			});
 			await breakTarget(p.id, margID);
-			btUnanswered.answered();
-			btMargID = null;
-			btAssetID = null;
+			move.taken();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not break target.';
-			btUnanswered.failed(e);
+			move?.failed(e);
 			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			btBusy = false;
@@ -141,29 +140,27 @@
 		if (hsBusy || hsPicked == null || hsText.trim() === '') return;
 		hsBusy = true;
 		error = '';
+		let move: SentMove | undefined;
 		try {
-			const sent = hsDraft.sending();
 			const assetID = hsPicked;
 			const text = hideSourceSendText(hsText, hsPrefill);
-			const drop = sentUnlessEdited(hsDraft);
-			const step = hsUnanswered.sent(
+			const drop = hsDraft.sendingUnlessEdited();
+			move = hsUnanswered.send(
 				hsDone,
 				[assetID, text],
 				() => {
-					// Edited words keep the asset picked for them.
+					// The next hide starts from the full sentence again. Edited words keep the asset picked
+					// for them.
 					if (drop() && hsAssetID === assetID) hsAssetID = null;
 				},
 				{ draft: hsDraft },
 			);
-			const { done } = await hideSource(p.id, assetID, text, step);
-			hsUnanswered.answered(done);
-			hsAssetID = null;
-			// The next hide starts from the full sentence again.
-			sent();
+			const { done } = await hideSource(p.id, assetID, text, move.step);
+			move.taken(done);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not hide source.';
-			hsUnanswered.failed(e);
+			move?.failed(e);
 			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			hsBusy = false;

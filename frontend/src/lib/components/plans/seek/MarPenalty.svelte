@@ -7,6 +7,7 @@
 <script lang="ts">
 	import { breakResource, type Plan } from '#lib/api/index.js';
 	import { afterFailedMove } from '#lib/plans/stepError.js';
+	import type { SentMove } from '#lib/plans/unansweredMove.svelte.js';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
@@ -54,21 +55,20 @@
 		if (maBusy || !picked || drafts.maAssetID == null || drafts.maMargID == null) return;
 		maBusy = true;
 		error = '';
+		let move: SentMove | undefined;
 		try {
 			const [assetID, margID] = [drafts.maAssetID, drafts.maMargID];
-			drafts.owed.penalty.sent(scene.done.penalty, [assetID, margID], () => {
+			move = drafts.owed.penalty.send(scene.done.penalty, [assetID, margID], () => {
 				if (drafts.maAssetID !== assetID || drafts.maMargID !== margID) return;
 				drafts.maAssetID = null;
 				drafts.maMargID = null;
 			});
 			await breakResource(p.id, assetID, margID);
-			drafts.owed.penalty.answered();
-			drafts.maAssetID = null;
-			drafts.maMargID = null;
+			move.taken();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not flaw the resource.';
-			drafts.owed.penalty.failed(e);
+			move?.failed(e);
 			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			maBusy = false;

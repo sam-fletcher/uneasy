@@ -14,7 +14,7 @@
 	import type { SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
-	import { sentUnlessEdited } from '#lib/plans/unansweredMove.svelte.js';
+	import type { SentMove } from '#lib/plans/unansweredMove.svelte.js';
 
 	let {
 		ctx,
@@ -49,13 +49,13 @@
 		if (aqBusy || aqTargetID == null || !drafts.aqQuestion.trim()) return;
 		aqBusy = true;
 		error = '';
+		let move: SentMove | undefined;
 		try {
-			const sent = drafts.texts.ask.sending();
 			const picked = drafts.aqPickedID;
 			const [target, question] = [aqTargetID, drafts.aqQuestion.trim()];
-			const drop = sentUnlessEdited(drafts.texts.ask);
+			const drop = drafts.texts.ask.sendingUnlessEdited();
 			const vetoed = askVetoedTargetID != null;
-			const step = drafts.owed.ask.sent(
+			move = drafts.owed.ask.send(
 				scene.done.ask,
 				[target, question, vetoed],
 				() => {
@@ -65,14 +65,12 @@
 				// A question that is out counts as done to the form, not yet to the step.
 				{ step: scene.done.answer, draft: drafts.texts.ask, compared: true },
 			);
-			await askQuestion(p.id, target, question, { step, vetoed });
-			drafts.owed.ask.answered();
-			sent();
-			drafts.aqPickedID = null;
+			await askQuestion(p.id, target, question, { step: move.step, vetoed });
+			move.taken();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not ask question.';
-			drafts.owed.ask.failed(e);
+			move?.failed(e);
 			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			aqBusy = false;

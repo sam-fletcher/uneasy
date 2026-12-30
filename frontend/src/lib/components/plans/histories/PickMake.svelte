@@ -21,7 +21,8 @@
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import { useSavedPlanText } from '#lib/savedText.svelte.js';
 	import { afterFailedMove } from '#lib/plans/stepError.js';
-	import { sentUnlessEdited, useUnansweredMove } from '#lib/plans/unansweredMove.svelte.js';
+	import { useUnansweredMove, type SentMove } from '#lib/plans/unansweredMove.svelte.js';
+	import { tearOffered } from '../shared';
 
 	let {
 		ctx,
@@ -62,10 +63,16 @@
 	});
 	const makeNeedsAsset = $derived(makeOption === 'break_artifact' || makeOption === 'invoke_another');
 	const makeNeedsMarg = $derived(makeOption === 'break_artifact');
-	const makeReady = $derived(
-		!!makeOption && (!makeNeedsAsset || makeAssetID != null) && (!makeNeedsMarg || makeMargID != null),
+	// A target no longer on offer is not a pick: a late answer leaves the picks under an edited summary.
+	const offered = $derived.by(() => {
+		if (makeOption === 'break_artifact') return tearOffered(scene.breakableInvoked, makeAssetID, makeMargID);
+		if (makeOption === 'invoke_another') return scene.uninvokedArtifacts.some((a) => a.id === makeAssetID);
+		return true;
+	});
+	const makeReady = $derived(!!makeOption && offered);
+	const makeBreakWarn = $derived(
+		offered ? destructionWarning(scene.invokedArtifacts.find((a) => a.id === makeAssetID)) : null,
 	);
-	const makeBreakWarn = $derived(destructionWarning(scene.invokedArtifacts.find((a) => a.id === makeAssetID)));
 
 	// make-step's `step`, and the clearing of a pick whose answer was lost (#lib/plans/unansweredMove).
 	const makeDone = $derived(scene.makeBudget - scene.makeRemaining);
@@ -87,16 +94,16 @@
 		if (makeBusy || !makeReady) return;
 		makeBusy = true;
 		error = '';
+		let move: SentMove | undefined;
 		try {
-			const sent = narration.sending();
-			const drop = sentUnlessEdited(narration);
+			const drop = narration.sendingUnlessEdited();
 			const [option, assetID, margID] = [makeOption, makeAssetID, makeMargID];
 			const opts = {
 				narration: narration.value.trim() || undefined,
 				assetID: makeNeedsAsset ? (assetID ?? undefined) : undefined,
 				marginaliaID: makeNeedsMarg ? (margID ?? undefined) : undefined,
 			};
-			const step = unanswered.sent(
+			move = unanswered.send(
 				makeDone,
 				[option, opts],
 				() => {
@@ -108,16 +115,12 @@
 				},
 				{ draft: narration, compared: true },
 			);
-			const answer = await makeStep(p.id, option, { ...opts, step });
-			unanswered.answered(answer.choices_done);
-			makeOption = '';
-			sent();
-			makeAssetID = null;
-			makeMargID = null;
+			const answer = await makeStep(p.id, option, { ...opts, step: move.step });
+			move.taken(answer.choices_done);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not submit choice.';
-			unanswered.failed(e);
+			move?.failed(e);
 			// The page may be behind (a pick that landed): without reading it, every tap after a
 			// refusal would send the same count and be refused the same way.
 			await afterFailedMove(e, onPlansChanged);
@@ -162,7 +165,7 @@
 				emptyMessage="No intact marginalia on invoked artifacts."
 				showOwner
 				marginaliaMode
-				selectedMarginaliaID={makeMargID}
+				selectedMarginaliaID={offered ? makeMargID : null}
 				onSelectMarginalia={(mID, parent) => {
 					makeMargID = mID;
 					makeAssetID = parent?.id ?? null;
@@ -176,7 +179,7 @@
 				{players}
 				emptyMessage="No eligible artifacts."
 				showOwner
-				selected={makeAssetID}
+				selected={offered ? makeAssetID : null}
 				onSelect={(id) => (makeAssetID = id)}
 			/>
 		{/if}

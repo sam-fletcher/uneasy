@@ -14,7 +14,7 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import MainCharacterNote from '../shared/MainCharacterNote.svelte';
 	import { playersExcept } from '../shared';
-	import { useUnansweredMove } from '#lib/plans/unansweredMove.svelte.js';
+	import { useUnansweredMove, type SentMove } from '#lib/plans/unansweredMove.svelte.js';
 	import type { PlanContext } from '../types';
 	import { LAST_STEP_TEXT, type PropagandaScene } from './shared';
 
@@ -55,21 +55,20 @@
 		if (giveBusy || picked == null || giveToPlayerID == null) return;
 		giveBusy = true;
 		error = '';
+		let move: SentMove | undefined;
 		try {
 			const [peer, to] = [picked, giveToPlayerID];
-			unanswered.sent(scene.givePeerDone, [peer, to], () => {
+			move = unanswered.send(scene.givePeerDone, [peer, to], () => {
 				if (givePeerID !== peer || giveToPlayerID !== to) return;
 				givePeerID = null;
 				giveToPlayerID = null;
 			});
 			await spGivePeer(p.id, peer, to);
-			unanswered.answered();
-			givePeerID = null;
-			giveToPlayerID = null;
+			move.taken();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not give up peer.';
-			unanswered.failed(e);
+			move?.failed(e);
 			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			giveBusy = false;
