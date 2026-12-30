@@ -393,7 +393,7 @@ type PreparePlanRequest struct {
 	PreparationNotes *string `json:"preparation_notes"`
 	// SecretAssetID, when set on a Spread Rumors prep, marks "keep the rumor
 	// secret for now": the rumor text is stored as a hidden Secret on this
-	// (own) asset rather than the public plan note. See createPlanInTx.
+	// (own) asset rather than the public plan note. See srHandler.SavePrepData.
 	SecretAssetID *int64 `json:"secret_asset_id"`
 }
 
@@ -713,10 +713,7 @@ func announceMovedDown(ctx context.Context, tx *PlanDeps, demand dbgen.Plan) err
 // 13. Persisting it is the slot accounting (adr/ENDGAME_VOTE_AND_FINALE_PLAN.md
 // §3); nothing else may set it at preparation time.
 //
-// each branch is a sibling stash block (war enemies, liaise peers, duel type,
-// demand target, secret rumor) and splitting the sequence obscures the order.
-//
-//nolint:funlen // a flat per-plan-type dispatch of ordered prep steps;
+// The plan's own data is saved (PrepDataSaver) before its hook runs (OnPreparer).
 func createPlanInTx(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -759,57 +756,6 @@ func createPlanInTx(
 	h, _ := GetHandler(body.PlanType)
 	if saver, ok := h.(PrepDataSaver); ok {
 		if stashed, err = saver.SavePrepData(ctx, q, &plan, body); err != nil {
-			return dbgen.Plan{}, nil, err
-		}
-	}
-
-	if body.PlanType == model.PlanMakeWar {
-		resData := loadResolutionData(plan.ResolutionData)
-		resData.EnsureMakeWar().EnemyPlayerIDs = body.EnemyPlayerIDs
-		if err = saveResolutionData(ctx, q, plan.ID, resData); err != nil {
-			return dbgen.Plan{}, nil, failedErr(ctx, "could not save war enemies", err)
-		}
-		if err = reloadPlan(ctx, q, &plan); err != nil {
-			return dbgen.Plan{}, nil, err
-		}
-	}
-
-	if body.PlanType == model.PlanClandestinelyLiaise {
-		// Stash the two meeting peers before OnPrepare runs (OnPrepare has no
-		// access to the request body, so structured prep data is stored here —
-		// same pattern as Make War's enemy list above). OnPrepare then loads and
-		// augments this resolution_data with the partner pointer + delay reveal.
-		resData := loadResolutionData(plan.ResolutionData)
-		ld := resData.EnsureLiaise()
-		ld.PreparerPeerID = body.PreparerPeerID
-		ld.PartnerPeerID = body.PartnerPeerID
-		if err = saveResolutionData(ctx, q, plan.ID, resData); err != nil {
-			return dbgen.Plan{}, nil, failedErr(ctx, "could not save liaise meeting peers", err)
-		}
-		if err = reloadPlan(ctx, q, &plan); err != nil {
-			return dbgen.Plan{}, nil, err
-		}
-	}
-
-	if body.PlanType == model.PlanProposeDuel {
-		resData := loadResolutionData(plan.ResolutionData)
-		resData.EnsureDuel().DuelType = body.DuelType
-		if err = saveResolutionData(ctx, q, plan.ID, resData); err != nil {
-			return dbgen.Plan{}, nil, failedErr(ctx, "could not save duel type", err)
-		}
-		if err = reloadPlan(ctx, q, &plan); err != nil {
-			return dbgen.Plan{}, nil, err
-		}
-	}
-
-	if body.PlanType == model.PlanMakeDemands && body.TargetPlanID != nil {
-		if err = setPlanTargetedPlan(ctx, q, dbgen.SetPlanTargetedPlanParams{
-			ID:             plan.ID,
-			TargetedPlanID: body.TargetPlanID,
-		}); err != nil {
-			return dbgen.Plan{}, nil, failedErr(ctx, "could not persist demand target", err)
-		}
-		if err = reloadPlan(ctx, q, &plan); err != nil {
 			return dbgen.Plan{}, nil, err
 		}
 	}

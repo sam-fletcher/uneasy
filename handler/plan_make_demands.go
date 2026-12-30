@@ -651,3 +651,19 @@ func (mdHandler) DescribeAim(ctx context.Context, q *dbgen.Queries, _ *dbgen.Pla
 	return fmt.Sprintf("at %s's %s",
 		playerDisplayName(ctx, q, target.PreparerID), planLabel(target.PlanType))
 }
+
+// SavePrepData implements PrepDataSaver: the plan this demand is against.
+func (mdHandler) SavePrepData(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, body *PreparePlanRequest,
+) (*dbgen.Asset, error) {
+	if body.TargetPlanID == nil {
+		return nil, nil
+	}
+	if err := setPlanTargetedPlan(ctx, q, dbgen.SetPlanTargetedPlanParams{
+		ID:             plan.ID,
+		TargetedPlanID: body.TargetPlanID,
+	}); err != nil {
+		return nil, failedErr(ctx, "could not persist demand target", err)
+	}
+	return nil, reloadPlan(ctx, q, plan)
+}

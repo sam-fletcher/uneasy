@@ -934,3 +934,15 @@ func (pduelHandler) AfterResolved(ctx context.Context, q *dbgen.Queries, manager
 func (pduelHandler) CheckPrepRequest(body *PreparePlanRequest) string {
 	return pduelDuelTypeError(body.DuelType)
 }
+
+// SavePrepData implements PrepDataSaver: the duel's type.
+func (pduelHandler) SavePrepData(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, body *PreparePlanRequest,
+) (*dbgen.Asset, error) {
+	resData := loadResolutionData(plan.ResolutionData)
+	resData.EnsureDuel().DuelType = body.DuelType
+	if err := saveResolutionData(ctx, q, plan.ID, resData); err != nil {
+		return nil, failedErr(ctx, "could not save duel type", err)
+	}
+	return nil, reloadPlan(ctx, q, plan)
+}

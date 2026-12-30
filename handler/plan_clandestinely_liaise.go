@@ -427,3 +427,19 @@ func (clHandler) DelayRevealType() string { return revealTypeLiaiseDelay }
 func (clHandler) ApplyDelayResult(ctx context.Context, tx *PlanDeps, planID int64, resultDelay int16) error {
 	return applyLiaiseDelayResult(ctx, tx, planID, resultDelay)
 }
+
+// SavePrepData implements PrepDataSaver: the two meeting peers. OnPrepare has no
+// access to the request body, so they are stored here; it then loads and augments
+// this resolution_data with the partner pointer and delay reveal.
+func (clHandler) SavePrepData(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, body *PreparePlanRequest,
+) (*dbgen.Asset, error) {
+	resData := loadResolutionData(plan.ResolutionData)
+	ld := resData.EnsureLiaise()
+	ld.PreparerPeerID = body.PreparerPeerID
+	ld.PartnerPeerID = body.PartnerPeerID
+	if err := saveResolutionData(ctx, q, plan.ID, resData); err != nil {
+		return nil, failedErr(ctx, "could not save liaise meeting peers", err)
+	}
+	return nil, reloadPlan(ctx, q, plan)
+}

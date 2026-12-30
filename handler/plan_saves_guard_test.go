@@ -31,13 +31,18 @@ import (
 // resolution_data" statement. A function marked wrapper saves on behalf of its caller, so its
 // name is watched too: a new caller of it is a new save.
 //
-// What it cannot see: a save reached through an interface value or a func-valued field (there
-// is none), a save through hfTx.save (an hfTx exists only inside hfRunLocked's lock), raw SQL
+// What it cannot see: a new caller of a listed function that is reached through an interface
+// value (the capabilities in plan_contract.go: each implementation that saves is listed
+// itself, and only SavePrepData's callers are watched) or a func-valued field, a save through hfTx.save (an hfTx exists only inside hfRunLocked's lock), raw SQL
 // kept in a package-level const, and whether a listed function that says it holds a lock
 // still does: that is the race tests' job.
 
-// saveNames are the calls that write a plan's state.
-var saveNames = []string{"saveResolutionData", "SetPlanResolutionData", "SetFestivityHostOutcome"}
+// saveNames are the calls that write a plan's state. SavePrepData is a capability's
+// method (PrepDataSaver) that saves for whoever calls it, so a new caller of it is a
+// new save.
+var saveNames = []string{
+	"saveResolutionData", "SetPlanResolutionData", "SetFestivityHostOutcome", "SavePrepData",
+}
 
 const saveByRawSQL = "UPDATE plans SET resolution_data"
 
@@ -59,20 +64,23 @@ var savesAllowed = map[string]saveEntry{
 	"lockAndUpdatePlan":       locked("updatePlanLocked's own save"),
 
 	// ── one writer by construction ──
-	"chHandler.OnResolve":    once("the kickoff, run by the request that started the plan"),
-	"saHandler.OnResolve":    once("the kickoff"),
-	"spHandler.OnResolve":    once("the kickoff"),
-	"pdHandler.OnResolve":    once("the kickoff"),
-	"hfHandler.OnResolve":    once("the kickoff: one statement that changes two keys of the stored row"),
-	"reaimHoldAtResolve":     once("the kickoff, holding a plan whose aim has gone"),
-	"clHandler.OnPrepare":    once("preparation: the plan row is the transaction's own"),
-	"mwHandler.OnPrepare":    once("preparation: the plan row is the transaction's own"),
-	"createPlanInTx":         once("preparation: the plan row is the transaction's own"),
-	"miHandler.SavePrepData": once("preparation: the peer count, on the new row"),
-	"stashSecretRumor":       once("preparation: the plan row is the transaction's own"),
-	"clScheduleNewMeeting":   once("a new plan row, inside its creator's lock"),
-	"hfStampDuelType":        once("the duel plan a festivity has just created"),
-	"applyCoOpt":             once("the counter-propaganda plan it has just created, inside make-choice's lock"),
+	"chHandler.OnResolve":       once("the kickoff, run by the request that started the plan"),
+	"saHandler.OnResolve":       once("the kickoff"),
+	"spHandler.OnResolve":       once("the kickoff"),
+	"pdHandler.OnResolve":       once("the kickoff"),
+	"hfHandler.OnResolve":       once("the kickoff: one statement that changes two keys of the stored row"),
+	"reaimHoldAtResolve":        once("the kickoff, holding a plan whose aim has gone"),
+	"clHandler.OnPrepare":       once("preparation: the plan row is the transaction's own"),
+	"mwHandler.OnPrepare":       once("preparation: the plan row is the transaction's own"),
+	"mwHandler.SavePrepData":    once("preparation: the plan row is the transaction's own"),
+	"clHandler.SavePrepData":    once("preparation: the plan row is the transaction's own"),
+	"createPlanInTx":            once("preparation: asks the plan to store its data on the row just made"),
+	"pduelHandler.SavePrepData": once("preparation: the plan row is the transaction's own"),
+	"miHandler.SavePrepData":    once("preparation: the peer count, on the new row"),
+	"stashSecretRumor":          once("preparation: the plan row is the transaction's own"),
+	"clScheduleNewMeeting":      once("a new plan row, inside its creator's lock"),
+	"hfStampDuelType":           once("the duel plan a festivity has just created"),
+	"applyCoOpt":                once("the counter-propaganda plan it has just created, inside make-choice's lock"),
 
 	// ── under a plan lock of their own ──
 	"clHandler.OnResolve":     locked("the kickoff, under onResolveLocked: a demand-retarget writes this plan too"),

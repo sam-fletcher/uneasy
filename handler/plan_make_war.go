@@ -473,3 +473,15 @@ func (mwHandler) DelayRevealType() string { return revealTypeMakeWarDelay }
 func (mwHandler) ApplyDelayResult(ctx context.Context, tx *PlanDeps, planID int64, resultDelay int16) error {
 	return applyMakeWarDelayResult(ctx, tx, planID, resultDelay)
 }
+
+// SavePrepData implements PrepDataSaver: the declared enemies.
+func (mwHandler) SavePrepData(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, body *PreparePlanRequest,
+) (*dbgen.Asset, error) {
+	resData := loadResolutionData(plan.ResolutionData)
+	resData.EnsureMakeWar().EnemyPlayerIDs = body.EnemyPlayerIDs
+	if err := saveResolutionData(ctx, q, plan.ID, resData); err != nil {
+		return nil, failedErr(ctx, "could not save war enemies", err)
+	}
+	return nil, reloadPlan(ctx, q, plan)
+}
