@@ -30,7 +30,12 @@ scene"), so neither draws one.
   `plans/shared/QuotedText.svelte` ("ALICE SETS THE SCENE", the name in their colour). Each card
   says "Played by …", or "Not claimed in chat yet" for a peer nobody plays; once somebody has sat
   out and no player without a character still owes an answer, that reads "Nobody is playing them"
-  (DECISIONS, "Who the scene waits on"). A scene with no
+  (DECISIONS, "Who the scene waits on"). A card whose player has pressed "Nothing to add" adds
+  "· nothing to add" to its line, as each press happens, on every screen (DECISIONS, "Who has
+  nothing to add"): lower case, the same grey as "Played by", the name alone in colour, no tick.
+  The note is a block of its own, so a long name stays whole and "· nothing to add" drops to a
+  second line (`SceneDetailsPanel.svelte`, `.played-note` and `.nothing`); a short name keeps one
+  line. A press's words go when the press ends. A player who merely spoke last has none. A scene with no
   situation (one begun before it was asked for) draws no setter line; if it has the prompt it was
   set with, that stands in the situation's place, centred the same way ("THE PROMPT"). The
   time's italic is the one italic that is not an asset's name, by the owner's ruling
@@ -50,8 +55,8 @@ scene"), so neither draws one.
 - **The ending is the focus player's**, under their "Reply in chat" (centred). It is headed like
   "While you wait" (`StepHeading` with `whenSatisfied`): "When you're satisfied" in the who-line's
   bright gold over "End the scene". On a watcher's copy the line names the focus player instead,
-  "When ◆ alice is satisfied", faint like "Waiting on" and not faded (`data-own`). Once everyone
-  else is finished a line names those who pressed ("bob and dan have nothing to add."). Then the
+  "When ◆ alice is satisfied", faint like "Waiting on" and not faded (`data-own`). Nothing names
+  who pressed here: that is said on their cards. Then the
   label "A summary for the Public Record", a text field
   "What happened, in a line?" (at least 44px tall, growing as it wraps, at most 75 characters with
   the house `CharCounter`) and End Scene, centred, greyed out until there is text. It is filled

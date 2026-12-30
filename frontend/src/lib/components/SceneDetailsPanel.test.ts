@@ -326,13 +326,23 @@ describe('the scene owner', () => {
 		});
 	}
 
-	it('names who has nothing to add only once everyone is finished, and never an empty line', () => {
+	// The press is said on its card, as it happens (see the next describe); the line under "End the
+	// scene" is gone, so once everyone has pressed nothing is said twice.
+	it('names no one under "End the scene", once everyone has pressed', () => {
 		const done = turnOf({ cast: [1], nothing_to_add: [1], everyone_done: true });
-		expect(words(draw({ ...owner, turn: done }))).toContain('ravi has nothing to add.');
+		const html = draw({
+			...owner,
+			peers: [scenePeer(10, 1)],
+			assets: [peerAsset(10, 'Livia Liveone', false)],
+			turn: done,
+			actingIDs: [2],
+		});
+		expect(words(html)).not.toContain('nothing to add.');
+		expect(words(html)).not.toContain('has nothing to add');
+		expect(words(html)).not.toContain('have nothing to add');
+		expect(buttons(html)[1]).toEqual(['End Scene', 'filled']);
 		const two = turnOf({ cast: [1, 2], nothing_to_add: [1, 2], everyone_done: true });
-		expect(words(draw({ ...owner, turn: two }))).toContain('ravi and sol have nothing to add.');
-		expect(words(draw({ ...owner, turn: { ...done, everyone_done: false } }))).not.toContain('nothing to add');
-		expect(words(draw({ ...owner, turn: turnOf({ everyone_done: true }) }))).not.toContain('nothing to add');
+		expect(words(draw({ ...owner, turn: two }))).not.toContain('nothing to add.');
 	});
 
 	it('keeps the ending while something else holds the row, with no reply and nothing filled', () => {
@@ -404,6 +414,55 @@ describe('the scene owner', () => {
 	});
 });
 
+// "· nothing to add" on the card whose player has pressed it (DECISIONS, "Who has nothing to add").
+describe('nothing to add, on the cards', () => {
+	const ravi = { peers: [scenePeer(10, 1)], assets: [peerAsset(10, 'Livia Liveone', false)] };
+	const pressed = turnOf({ cast: [1], nothing_to_add: [1] });
+
+	it('shows on the card while the scene still waits on someone else: each press as it happens', () => {
+		const html = draw({ ...owner, ...ravi, turn: pressed, actingIDs: [2] });
+		expect(words(html)).toContain('Played by ravi · nothing to add');
+	});
+
+	it('is not shown for a player who merely spoke last, nor drawn at all with a null turn', () => {
+		expect(words(draw({ ...owner, ...ravi, turn: turnOf({ cast: [1] }), actingIDs: [2] }))).not.toContain(
+			'nothing to add',
+		);
+		expect(words(draw({ ...owner, ...ravi, turn: null }))).not.toContain('nothing to add');
+	});
+
+	it('is on your own card as "you", and on a watcher’s copy with the name, never "you"', () => {
+		const mine = { currentPlayerID: 1, ...ravi, turn: pressed, actingIDs: [2] };
+		expect(words(draw(mine))).toContain('Played by you · nothing to add');
+		// A watcher who is ravi himself still reads his own card's name, not "you": a copy is never "you".
+		const copy = words(draw({ ...mine, copy: true }));
+		expect(copy).toContain('Played by ravi · nothing to add');
+		expect(copy).not.toContain('Played by you');
+	});
+
+	it('is on both cards of a player with two characters', () => {
+		const html = draw({
+			...owner,
+			peers: [scenePeer(10, 1), scenePeer(11, 1)],
+			assets: [peerAsset(10, 'Ten', false), peerAsset(11, 'Eleven', false)],
+			turn: pressed,
+			actingIDs: [2],
+		});
+		expect(words(html).split('· nothing to add').length - 1).toBe(2);
+	});
+
+	it('is not on the card of a player who sat out', () => {
+		const html = draw({
+			...owner,
+			...ravi,
+			turn: turnOf({ character_free: true, sitting_out: [1] }),
+			actingIDs: [2],
+		});
+		expect(words(html)).not.toContain('nothing to add');
+		expect(words(html)).not.toContain('sat out');
+	});
+});
+
 describe('the stylesheet', () => {
 	const css = styleOf(SOURCE);
 	const decls = declarations(css);
@@ -466,6 +525,13 @@ describe('the stylesheet', () => {
 		expect(props('.scene-details')).not.toContain('overflow-y');
 		expect(props('.scene-details')).not.toContain('overflow');
 		expect(decls).toContainEqual({ selector: '.scene-details', prop: 'flex-shrink', value: '0' });
+	});
+
+	// The card's button balances its lines and would split a long name; the note opts out of that.
+	it('wraps the note under a card as text, and keeps "· nothing to add" whole', () => {
+		expect(value('.played-note', 'display')).toBe('block');
+		expect(value('.played-note', 'text-wrap')).toBe('wrap');
+		expect(value('.nothing', 'white-space')).toBe('nowrap');
 	});
 
 	it('writes no colour literal', () => {
