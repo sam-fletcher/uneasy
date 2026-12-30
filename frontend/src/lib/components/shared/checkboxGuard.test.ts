@@ -45,7 +45,7 @@ const SHARED = 'lib/components/shared/Checkbox.svelte';
  * Each entry names the file, how many such inputs it may hold, and why.
  */
 const SWITCHES: Record<string, { count: number; why: string }> = {
-	'lib/components/ChatPanel.svelte': {
+	'lib/components/chat/ChatHeader.svelte': {
 		count: 1,
 		why: '"Hide edits" filters the feed the moment it is flipped, with no Submit: a switch (role="switch"), not a form field.',
 	},
