@@ -8,7 +8,10 @@ import "net/http"
 // small inline bootstrap <script> on every page to kick off hydration —
 // confirmed via a devtools CSP violation during Session 1 testing). app.html
 // has one of its own, which keeps Chrome's install offer when it comes before
-// the app's script runs (frontend/src/lib/notifications/install.ts).
+// the app's script runs (frontend/src/lib/notifications/install.ts), and the
+// built page's stylesheet links carry inline onload handlers
+// (frontend/src/lib/boot/appStyles.ts): were those refused, the app would
+// never draw.
 // Nonce/hash-based CSP would avoid this, but needs a real per-request
 // server to mint a nonce; adapter-static's fully static export has none.
 // Tighten later only if that changes.
