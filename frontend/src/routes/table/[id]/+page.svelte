@@ -421,9 +421,9 @@
 		assetNews,
 		muteMarks: waiting.muteMarks,
 		dots,
-		// Navigation: nothing follows either.
-		signIn: () => void goto(resolve(`/?next=/table/${gameID}`)),
-		noSeat: () => void goto(resolve('/profile')),
+		// Each is awaited, so the page is still loading until it is left.
+		signIn: () => goto(resolve(`/?next=/table/${gameID}`)),
+		noSeat: () => goto(resolve('/profile')),
 	});
 
 	// The table's one title ("Row 6 · Seek Answers", "Row 6 · Scene"). The row's
@@ -642,7 +642,7 @@
 					}}
 				>
 					{#if load.loading}
-						<div class="center-message">Loading…</div>
+						<div class="center-message" data-page-loading={load.loadError ? undefined : ''}>Loading…</div>
 
 						<!-- ── Lobby ──────────────────────────────────────────────────────────── -->
 					{:else if table.game?.phase === 'lobby'}

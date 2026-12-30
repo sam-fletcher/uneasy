@@ -56,6 +56,8 @@ Components:
 
 Logic that isn't a component:
 
+- **`boot/`** — how the app opens: the stylesheets that wait behind the loading
+  title, and the note that a player was signed in here.
 - **`api/`** — one file per backend resource, each a thin typed wrapper around
   `client.ts`'s `fetch` helper. `types.ts` holds the shared response types
   mirrored from the Go API; `index.ts` re-exports the lot.

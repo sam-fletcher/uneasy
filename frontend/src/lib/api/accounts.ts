@@ -6,6 +6,7 @@ import type { MuteChange } from './tables';
 import { clearPageCache } from '#lib/sync/pageCache.js';
 import { clearAllSaved } from '#lib/savedText.svelte.js';
 import { stopChatOutboxes } from '#lib/chat/chatOutbox.js';
+import { noteSignedIn } from '#lib/boot/signedInMark.js';
 
 /** Told of each read of the account as it is sent, and of a sign-in or -out (lib/notifications/pushDevices.ts). */
 export interface AccountReads {
@@ -70,6 +71,7 @@ export async function logout(): Promise<void> {
 	// Unsent words are this account's too, and they outlive the tab (lib/savedText).
 	// Sign-out only: an expired session signing back in must find them.
 	clearAllSaved();
+	noteSignedIn(false);
 	accountChanged();
 }
 
@@ -94,10 +96,12 @@ export function getMe(): Promise<Account | null> {
 		const read = reads?.send();
 		try {
 			const account = await apiFetch<Account>('/accounts/me');
+			noteSignedIn(true);
 			read?.answered(account);
 			return account;
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 401) {
+				noteSignedIn(false);
 				read?.answered(null);
 				return null;
 			}

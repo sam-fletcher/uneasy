@@ -420,8 +420,9 @@
 			void loadPasskeys();
 			const acct = await withTimeout(getMe());
 			if (!acct) {
-				void goto(resolve('/'));
-				/* navigation: nothing follows it */ return;
+				// Awaited, so the page is still loading until it is left.
+				await goto(resolve('/'));
+				return;
 			}
 			applyAccount(acct);
 			const res = await tablesPromise;
@@ -829,7 +830,8 @@
 </script>
 
 {#if loading}
-	<p class="muted-text">Loading…</p>
+	<!-- The loading title stands for it (app.html), except on a Retry, beside a failure. -->
+	<p class="muted-text" data-page-loading={loadError ? undefined : ''}>Loading…</p>
 {:else if !me}
 	<div class="load-error">
 		<ErrorText message={loadError || 'Could not load your profile.'} />

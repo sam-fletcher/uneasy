@@ -11,7 +11,7 @@ import "net/http"
 // the app's script runs (frontend/src/lib/notifications/install.ts), and the
 // built page's stylesheet links carry inline onload handlers
 // (frontend/src/lib/boot/appStyles.ts): were those refused, the app would
-// never draw.
+// draw unstyled or not at all.
 // Nonce/hash-based CSP would avoid this, but needs a real per-request
 // server to mint a nonce; adapter-static's fully static export has none.
 // Tighten later only if that changes.

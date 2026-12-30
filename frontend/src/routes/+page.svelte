@@ -17,6 +17,7 @@
 	import { safeNext } from '#lib/safeNext.js';
 	import { isJoinPath } from '#lib/joinLink.js';
 	import { Attempt } from '#lib/sync/attempt.svelte.js';
+	import { wasSignedIn } from '#lib/boot/signedInMark.js';
 	import {
 		passkeysSupported,
 		devicePasskeyAvailable,
@@ -61,6 +62,16 @@
 	// asking for an account, since the friend came for a game, not a form.
 	const invited = isJoinPath(page.url.searchParams.get('next'));
 
+	// A player who was signed in here is most likely being sent on, so the page stays behind
+	// the loading title until the check says. It draws after all if the check finds nobody,
+	// fails or has not answered in HELD_MS.
+	let held = $state(wasSignedIn());
+	const HELD_MS = 10_000;
+	onMount(() => {
+		const timer = setTimeout(() => (held = false), HELD_MS);
+		return () => clearTimeout(timer);
+	});
+
 	// The session check: whether to send the player on or show the form. If it
 	// fails, the page says so where the form would be rather than showing it,
 	// since a signed-in player would think they had been signed out.
@@ -68,14 +79,19 @@
 		async () => {
 			// Detected alongside the session check, so the form appears once, in its
 			// final shape, rather than gaining a button a moment later.
-			const [me, deviceKeeps] = await Promise.all([getMe(), devicePasskeyAvailable()]);
-			if (me) {
-				// eslint-disable-next-line svelte/no-navigation-without-resolve -- dest() is the ?next= path, already checked by safeNext to be a page of this site; it is a runtime value, not a route id
-				void goto(dest(), { replace: true }); // navigation: nothing follows it
-			} else {
-				passkeyLogin = passkeysSupported();
-				passkeySignup = deviceKeeps;
-				formReady = true;
+			try {
+				const [me, deviceKeeps] = await Promise.all([getMe(), devicePasskeyAvailable()]);
+				if (me) {
+					// Awaited, so the page stays held until it is left.
+					// eslint-disable-next-line svelte/no-navigation-without-resolve -- dest() is the ?next= path, already checked by safeNext to be a page of this site; it is a runtime value, not a route id
+					await goto(dest(), { replace: true });
+				} else {
+					passkeyLogin = passkeysSupported();
+					passkeySignup = deviceKeeps;
+					formReady = true;
+				}
+			} finally {
+				held = false;
 			}
 		},
 		'Could not check whether you are logged in.',
@@ -208,7 +224,11 @@
 	{/if}
 {/snippet}
 
-<div class="screen">
+{#if held}
+	<p class="muted-text" data-page-loading>Loading…</p>
+{/if}
+
+<div class="screen" class:held>
 	<div class="top-actions">
 		<a
 			class="top-link"
@@ -442,6 +462,9 @@
 		gap: var(--space-6);
 		padding: 0 calc(2 * var(--space-4)) var(--space-5);
 		overflow-x: clip;
+	}
+	.screen.held {
+		display: none;
 	}
 
 	/* The title and the form, centred in the first screen. It stops short of

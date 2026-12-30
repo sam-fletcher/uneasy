@@ -9,8 +9,8 @@
 
 /** For hooks.server.ts, which runs as the page is built (and in dev, where Vite adds no
  *  links). The links also move ahead of the script preloads: a browser fetches in the order
- *  it meets them, and the first screen waits for these. `fetchpriority` because a print
- *  stylesheet is otherwise asked for last of all. */
+ *  it meets them, and the first screen waits for these. `fetchpriority` because
+ *  Chromium otherwise asks for a print stylesheet at its lowest priority. */
 export function deferStylesheets(html: string): string {
 	const sheets: string[] = [];
 	const rest = html.replace(/[ \t]*<link ([^>]*?)rel="stylesheet">\n?/g, (_, attrs: string) => {
