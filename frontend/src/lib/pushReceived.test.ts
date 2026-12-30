@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { openFromNotification, receivePush, type PushPayload, type PushWorker } from './pushReceived';
+import { inflateSync } from 'node:zlib';
+import { openFromNotification, receivePush, STATUS_BAR_ICON, type PushPayload, type PushWorker } from './pushReceived';
 import type { BadgeTarget } from './appBadge';
 
 const push: PushPayload = { title: 'Uneasy — your move', body: 'Waiting on you', tag: 'game-7', url: '/table/7' };
@@ -45,6 +46,50 @@ function fakeWorker(pages: ReturnType<typeof page>[] = [], calls: string[] = [])
 	return { worker, badge, calls, showNotification, openWindow, matchAll };
 }
 
+/** How opaque a PNG is at a point, 0 to 255. Reads 8-bit RGBA, not interlaced. */
+function pngAlpha(png: Buffer): (x: number, y: number) => number {
+	expect([png[24], png[25], png[28]], '8-bit RGBA, not interlaced').toEqual([8, 6, 0]);
+	const data: Buffer[] = [];
+	for (let at = 8; at < png.length; at += png.readUInt32BE(at) + 12) {
+		if (png.toString('latin1', at + 4, at + 8) === 'IDAT')
+			data.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+	}
+	const raw = inflateSync(Buffer.concat(data));
+	const row = png.readUInt32BE(16) * 4;
+	// Each row is stored as differences from the pixels left (a), above (b) and above left (c).
+	const px = new Uint8Array(row * png.readUInt32BE(20));
+	for (let i = 0; i < px.length; i++) {
+		const x = i % row;
+		const start = Math.floor(i / row) * (row + 1);
+		const a = x >= 4 ? px[i - 4] : 0;
+		const b = i >= row ? px[i - row] : 0;
+		const c = x >= 4 && i >= row ? px[i - row - 4] : 0;
+		const [da, db, dc] = [Math.abs(b - c), Math.abs(a - c), Math.abs(a + b - 2 * c)];
+		const nearest = da <= db && da <= dc ? a : db <= dc ? b : c;
+		px[i] = raw[start + 1 + x] + [0, a, b, (a + b) >> 1, nearest][raw[start]];
+	}
+	return (x, y) => px[y * row + x * 4 + 3];
+}
+
+describe('STATUS_BAR_ICON', () => {
+	const inline = 'data:image/png;base64,';
+
+	it('is carried in the worker, so that no push waits on a download', () => {
+		expect(STATUS_BAR_ICON.startsWith(inline)).toBe(true);
+	});
+
+	// Android draws whatever isn't transparent, so a crown on a tile is a solid block, and
+	// nothing says so. The gaps between the peaks show it even when a tile's corners are round.
+	it('is a crown on nothing: solid in the middle, clear between the peaks', () => {
+		const alpha = pngAlpha(Buffer.from(STATUS_BAR_ICON.slice(inline.length), 'base64'));
+		expect({ middle: alpha(48, 60), left: alpha(28, 36), right: alpha(68, 36) }).toEqual({
+			middle: 255,
+			left: 0,
+			right: 0,
+		});
+	});
+});
+
 describe('receivePush', () => {
 	it('sets the badge from the payload and shows the notification', async () => {
 		const w = fakeWorker();
@@ -52,6 +97,7 @@ describe('receivePush', () => {
 		expect(w.calls).toEqual(['badge 3', 'show']);
 		expect(w.showNotification).toHaveBeenCalledWith(push.title, {
 			body: push.body,
+			badge: STATUS_BAR_ICON,
 			tag: push.tag,
 			renotify: true,
 			data: { url: push.url },
@@ -78,6 +124,7 @@ describe('receivePush', () => {
 		expect(w.calls).toEqual(['badge 2', 'show']);
 		expect(w.showNotification).toHaveBeenCalledWith(push.title, {
 			body: push.body,
+			badge: STATUS_BAR_ICON,
 			tag: push.tag,
 			renotify: true,
 			data: { url: push.url },
