@@ -134,9 +134,9 @@ design PR.
 
   | Work | Model | Effort |
   |---|---|---|
-  | Design board, coordination, analysis | Opus | high (board); medium–extra-high by task |
+  | Design board, coordination, analysis | Opus | high (board); medium or high by task |
   | PR reviewer | Opus | medium (`review-pr` says how many) |
-  | **Open** work: a cause still to find, a ruling applied to a case it doesn't name, a choice of design, a change across a seam where the recurring bug shapes live | Sonnet | high or extra-high (below) |
+  | **Open** work: a cause still to find, a ruling applied to a case it doesn't name, a choice of design, a change across a seam where the recurring bug shapes live | Sonnet | medium or high (below) |
   | **Settled** work: the brief names the files, the change and done-when, and leaves no decision open | Haiku | high only |
 
   **Never Haiku, however settled:**
@@ -157,23 +157,15 @@ design PR.
   brief, so more goes to Haiku, and when torn, pick Haiku: every PR still
   gets a review. The reason is the 5-hour usage limit, which has
   stalled this project repeatedly.
-- **High or extra-high, for open work.** Count the brief's hard parts:
-  1. both the server and the client change;
-  2. a one-way door: a migration, a removed route, or a changed API or
-     WebSocket shape;
-  3. hidden information or concurrency (a sealed pick, a secret, a lock, two
-     taps at once);
-  4. more than three screens or viewpoints to draw;
-  5. a ruling being built for the first time.
-
-  **Two or more → extra-high.** Otherwise high. The reason: the Shake-Up's
-  sealed rounds (#278, #281) had three each, ran at high, and drew six
-  must-fixes, several of them parts of the brief read and not carried through.
+- **Medium or high, never extra-high** (owner, 2026-12-30). To find out what high buys,
+  the next ten Sonnet builds alternate, whatever the work: medium first, then the other
+  one from the last Sonnet build (`get_session` gives its effort). After the tenth, give
+  the owner each effort's send-backs and cost, and settle on one. Extra-high cost about
+  twice as much as high on the builds we counted.
 - **The app won't start a session above your own effort.** It drops the
   setting and starts it at its default, saying so in its result. So when a
-  brief needs extra-high and you run below it, say in one line to the owner
-  which session to raise. The Prologue rounds asked for extra-high on five
-  starts, and none got it.
+  brief needs high and you run below it, say in one line to the owner
+  which session to raise.
 - **On a turn a session's note or an event started, starting is refused.**
   The app only starts a session on the owner's own words. Don't call
   `start_session` with `user_asked` there: propose each piece as a card
