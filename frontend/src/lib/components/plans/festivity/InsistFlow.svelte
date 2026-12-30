@@ -12,7 +12,8 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { useReader } from '#lib/screenPlayerContext.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
-	import { afterFailedMove } from '#lib/plans/stepError.js';
+	import { afterFailedMove, isRefusal } from '#lib/plans/stepError.js';
+	import { insistStatus } from '#lib/festivityDraft.svelte.js';
 
 	let {
 		plan,
@@ -30,21 +31,28 @@
 	// That guest reads "you"; a watcher's copy names them (design principle 10).
 	const readerID = useReader();
 
-	let busy = $state(false);
-	let error = $state('');
+	// Another guest's roll, or another's insisted mar, takes this control off the screen, and a fresh one
+	// comes back after. So its busy state, and the line of an answer that never came, are kept outside the
+	// component (plans/moveStatus). A refusal speaks of the table as it was, and goes with this one.
+	const move = $derived(`${plan.id}:${playerID}`);
+	const busy = $derived(insistStatus.busy(move));
+	let refusal = $state('');
+	const error = $derived(refusal || insistStatus.line(move));
 
 	async function insist() {
-		if (busy) return;
-		busy = true;
-		error = '';
+		const key = move;
+		if (!insistStatus.start(key)) return;
+		refusal = '';
 		try {
 			await insistHostMar(plan.id);
 			onPlansChanged();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not insist.';
+			const text = e instanceof Error ? e.message : 'Could not insist.';
+			if (isRefusal(e)) refusal = text;
+			else insistStatus.fail(key, text);
 			await afterFailedMove(e, onPlansChanged);
 		} finally {
-			busy = false;
+			insistStatus.end(key);
 		}
 	}
 </script>
