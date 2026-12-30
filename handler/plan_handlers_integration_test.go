@@ -1230,3 +1230,69 @@ func TestSpreadRumors_TakeConsent_StaleAssetLapsesTheRequest(t *testing.T) {
 		})
 	}
 }
+
+// A bad duel type is refused in these words, before anything is written.
+func TestPreparePlan_RefusesAnUnknownDuelType(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	focus := h.focusPlayerIdx()
+	h.finishTurnScene(focus)
+	target := h.tg.Players[(focus+1)%3].ID
+	notes := "the bridge"
+
+	code, body := h.post(focus, "/api/tables/"+strconv.FormatInt(h.tg.Game.ID, 10)+"/prepare-plan",
+		PreparePlanRequest{
+			PlanType: model.PlanProposeDuel, TargetPlayerID: &target, DuelType: "fists", PreparationNotes: &notes,
+		})
+
+	require.Equalf(t, http.StatusBadRequest, code, "%v", body)
+	assert.Equal(t, "duel_type must be 'arms' or 'wits'", body["error"])
+}
+
+// Each duel type a preparation names is the one the duel is stored with: it decides
+// whether the two fight or out-think each other.
+func TestPreparePlan_StoresTheDuelType(t *testing.T) {
+	for _, duelType := range []string{"arms", "wits"} {
+		t.Run(duelType, func(t *testing.T) {
+			h := newPlanLifecycle(t, 3)
+			focus := h.focusPlayerIdx()
+			h.finishTurnScene(focus)
+			target := h.tg.Players[(focus+1)%3].ID
+			notes := "the bridge"
+
+			code, body := h.post(focus, "/api/tables/"+strconv.FormatInt(h.tg.Game.ID, 10)+"/prepare-plan",
+				PreparePlanRequest{
+					PlanType: model.PlanProposeDuel, TargetPlayerID: &target,
+					DuelType: duelType, PreparationNotes: &notes,
+				})
+
+			require.Equalf(t, http.StatusCreated, code, "%v", body)
+			stored, err := h.q.ListPlansByGame(context.Background(), h.tg.Game.ID)
+			require.NoError(t, err)
+			require.Len(t, stored, 1)
+			require.NotNil(t, stored[0].ResolutionData)
+			assert.Contains(t, *stored[0].ResolutionData, `"duel_type":"`+duelType+`"`)
+		})
+	}
+}
+
+// Make Introductions stores its peer count but answers with the plan as created,
+// without that state.
+func TestPreparePlan_IntroductionsAnswersWithoutItsState(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	focus := h.focusPlayerIdx()
+	h.finishTurnScene(focus)
+	notes := "new faces at court"
+
+	code, body := h.post(focus, "/api/tables/"+strconv.FormatInt(h.tg.Game.ID, 10)+"/prepare-plan",
+		PreparePlanRequest{PlanType: model.PlanMakeIntroductions, PeerCount: 1, PreparationNotes: &notes})
+
+	require.Equalf(t, http.StatusCreated, code, "%v", body)
+	plan, ok := body["plan"].(map[string]any)
+	require.True(t, ok, "%v", body)
+	assert.Nil(t, plan["resolution_data"])
+	stored, err := h.q.ListPlansByGame(context.Background(), h.tg.Game.ID)
+	require.NoError(t, err)
+	require.Len(t, stored, 1)
+	require.NotNil(t, stored[0].ResolutionData)
+	assert.Contains(t, *stored[0].ResolutionData, `"peer_count":1`)
+}
