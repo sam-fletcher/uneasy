@@ -9,8 +9,9 @@ within an open table is left alone: the owner calls loading the play area
 "usually too fast and frequent to make a title a good idea". Of the mock-ups: "I like the idea of C" (fade in, pulse only on a long
 wait), "but can we do it with the text layout of the home page?"
 
-The size, the timings and everything below are how it is built, not owner
-rulings.
+The size is the owner's too (2026-12-30): shown 22px and 30px side by side,
+they picked "Medium", which is 30px. The timings and everything else below are
+how it is built, not owner rulings.
 
 ## Where it lives
 
@@ -23,7 +24,7 @@ paint to the first page and can't jump or restart.
 
 | | |
 |---|---|
-| size | `font-size` on `#loading-title`, the one place to change it |
+| size | 30px: `font-size` on `#loading-title`, the one place to change it. In `rem`, so larger for a reader who asks for larger text |
 | fade | starts at once, 0.9s, `ease-in` |
 | pulse | from 1.5s, between full and 45%, 2.4s a cycle |
 | reduced motion | the fade only, `linear` ([Motion](motion.md)) |
@@ -33,6 +34,9 @@ paint to the first page and can't jump or restart.
 It is up until the app has drawn. After that it is up only while the page holds
 an element with `data-page-loading`, and never beside the connection notice or
 the update banner.
+
+A table in two columns has a line between them that crosses the title at some
+widths, so the table page makes it clear for as long as the title is up.
 
 **A page with a first load of its own** puts `data-page-loading` on the
 "Loading…" it already draws, and leaves it off when there is an error beside it

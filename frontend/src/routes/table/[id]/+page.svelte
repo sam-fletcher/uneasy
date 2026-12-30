@@ -991,6 +991,14 @@
 		pointer-events: none;
 	}
 
+	/* In two columns the loading title (app.html) sits across that line at some widths, so
+	   the line goes clear while the title is up, on the same terms as the page's "Loading…". */
+	:global(body:not(:has(.update-banner, .connection-notice)))
+		.panes[data-layout='two']:has([data-page-loading])
+		> :global(.shell-column[data-pane='chat'])::before {
+		background: transparent;
+	}
+
 	/* The play column's content. The open step's heading (outside the main
 	   event) sits above the phase view in it, so it shares the column's width and not the other panes'.
 	   A named query container: components inside adapt to the COLUMN's width via

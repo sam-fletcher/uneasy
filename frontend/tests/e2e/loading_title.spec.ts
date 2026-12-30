@@ -379,6 +379,46 @@ test('the connection notice is never under the title', async ({ page }) => {
 	await expect(page.locator('[data-page-loading]')).toHaveCSS('opacity', '1');
 });
 
+// In two columns a line stands between them, and the title would sit across it.
+test.describe('a table in two columns', () => {
+	test.use({ viewport: { width: 900, height: 800 } });
+
+	const columnLine = (page: Page) =>
+		page.evaluate(() => {
+			const chat = document.querySelector('.panes[data-layout="two"] > [data-pane="chat"]');
+			return chat && getComputedStyle(chat, '::before').backgroundColor;
+		});
+	const CLEAR = 'rgba(0, 0, 0, 0)';
+	const DRAWN = 'rgb(51, 51, 51)';
+
+	test('has no line under the title, and has it back with the table', async ({ page }) => {
+		const gameID = await seedTable();
+		await devLogin(page.context().request, 'alice');
+		const reads = await hold(page, `**/api/tables/${gameID}/**`);
+		// eslint-disable-next-line no-restricted-syntax -- the table's reads are held, to see it loading
+		await page.goto(`/table/${gameID}`);
+		await expectTitleStandsIn(page);
+		await expect.poll(() => columnLine(page)).toBe(CLEAR);
+		reads.release();
+		await expect(playerRow(page)).toBeVisible();
+		await expect.poll(() => columnLine(page)).toBe(DRAWN);
+	});
+
+	test('has its line back when the connection notice takes the title away', async ({ page }) => {
+		const gameID = await seedTable();
+		await devLogin(page.context().request, 'alice');
+		await page.clock.install();
+		await page.routeWebSocket(/\/ws(\?.*)?$/, (socket) => void socket.close());
+		// eslint-disable-next-line no-restricted-syntax -- the table has no socket here, so what it draws is the notice
+		await page.goto(`/table/${gameID}`);
+		await expectTitleStandsIn(page);
+		await expect.poll(() => columnLine(page)).toBe(CLEAR);
+		await page.clock.runFor(8_000);
+		await expect(page.locator('.connection-notice')).toBeVisible();
+		await expect.poll(() => columnLine(page)).toBe(DRAWN);
+	});
+});
+
 test('the update banner is never under the title', async ({ page }) => {
 	await devLogin(page.context().request, someone());
 	await page.route('**/_app/version.json', (route) => route.fulfill({ json: { version: 'a later build' } }));
