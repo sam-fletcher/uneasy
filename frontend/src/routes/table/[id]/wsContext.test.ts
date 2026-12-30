@@ -1,9 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
+import * as api from '#lib/api/index.js';
 import type { ChatFeedContext } from '#lib/chat/chatFeed.js';
 import { createLatestWins } from '#lib/record/projectedRankings.js';
 import { createTableData, createTableLive } from '#lib/table/tableData.svelte.js';
 import { createTableLink } from './wsContext.svelte';
 import { startListRead } from './ws-handlers';
+
+vi.mock('#lib/api/index.js', async (original) => ({
+	...(await original<typeof api>()),
+	listAssets: vi.fn(),
+	listPlans: vi.fn(),
+	listPlanTokens: vi.fn(),
+}));
 
 function link() {
 	const table = createTableData();
@@ -75,5 +83,19 @@ describe('the socket’s view of the table', () => {
 		ctx.assets = [{ id: 1, name: 'new' }] as never;
 		land([{ id: 1, name: 'old' }] as never);
 		expect(table.assets).toEqual([{ id: 1, name: 'new' }]);
+	});
+});
+
+describe('a re-read of the plans', () => {
+	it('loads the table once when more than one of its reads fails', async () => {
+		const { connected, refreshPlans } = link();
+		const load = vi.fn();
+		connected(load);
+		vi.mocked(api.listAssets).mockRejectedValue(new Error('down'));
+		vi.mocked(api.listPlans).mockRejectedValue(new Error('down'));
+		vi.mocked(api.listPlanTokens).mockRejectedValue(new Error('down'));
+		await refreshPlans();
+		await new Promise((resolve) => setTimeout(resolve));
+		expect(load).toHaveBeenCalledTimes(1);
 	});
 });
