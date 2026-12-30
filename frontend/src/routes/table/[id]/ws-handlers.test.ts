@@ -121,6 +121,12 @@ function makeCtx(over: Partial<WSContext> = {}): WSContext {
 	} as unknown as WSContext;
 }
 
+describe('a message no subject handles', () => {
+	it('is ignored', () => {
+		expect(() => handleWSMessage(makeCtx(), { type: 'no.such_type', payload: {} })).not.toThrow();
+	});
+});
+
 describe('a roll’s line arriving live', () => {
 	const arrive = (over: object) => {
 		const rollPosted = vi.fn();
