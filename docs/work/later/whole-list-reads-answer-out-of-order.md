@@ -6,7 +6,7 @@ order: 322
 **Rare:** needs an unbuffered load (below) and another player's change at the same moment.
 
 The roll footer's one missed line came from `assets`, and the same shape was then
-closed for the page's other whole-list reads (`lib/listReads.ts`: assets, visible
+closed for the page's other whole-list reads (`lib/sync/listReads.ts`: assets, visible
 secrets, banked dice, plan tokens, the public record's rows, with the one limit below): a list is replaced
 wholesale from an HTTP read while something else changes it entry by entry, and a
 read the server answered before a change can land after it. One group is left,
@@ -46,7 +46,7 @@ Not in scope: the Prologue's own asset read in `PrologueView.svelte`
 (`onClaimSubmitted`), which only runs against a server that predates the claim reply
 carrying its cards.
 
-**After #518** (`lib/resyncOrder.ts`): the `game`, the players, the laws and the rest of the first round
+**After #518** (`lib/sync/resyncOrder.ts`): the `game`, the players, the laws and the rest of the first round
 are now written only by the newest resync to have landed, which closes this item for two resyncs out at
 once. It does not cover a load on the open socket (the one a `phase.changed` starts, or one after a failed
 read; the socket does not buffer events for either) meeting an event: the reviewer injected a `phase.changed` during a load outside a reconnect, and the

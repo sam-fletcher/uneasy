@@ -7,7 +7,7 @@ From the owner, 2026-12-27: the crossed swords are "a source of friction". They 
 and neither the picture nor what it stands for is clear. [The Prologue's chat](../../decisions/the-prologues-chat.md)
 removes them from claims: a take keeps the asset's type icon, in blue, with "Took … from" beside it.
 
-They remain on three log lines in the rest of the game (`HOSTILE_MARKS` in `lib/chatFeed.ts`; the `seize` drawing in
+They remain on three log lines in the rest of the game (`HOSTILE_MARKS` in `lib/chat/chatFeed.ts`; the `seize` drawing in
 `LogMark.svelte`):
 
 - **taken** (`asset.taken`): Exchange Courtiers' swaps and Spread Rumors;
