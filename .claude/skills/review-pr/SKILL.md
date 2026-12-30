@@ -75,7 +75,9 @@ Then the judgement checks:
   file, For the owner names every one, and the PR edits no other entry's
   file (that would bring back the shared-file conflicts). Read its
   FLAG lines: an edit to another entry's file is fine only when this PR's
-  own change made that entry false, and the review says so. A `finished
+  own change made that entry false, or when it adds one sighting line
+  ([docs/work/README.md](../../../docs/work/README.md), "What earns an item"), and the
+  review says so. A `finished
   item` line is the item the PR completes and needs no check; a delete
   flagged as an item is checked the same way as an edit.
 
@@ -171,7 +173,8 @@ Report the axes **side by side**, not merged into one ranking, then:
   don't send it back as one more fix. The approach is probably wrong, not the
   details: ask the session for a simpler one first (`coordinate` §3, "The
   approach first"). #508's fourth round replaced four special cases with one
-  value.
+  value. When the fault being fixed was only occasional, dropping the fix is a choice too:
+  put it to the owner. #677 took five reads, most of them on rare ways to retype a name.
 - **Any must-fix** → put a ready PR back to draft (`gh pr ready <n> --undo`), then
   send the findings to the work session that wrote it: what goes wrong, for whom, and
   what must be true instead. A way to fix it is marked as a suggestion, and the next
@@ -213,8 +216,8 @@ Report the axes **side by side**, not merged into one ranking, then:
 
   The comment is public: per axis, one line on what was checked and the
   verdict, plus every judgement call, a line each, those worth the owner's eye
-  first. One that earns an item ([docs/work/README.md](../../../docs/work/README.md),
-  "What earns an item") is filed by the session if the PR is going back anyway,
+  first. Each fault or smell among them goes where [docs/work/README.md](../../../docs/work/README.md),
+  "What earns an item", says: filed by the session if the PR is going back anyway,
   and otherwise by you, in your next setup PR; the line names the file. Paraphrase
   rules findings; never cite the private files. (GitHub won't let the
   account that opened a PR approve it, and every session uses the owner's

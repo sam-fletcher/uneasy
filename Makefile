@@ -202,8 +202,8 @@ test-hooks:
 	python3 .claude/hooks/test_guard_zsh_globs.py
 	python3 .claude/hooks/test_sync_main.py
 
-# The work tracker: one file per item in docs/work/next/ or later/, and per owner
-# question in docs/work/questions/. `tracker` prints the overview;
+# The work tracker: one file per item in docs/work/next/ or later/, per cause of small
+# findings in seen/, and per owner question in questions/. `tracker` prints the overview;
 # `tracker-check` fails on malformed front matter or a returning TRACKER.md.
 tracker:
 	@python3 docs/work/tracker.py

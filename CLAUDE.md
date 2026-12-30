@@ -23,9 +23,10 @@ than guessing — the `grilling` skill shows how to ask.
   widths, motion, errors, recipes, each component and screen). Colour literals
   outside `app.css` fail the unit suite.
 - **Active work** — [docs/work/](docs/work/): the tracker (one file per
-  item in `next/` or `later/`, per owner question in `questions/`;
-  `make tracker` prints it) and coordinators' hand-overs, one per topic, in `coord/`. They live in
-  the repo so that progress lands in the same PR as the code it describes.
+  item in `next/` or `later/`, per owner question in `questions/`, per cause
+  of small findings in `seen/`; `make tracker` prints it) and coordinators'
+  hand-overs, one per topic, in `coord/`. They live in the repo so that
+  progress lands in the same PR as the code it describes.
 - **The owner's design record** — read before any design call or change of
   behaviour; each folder's README has one line per file saying when to read it:
   - **Design principles**, before deciding anything about design:
@@ -102,7 +103,7 @@ than guessing — the `grilling` skill shows how to ask.
   `test-worktree` and `drive-plan` cover how to verify.
 - **Each work session deletes or edits its own item file in
   [docs/work/next/](docs/work/next/) or `later/`, and adds a file per new item, per
-  unfixed finding that earns one ([docs/work/README.md](docs/work/README.md)),
+  unfixed finding that earns one, or a line in `seen/` ([docs/work/README.md](docs/work/README.md)),
   and per owner question, on its own branch**, so all of it merges
   with its code and can't drift from it. Its PR body is its record and
   names each new file (the `pr` skill).

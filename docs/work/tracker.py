@@ -2,8 +2,8 @@
 """Print the work tracker, or check that its files are well formed.
 
 The tracker is one file per item (docs/work/next/, or docs/work/later/ for a rare
-fault that isn't queued), one per open owner
-question (docs/work/questions/) and one per coordinator hand-over waiting to be
+fault that isn't queued), one per cause of small findings (docs/work/seen/), one per
+open owner question (docs/work/questions/) and one per coordinator hand-over waiting to be
 taken over (docs/work/coord/), so parallel PRs never edit the same file. This
 script assembles the overview a single TRACKER.md used to give.
 
@@ -14,6 +14,7 @@ Every question file must say what its writer checked (`checked:`) before
 filing it, except the files frozen in LEGACY_QUESTIONS.
 """
 
+import datetime
 import pathlib
 import re
 import sys
@@ -30,6 +31,16 @@ WORK = pathlib.Path(__file__).resolve().parent
 # note that a later PR adds to notes/ into coord/, silently, where a coordinator
 # would read it as a hand-over.
 COORD_NAME = re.compile(r"\d{4}-\d{2}-\d{2}-[a-z0-9]+(-[a-z0-9]+)*\.md")
+
+# A finding too small to queue is one line under its cause's `## Sightings` heading. The
+# date comes first, so the script can count what is new since the owner last left it.
+SIGHTINGS_HEADING = "## Sightings"
+SIGHTING = re.compile(r"- (\d{4}-\d{2}-\d{2}) \((?:#\d+|this PR), (?:open|fixed)\): \S")
+# What finds a sighting written in the wrong place: its mark, or a bullet that starts with
+# a date. One with neither passes: prose can start with a date, and items cite PRs.
+SIGHTING_MARK = re.compile(
+    r"\((?:#\d+|this PR), (?:open|fixed)\)|^\s*[-*+]\s*\d{4}-\d{2}-\d{2}")
+SEEN_ENOUGH = 3
 
 # Question files already on origin/main when the `checked:` rule landed. They
 # predate the rule, so they are exempt from `checked:` (they still need a
@@ -172,12 +183,58 @@ def load(folder, required, legacy=frozenset(), legacy_exempt=()):
     return items, problems
 
 
+def real_date(text):
+    """True for a date written YYYY-MM-DD that has come (a day's grace for time zones)."""
+    try:
+        day = datetime.date.fromisoformat(text)
+    except ValueError:
+        return False
+    return day.isoformat() == text and day <= datetime.date.today() + datetime.timedelta(days=1)
+
+
+def sightings(items, required):
+    """(rel, fields, total, newer than `left`) for each item with a Sightings heading, and
+    what is wrong. Everything under the heading is a sighting, so none is passed over;
+    `required` is for seen/, where a file is nothing but its sightings."""
+    causes, problems = [], []
+    for rel, fields in items:
+        left = fields.get("left", "")
+        if left and not real_date(left):
+            problems.append(f"{rel}: 'left' must be a past date, YYYY-MM-DD")
+        lines = (WORK / rel).read_text(encoding="utf-8").splitlines()
+        above = lines[:lines.index(SIGHTINGS_HEADING)] if SIGHTINGS_HEADING in lines else lines
+        for line in filter(SIGHTING_MARK.search, above):
+            problems.append(f"{rel}: a sighting goes under '{SIGHTINGS_HEADING}': {line[:60]!r}")
+        if SIGHTINGS_HEADING not in lines:
+            if required:
+                problems.append(f"{rel}: no '{SIGHTINGS_HEADING}' heading")
+            continue
+        dates = []
+        for line in filter(str.strip, lines[lines.index(SIGHTINGS_HEADING) + 1:]):
+            match = SIGHTING.match(line)
+            if match and real_date(match.group(1)):
+                dates.append(match.group(1))
+            else:
+                problems.append(
+                    f"{rel}: under '{SIGHTINGS_HEADING}' each line is one sighting, "
+                    "'- YYYY-MM-DD (#<PR> or this PR, open|fixed): where, and what a "
+                    f"player or developer meets', not {line[:60]!r}")
+        if not dates:
+            problems.append(f"{rel}: no sightings under '{SIGHTINGS_HEADING}'")
+        causes.append((rel, fields, len(dates), sum(d > left for d in dates)))
+    return causes, problems
+
+
 def main():
     next_items, p1 = load("next", ("title", "order"))
     later_items, p3 = load("later", ("title", "order"))
     questions, p2 = load("questions", ("title", "checked"),
                          legacy=LEGACY_QUESTIONS, legacy_exempt=("checked",))
-    problems = p1 + p2 + p3
+    seen_items, p4 = load("seen", ("title",))
+    seen, p5 = sightings(seen_items, required=True)
+    later_seen, p6 = sightings(later_items, required=False)
+    _, p7 = sightings(next_items, required=False)
+    problems = p1 + p2 + p3 + p4 + p5 + p6 + p7
     handovers = []
     if (WORK / "TRACKER.md").exists():
         problems.append(
@@ -221,6 +278,14 @@ def main():
     print(f"\nLater (rare faults, not queued): {len(later_items)}")
     if later_items:
         print("  list them: grep '^title:' docs/work/later/*.md")
+    print("\nSeen (small findings, by cause):")
+    for rel, f, total, new in sorted(seen + later_seen, key=lambda c: (-c[3], c[0])):
+        since = f", {new} since the owner left it on {f['left']}" if f.get("left") else ""
+        mark = "  <- look at the cause" if new >= SEEN_ENOUGH else ""
+        print(f"  {total}x  {f.get('title', rel)}{since}{mark}")
+        print(f"       {rel}")
+    if not seen + later_seen:
+        print("  none")
     print("\nWaiting on the owner:")
     for rel, f in questions:
         print(f"  - {f.get('title', rel)}")

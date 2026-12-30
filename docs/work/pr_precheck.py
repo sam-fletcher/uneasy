@@ -30,7 +30,7 @@ E2E_DIR = pathlib.PurePosixPath("frontend/tests/e2e")
 SRC_PREFIX = "frontend/src/"
 WORK_PREFIX = "docs/work/"
 # `later/` holds items for rare faults, and may not exist in a checkout yet.
-ENTRY_FOLDERS = {"next": "an item", "later": "an item", "questions": "a question"}
+ENTRY_FOLDERS = {"next": "an item", "later": "an item", "seen": "a cause", "questions": "a question"}
 VIEW_FIELDS = ("number,title,state,body,headRefName,headRefOid,baseRefName,commits,mergeCommit,"
                "comments")
 # The line a reviewer's comment records, naming the commit an independent reader
@@ -133,7 +133,7 @@ def names_item(stem, text):
 FOR_OWNER_HEADING = re.compile(r"^##\s+for the owner\b.*$", re.IGNORECASE | re.MULTILINE)
 NEXT_HEADING = re.compile(r"^##\s", re.MULTILINE)
 QUESTION_PATH = re.compile(r"questions/([\w.-]+\.md)")
-LINKED_FOLDERS = ("next", "later", "questions")
+LINKED_FOLDERS = ("next", "later", "seen", "questions")
 
 
 def for_owner_section(body):
@@ -192,7 +192,7 @@ def named_entries_lines(body, note, files, question_files):
 
 def tracker_entries(files, finished_text):
     """Lines for the docs/work/ files a PR touches. An edit to an entry is always
-    flagged. A delete is flagged unless it is an item that the PR body or commit
+    flagged, except to a cause in seen/. A delete is flagged unless it is an item or a cause that the PR body or commit
     messages (`finished_text`) name: that is the item the PR finishes."""
     lines, flagged = [], 0
     for status, path in sorted(files, key=lambda f: f[1]):
@@ -208,12 +208,14 @@ def tracker_entries(files, finished_text):
             lines.append(f"  added   {path}")
         elif status == "D":
             stem = pathlib.PurePosixPath(path).stem
-            if entry == "an item" and names_item(stem, finished_text):
+            if entry != "a question" and names_item(stem, finished_text):
                 lines.append(f"  deleted {path}  finished item (named by the body or commits)")
             else:
                 flagged += 1
                 lines.append(f"  deleted {path}  FLAG: {entry} this branch did not "
                              "create; check it is the item this PR finishes")
+        elif folder == "seen":
+            lines.append(f"  edited  {path}  (any PR may add a sighting; check it only does that)")
         else:
             flagged += 1
             lines.append(f"  edited  {path}  FLAG: edits {entry} this branch did "
