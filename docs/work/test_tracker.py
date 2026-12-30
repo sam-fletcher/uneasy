@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Tests for tracker.py: the coordinator hand-overs' name and title checks, the
-later/ folder, and what `make tracker` prints.
+later/ and seen/ folders, and what `make tracker` prints.
 
 Run with `make test-tooling` (part of `make check-fast`). Each case builds a
 scratch docs/work/ and points the script at it.
 """
 
 import contextlib
+import datetime
 import io
 import os
 import pathlib
@@ -25,7 +26,7 @@ class Tracker(unittest.TestCase):
     def setUp(self):
         self._dir = tempfile.TemporaryDirectory()
         self.work = pathlib.Path(self._dir.name)
-        for folder in ("next", "later", "questions", "coord"):
+        for folder in ("next", "later", "seen", "questions", "coord"):
             (self.work / folder).mkdir()
 
     def tearDown(self):
@@ -73,6 +74,79 @@ class Tracker(unittest.TestCase):
         self.assertIn("Later (rare faults, not queued): 2", out)
         self.assertIn("docs/work/later/", out)
         self.assertNotIn("A rare one", out)
+
+    def seen(self, *lines, left="", folder="seen"):
+        head = "---\ntitle: Two lines for one failure\norder: 10\n" + (f"left: {left}\n" if left else "")
+        self.write(f"{folder}/a.md", head + "---\n\nWhy it happens.\n\n## Sightings\n\n"
+                   + "\n".join(lines) + "\n")
+
+    def test_a_cause_is_flagged_at_its_third_sighting(self):
+        lines = ["- 2026-12-10 (#10, open): the war panel", "- 2026-12-11 (this PR, open): duels"]
+        for folder in ("seen", "later"):
+            with self.subTest(folder=folder):
+                self.seen(*lines, folder=folder)
+                code, out, _ = self.run_tracker()
+                self.assertEqual(code, 0)
+                self.assertIn("2x  Two lines for one failure", out)
+                self.assertNotIn("look at the cause", out)
+                self.seen(*lines, "- 2026-12-12 (#12, fixed): duels", folder=folder)
+                self.assertIn("3x  Two lines for one failure  <- look at the cause", self.run_tracker()[1])
+                self.assertEqual(self.run_tracker("--check")[0], 0)
+                (self.work / folder / "a.md").unlink()
+
+    def test_a_cause_the_owner_left_counts_only_newer_sightings(self):
+        lines = [f"- 2026-12-{day} (#{day}, open): the war panel" for day in (10, 11, 12, 13)]
+        self.seen(*lines, left="2026-12-11")
+        self.assertNotIn("look at the cause", self.run_tracker()[1])
+        self.seen(*lines, "- 2026-12-14 (#14, open): duels", left="2026-12-11")
+        self.assertIn("look at the cause", self.run_tracker()[1])
+
+    def test_anything_but_a_sighting_under_the_heading_fails(self):
+        good = "- 2026-12-10 (#10, open): the war panel"
+        rest = "2026-12-11 (#11, open): the duel"
+        for line in ("- the duel too", "* " + rest, "+ " + rest, "1. " + rest, "  - " + rest, rest,
+                     "-" + rest, "\u2022 " + rest, "**2026-12-11** (#11, open): the duel",
+                     "and the duel, the day after", "- 2026-12-11 (#11, maybe): the duel",
+                     "- 2026-13-45 (#11, open): the duel", "- 2999-01-01 (#11, open): the duel"):
+            for folder in ("seen", "later", "next"):
+                for lines in ((good, line), (line, good)):
+                    with self.subTest(lines=lines, folder=folder):
+                        self.seen(*lines, folder=folder)
+                        code, _, err = self.run_tracker("--check")
+                        self.assertEqual(code, 1)
+                        self.assertIn("each line is one sighting", err)
+                        (self.work / folder / "a.md").unlink()
+
+    def test_a_sighting_outside_the_heading_fails(self):
+        good = "- 2026-12-10 (#10, open): the war panel"
+        for folder in ("seen", "later", "next"):
+            for body in (f"{good}\n\n## Sightings\n\n{good}\n", f"### Sightings\n\n{good}\n",
+                         "- 2026-12-11 (#11): the duel\n", "  * 2026-12-11: the duel\n",
+                         "The duel too (this PR, open)\n"):
+                with self.subTest(folder=folder, body=body):
+                    self.write(f"{folder}/a.md", f"---\ntitle: A\norder: 10\n---\n\n{body}")
+                    self.assertIn("a sighting goes under", self.run_tracker("--check")[2])
+                    (self.work / folder / "a.md").unlink()
+
+    def test_a_date_may_be_a_day_ahead_for_time_zones(self):
+        today = datetime.date.today()
+        for days, code in ((1, 0), (2, 1)):
+            with self.subTest(days=days):
+                self.seen(f"- {today + datetime.timedelta(days=days)} (#10, open): the war panel")
+                self.assertEqual(self.run_tracker("--check")[0], code)
+
+    def test_a_malformed_cause_fails(self):
+        good = "- 2026-12-10 (#10, open): the war panel"
+        for left in ("yesterday", "2026-99-99", "2999-01-01"):
+            with self.subTest(left=left):
+                self.seen(good, left=left)
+                self.assertIn("'left' must be a past date", self.run_tracker("--check")[2])
+        self.seen()
+        self.assertIn("no sightings under", self.run_tracker("--check")[2])
+        self.write("seen/a.md", f"---\ntitle: A\n---\n\n{good}\n")
+        self.assertIn("no '## Sightings' heading", self.run_tracker("--check")[2])
+        self.write("seen/a.md", good + "\n")
+        self.assertIn("seen/a.md: no front matter", self.run_tracker("--check")[2])
 
     def test_a_malformed_later_file_fails(self):
         self.write("later/a.md", "---\ntitle: No order\n---\n")

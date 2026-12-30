@@ -15,7 +15,8 @@ private and lives outside the repo (see the private CLAUDE.md).
 | Folder | One file per | Front matter |
 |---|---|---|
 | [next/](next/) | piece of work still to do | `title`, `order`; optional `after:` or `blocked:` naming another file (once that file is deleted, `make tracker` shows the pointer as done) |
-| `later/` | rare fault kept but not queued ("What earns an item"). `make tracker` prints only the count and how to list them. Absent when empty | as `next/` |
+| `later/` | rare fault kept but not queued ("What earns an item"). `make tracker` prints the count, and lists only those with sightings. Absent when empty | as `next/`; `left` as in `seen/` |
+| [seen/](seen/) | cause of small findings, one line per sighting ("Small findings, by cause") | `title`; `left` once the owner has left it |
 | [questions/](questions/) | question waiting on the owner | `title`, `checked` (see below) |
 | `coord/` | coordinator's hand-over on one topic, until the next coordinator on that topic takes it over; named `<date>-<topic>.md`. Often empty, and then absent: git keeps no empty folder | `title`, naming the topic |
 
@@ -42,7 +43,7 @@ the same lines.
 - **Finishing an item** (in `next/` or `later/`): delete its file in your PR. Partly done: edit only
   that file.
 - **New item or question:** add a new file with a short, specific slug.
-  Never append to someone else's file.
+  Never append to someone else's file, except a sighting ("What earns an item").
 - **Never renumber.** `order` only sorts the list. Leave gaps (10, 20, 30…)
   and pick an unused number when you add an item. Equal numbers are fine.
 - **Answered question:** delete its file, in the PR that acts on the answer
@@ -73,33 +74,68 @@ Reviews (`review-pr` §3), the tracker and stability planning sort by these:
 
 ## What earns an item
 
-Where a finding goes:
+Harm counts as well as likelihood (owner, 2026-12-30). Where a finding goes:
 
-- **`next/`:** a player could meet it at the everyday or occasional level; or it
-  leaks a secret (hidden information, or a credential such as a session token or
-  password), however rarely, so it can't drop out of view; or it would mislead
-  the next person to work there (a check that can't fail, a comment that says
-  the wrong thing);
+- **`next/`,** any of:
+  - a player would notice it in everyday play;
+  - at the occasional level, it loses or wrongly changes a move or typed words, leaves a
+    game stuck, or tells a player something untrue that they'd act on;
+  - it leaks a secret (hidden information, or a credential such as a session token or
+    password), however rarely, so it can't drop out of view;
+  - it would mislead the next person to work there (a check that can't fail, a comment
+    that says the wrong thing);
 - **`later/`:** it is rare, and it leaves a game stuck, or loses or leaks
   something else (a wrongly changed move or asset is a loss);
-- **no file:** any other rare fault gets a line in the PR that found it.
+- **`seen/`:** any other fault, and any smell that cost you something (code copied, a file
+  doing too much, a name that misled you). One line, in its cause's file (below).
 
-Search `next/` and `later/` first: if an item already covers the same cause,
-don't file a second. A finding that earns no file gets a line in the PR, naming
-the item that covers it if there is one.
+A matter of taste goes nowhere. Search all three folders first. If an item in `next/` or
+`later/` already covers the same cause, don't file a second: add your sighting to that
+item, under a `## Sightings` heading at its end, in the shape below.
+
+**A fault players would meet, found only by reading the code?** The item says so, and its
+first step is to make it happen. If it can't be made to happen, it becomes a line in
+`seen/`, with no fix built. A leaked secret is the exception: it stays in `next/`.
 
 The reasons: in three days in December 2026 the list went from 19 items to 36,
 many found by reading the code rather than by playing. Then a bar that counted a
 stuck or lost move however rarely sent the stability work of 14–16 December
 mostly into faults needing two players' taps at one instant, a database failure
-or a crash (owner, 2026-12-17).
+or a crash (owner, 2026-12-17). On 2026-12-29 four occasional faults, one of them an
+error line shown twice, cost three sessions and ten reviews.
+
+## Small findings, by cause
+
+`seen/` is a record, not a queue: nobody builds from one line. It is there because the same
+cause turning up again is worth more than any one of its faults, and a line in a merged PR
+is never read again.
+
+- **One file per cause,** named and titled for why it happens, not where. Look for the
+  cause there before adding a file, and add your line to it if it fits.
+- **One line per sighting,** however long, under a `## Sightings` heading that ends the
+  file. It says where, and what a player or developer meets. The PR is the one whose work
+  or review found it; for your own, write `this PR`. `fixed` means that spot was fixed,
+  not the cause. `make tracker-check` holds the shape:
+
+  ```markdown
+  ## Sightings
+
+  - 2026-12-30 (#678, open): the war panel's other controls; both lines name the same lost connection
+  ```
+- **At three sightings** `make tracker` marks the cause (in `later/` too), and the
+  coordinator puts it to the owner: one piece on the cause, or leave it. For a piece, the
+  file moves to `next/` as its item. Left, it gets `left: <date>` in its front matter,
+  and only newer sightings count towards the next three.
+- **Delete the file** when the cause is fixed (if it could come back, the recurring bug shapes
+  get a bullet), or when it has had no sighting for three months.
+- Two PRs adding a line to one file can conflict: keep both lines.
 
 ## A work session's record is its PR
 
 Work sessions used to commit a hand-over note to `notes/`. Nothing read one
 after its PR merged, and its sections repeated the PR body, so the PR body
 is now the record (the `pr` skill gives its sections). What a session
-noticed and didn't fix becomes a file in `next/` or `later/` if it earns one (above).
+noticed and didn't fix goes in `next/`, `later/` or `seen/` (above).
 
 A coordinator's hand-over is different: the next coordinator on the same
 topic reads it. It goes in `coord/<date>-<topic>.md` with the topic in its

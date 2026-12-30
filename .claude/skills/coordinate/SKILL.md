@@ -32,7 +32,8 @@ read on their own they are unrelated state (§5).
 
 **Before stability work,** give the owner the faults ranked by likelihood
 ([docs/work/README.md](../../../docs/work/README.md), "How likely a fault is")
-and harm, and agree where to stop.
+and harm, and agree where to stop. Don't re-review merged PRs to look for faults unless
+the owner asks: it finds some every time, few of them worth their fix.
 
 Run this after every session report, `sync_main` merge notice and review,
 and at the start of the session:
@@ -49,7 +50,8 @@ and at the start of the session:
    Before telling the owner a PR is waiting on them, check that it is still
    open (`gh pr view <n> --json state`): they may have merged it into such a
    branch.
-2. **Start what's unblocked.** Run `make tracker` and `gh pr list`. Start each
+2. **Start what's unblocked.** Run `make tracker` and `gh pr list`. A cause it marks
+   goes to the owner once: one piece on the cause, or leave it. Start each
    item that is on `main`, waits on nothing, and touches no files a running
    session touches (§2). An item that needs an unmerged PR's code is rarely
    blocked through and through: start it now from `main` on everything that
@@ -157,11 +159,11 @@ design PR.
   brief, so more goes to Haiku, and when torn, pick Haiku: every PR still
   gets a review. The reason is the 5-hour usage limit, which has
   stalled this project repeatedly.
-- **Medium or high, never extra-high** (owner, 2026-12-30). To find out what high buys,
-  the next ten Sonnet builds alternate, whatever the work: medium first, then the other
-  one from the last Sonnet build (`get_session` gives its effort). After the tenth, give
-  the owner each effort's send-backs and cost, and settle on one. Extra-high cost about
+- **Medium or high, never extra-high** (owner, 2026-12-30). Extra-high cost about
   twice as much as high on the builds we counted.
+- **While `docs/work/next/effort-trial.md` exists,** alternate your own Sonnet builds,
+  whatever the work: medium first, then high. The coordinator's way to find out what high
+  buys; the file says how it ends.
 - **The app won't start a session above your own effort.** It drops the
   setting and starts it at its default, saying so in its result. So when a
   brief needs high and you run below it, say in one line to the owner
@@ -255,8 +257,8 @@ session only checks the ones it's told about:
 - **A design doc compares itself with the usual pattern** and says what the
   player perceives, hosting delay included.
 - **The cause, not the case.** Before writing a brief for a fault, look for the
-  same shape in the recurring bug shapes and the last few merged PRs. The second
-  time, say so in the brief. The third time, brief one piece on the cause: nine
+  same shape in the recurring bug shapes, `docs/work/seen/` and the last few merged PRs. The second
+  time, say so in the brief. The third time, put one piece on the cause to the owner (§1): nine
   PRs (#494 to #519) each taught one more screen which of two answers was newer.
 - **The approach first,** for anything that turns on timing or several players at
   once (owner, 2026-12-15): which of two answers is newer, two taps, a request cut

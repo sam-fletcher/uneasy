@@ -25,11 +25,11 @@ keeps the work faithful to the game and the owner's rulings.
 - `CLAUDE.md`, [docs/work/README.md](../../../docs/work/README.md) and the
   item file your brief came from in `docs/work/next/` or `later/`.
 - **Search the tracker for your topic** before you design anything:
-  `git grep -n -i <word> -- docs/work/{next,later,questions}`, with a word or
+  `git grep -n -i <word> -- docs/work/{next,later,seen,questions}`, with a word or
   two from your brief. An item may already design your fix, or a question may
-  hold it for the owner. Then search PRs for your item's file name
-  (`gh pr list --state all --search <slug>`): a later case of the same cause is
-  noted in the PR that found it, not filed twice.
+  hold it for the owner. A cause in `seen/` that fits your change says where else it
+  bit. Then search PRs for your item's file name
+  (`gh pr list --state all --search <slug>`).
 - The design principles
   ([docs/design-principles/](../../../docs/design-principles/README.md))
   before any design call. Decisions the owner has already ruled on aren't
@@ -185,11 +185,10 @@ On your branch, alongside the code:
   rulings, principles, decisions, ADRs and style guide before filing: about
   one question in three filed in November was already answered there.
 - **Something you noticed and didn't fix** (out of scope, or too big for
-  this PR) gets its own new file in `next/` or `later/` if it earns one
-  ([docs/work/README.md](../../../docs/work/README.md), "What earns an item"),
-  written so a session can start from it. One that doesn't is fixed here, if
-  it's in scope, or gets a line in the PR's verification record. Only a file in
-  the tracker gets picked up again.
+  this PR) goes where [docs/work/README.md](../../../docs/work/README.md), "What earns
+  an item", says: a new file in `next/` or `later/`, written so a session can start from
+  it, or a line in `seen/`. A smell that slowed you down counts. Only what is in the
+  tracker gets picked up again.
 - **The PR body is the record** of what changed, how it was verified,
   behaviour changes and open questions. The `pr` skill says where each goes,
   and it names each new item and question file.

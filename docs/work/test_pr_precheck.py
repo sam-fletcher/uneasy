@@ -153,6 +153,19 @@ class TrackerFiles(unittest.TestCase):
 
 
 class LaterItems(unittest.TestCase):
+    def test_a_sighting_is_not_flagged_but_an_unnamed_cause_is(self):
+        diff = (diff_for("docs/work/seen/new.md", "@@ -0,0 +1 @@", "+x", new=True)
+                + diff_for("docs/work/seen/old.md", "@@ -1 +1,2 @@", " a", "+b"))
+        text = "\n".join(pc.render(pr(diff=diff))[0])
+        self.assertIn("edited  docs/work/seen/old.md  (any PR may add", text)
+        self.assertIn("FLAG: docs/work/seen/new.md is new", text)
+        self.assertNotIn("old.md  FLAG", text)
+
+    def test_a_fixed_cause_is_deleted_quietly_only_when_named(self):
+        files = [("D", "docs/work/seen/two-lines-for-one-failure.md")]
+        self.assertEqual(pc.tracker_entries(files, "Fixes two-lines-for-one-failure")[1], 0)
+        self.assertEqual(pc.tracker_entries(files, "Fixes something else")[1], 1)
+
     def test_a_new_or_edited_later_item_is_treated_like_a_next_one(self):
         diff = (diff_for("docs/work/later/rare.md", "@@ -0,0 +1 @@", "+x", new=True)
                 + diff_for("docs/work/later/old.md", "@@ -1 +1 @@", "-a", "+b"))
