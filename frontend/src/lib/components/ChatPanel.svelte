@@ -68,8 +68,6 @@
 		deleteOwnPost,
 		returnToNow,
 		rewindMarkerTo,
-		parseSceneStartedData,
-		sceneRecordLine,
 		rowPostID,
 	} from '#lib/chatFeed.js';
 	import { rollLine } from '#lib/rollLine.js';
@@ -90,13 +88,7 @@
 	import { useChatOutbox } from '#lib/chatOutboxState.svelte.js';
 	import { fmtFullTime, fmtTime } from '#lib/chatText.js';
 	import { drawOrder, standInID, standInPost, unsentRows } from '#lib/chatUnsent.js';
-	import {
-		planHeaderName,
-		planMarkFamily,
-		resolutionStatus,
-		unreadDividerAria,
-		unreadDividerLabel,
-	} from '#lib/chatView.js';
+	import { unreadDividerAria, unreadDividerLabel } from '#lib/chatView.js';
 	import {
 		applyPickedMentions,
 		asVoice,
@@ -111,7 +103,6 @@
 		type PickedMention,
 		type Voice,
 	} from '#lib/chatMentions.js';
-	import LogMark from '#lib/components/LogMark.svelte';
 	import FeedDivider from '#lib/components/chat/FeedDivider.svelte';
 	import ComposerField from '#lib/components/chat/ComposerField.svelte';
 	import MentionedText from '#lib/components/chat/MentionedText.svelte';
@@ -119,9 +110,9 @@
 	import UnsentRow from '#lib/components/chat/UnsentRow.svelte';
 	import UnsentSheet from '#lib/components/chat/UnsentSheet.svelte';
 	import VoiceToggle from '#lib/components/chat/VoiceToggle.svelte';
-	import SpanHeader from '#lib/components/chat/SpanHeader.svelte';
 	import ChatHeader from '#lib/components/chat/ChatHeader.svelte';
 	import LogEntry from '#lib/components/chat/LogEntry.svelte';
+	import FeedSpan from '#lib/components/chat/FeedSpan.svelte';
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import SendGlyph from '#lib/components/SendGlyph.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
@@ -1691,21 +1682,6 @@
 		{onOpenTones}
 	/>
 
-	<!--
-		A plan resolution's terminal post, shared by both renderings of the span (the
-		plain one and the plan-scene it folds into). It is an ordinary line under the
-		span's rule, and it stays visible when the span is folded, so a shut span
-		still says how the plan landed and what comes next. How it landed is the
-		header's status word (Make, Mar, Fell through); this line is the sentence
-		behind it, so it does not say the word a second time.
-	-->
-	{#snippet planOutcome(post: ChatPost)}
-		<div class="plan-outcome" data-post-id={post.id} data-code={post.system_code} title={fmtFullTime(post.created_at)}>
-			<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-			{@html renderBody(post)}
-		</div>
-	{/snippet}
-
 	<!-- A line, or a group of lines, that the app writes. -->
 	{#snippet logEntry(item: ComponentProps<typeof LogEntry>['item'])}
 		<LogEntry
@@ -1740,137 +1716,18 @@
 			</FeedDivider>
 		{:else if item.kind === 'ranking-group' || item.kind === 'claim-group'}
 			{@render logEntry(item)}
-		{:else if item.kind === 'scene-group'}
-			{@const data = item.startPost ? parseSceneStartedData(item.startPost.system_data) : null}
-			{@const focusColor = data ? playerColorByID(data.focus_player_id, players) : undefined}
-			{@const live = isSceneLive(item)}
-			{@const isExpanded = isSceneExpanded(item)}
-			{@const plan = item.resolvingPost ? planInfoFor(item.planID) : null}
-			{@const banner = item.startPost ? item.startPost.body : 'Scene in progress (earlier posts not loaded)'}
-			<!-- A finished scene folds to the line it was ended with (the Public Record's), under its
-			     title card; one with no line (ended before the line existed) folds as it always has. -->
-			{@const recordLine = plan ? '' : sceneRecordLine(item.endPost)}
-			{@const foldedToLine = !live && !isExpanded && recordLine !== ''}
-			<div
-				class="scene-group span"
-				class:plan-scene={item.resolvingPost != null}
-				class:disclosure={!live}
-				class:has-body={(isExpanded && !live) || foldedToLine}
-			>
-				<!-- A plan-scene folds its resolution span in rather than nesting two
-				     containers (hierarchy-plan S3): the header is the plan's (its mark,
-				     name, preparer, status) and the scene's own banner becomes the first
-				     line under the rule. The four plan types that stage a scene arrive
-				     here; every other plan's resolution is the plain span below. -->
-				<SpanHeader
-					class="scene-header"
-					data-post-id={item.startPost?.id}
-					data-scene-id={item.sceneID}
-					family={plan ? planMarkFamily(plan.planType) : 'scene'}
-					markColor={plan ? undefined : focusColor}
-					title={plan && item.resolvingPost
-						? planHeaderName(plan.planType, item.resolvingPost.body)
-						: data?.location
-							? data.location
-							: banner}
-					eyebrow={!plan && data?.location ? data.time_label : ''}
-					placeIsAsset={data?.location_is_asset ?? false}
-					preparer={plan?.preparer}
-					status={plan
-						? resolutionStatus(item.outcome, plan.planType)
-						: live
-							? { word: 'Live', tone: 'neutral' }
-							: null}
-					expanded={isExpanded}
-					locked={live}
-					unread={item.unreadCount > 0}
-					aria-controls={isExpanded && !live ? `span-body-scene-${item.sceneID}` : undefined}
-					onclick={() => toggleSceneExpanded(item)}
-				/>
-				{#if foldedToLine}
-					<p class="scene-summary">
-						{recordLine}{#if item.messageCount > 0}{' '}<span class="scene-count">
-								{`· ${item.messageCount} ${item.messageCount === 1 ? 'message' : 'messages'}`}
-							</span>{/if}
-					</p>
-				{/if}
-				{#if !foldedToLine && (plan || data?.situation || data?.prompt || (data && data.participants.length > 0) || isExpanded || item.outcomePost)}
-					<div class="span-body" id={`span-body-scene-${item.sceneID}`}>
-						{#if plan && item.resolvingPost}
-							<div class="scene-banner" data-post-id={item.resolvingPost.id} data-code={item.resolvingPost.system_code}>
-								<span class="scene-banner-mark" style:color={focusColor} aria-hidden="true">
-									<LogMark family="scene" />
-								</span>
-								<span>{banner}</span>
-							</div>
-						{/if}
-						<!-- The situation is the scene's first words: no speaker, no mark. It is drawn
-						     here and nowhere else, from the one scene.started post. A scene from before
-						     it was asked for has none, and keeps the prompt it was stored with, which is
-						     where it was always drawn. -->
-						{#if data?.situation}
-							<p class="scene-opening">{data.situation}</p>
-						{:else if data?.prompt}
-							<p class="scene-prompt">{data.prompt}</p>
-						{/if}
-						{#if data && data.participants.length > 0}
-							<p class="scene-participants">
-								With {#each data.participants as name, i (i)}{#if i > 0}{i === data.participants.length - 1
-											? ' and '
-											: ', '}{/if}<AssetName {name} id={data.participantIDs[i]} />{/each}
-							</p>
-						{/if}
-						{#if isExpanded}
-							{#each item.items as inner (inner.key)}
-								{@render feedEntry(inner, true)}
-							{/each}
-						{/if}
-						{#if item.outcomePost}
-							<!-- Always shown, folded or not: chronologically it precedes the
-							     "the scene ends" line (EmitPlanResolved writes it before
-							     closePlanSceneIfAny), but it reads as the span's result. -->
-							{@render planOutcome(item.outcomePost)}
-						{/if}
-					</div>
-				{/if}
-			</div>
-		{:else if item.kind === 'plan-group'}
-			{@const isExpanded = isPlanExpanded(item)}
-			{@const plan = planInfoFor(item.planID)}
-			<div class="plan-group span disclosure" class:has-body={isExpanded && item.items.length > 0}>
-				<!-- Unlike a live scene (which the server confirms is still running, and
-				     so locks open), an open span may equally mean the window was truncated
-				     before the terminal post — so it stays foldable. It carries a caret
-				     only when there is something inside to fold; the outcome line sits
-				     outside the fold. -->
-				<SpanHeader
-					class="scene-header plan-header"
-					data-post-id={item.resolvingPost.id}
-					data-code={item.resolvingPost.system_code}
-					data-plan-id={item.planID}
-					family={planMarkFamily(plan.planType)}
-					title={planHeaderName(plan.planType, item.resolvingPost.body)}
-					preparer={plan.preparer}
-					status={resolutionStatus(item.outcome, plan.planType)}
-					expanded={isExpanded}
-					caret={item.items.length > 0}
-					unread={item.unreadCount > 0}
-					aria-controls={isExpanded && item.items.length > 0 ? `span-body-plan-${item.planID}` : undefined}
-					onclick={() => togglePlanExpanded(item)}
-				/>
-				{#if (isExpanded && item.items.length > 0) || item.outcomePost}
-					<div class="span-body" id={`span-body-plan-${item.planID}`}>
-						{#if isExpanded}
-							{#each item.items as inner (inner.key)}
-								{@render feedEntry(inner, inScene)}
-							{/each}
-						{/if}
-						{#if item.outcomePost}
-							{@render planOutcome(item.outcomePost)}
-						{/if}
-					</div>
-				{/if}
-			</div>
+		{:else if item.kind === 'scene-group' || item.kind === 'plan-group'}
+			<FeedSpan
+				{item}
+				{inScene}
+				live={item.kind === 'scene-group' && isSceneLive(item)}
+				isExpanded={item.kind === 'scene-group' ? isSceneExpanded(item) : isPlanExpanded(item)}
+				planInfo={planInfoFor(item.planID)}
+				onToggle={() => (item.kind === 'scene-group' ? toggleSceneExpanded(item) : togglePlanExpanded(item))}
+				{players}
+				{renderBody}
+				{feedEntry}
+			/>
 		{:else}
 			{@const post = item.post}
 			{#if post.author_id == null && post.severity >= SEVERITY.BOUNDARY}
@@ -2617,99 +2474,6 @@
 		color: color-mix(in srgb, var(--player-color, var(--color-accent)) 35%, var(--color-text-faint));
 	}
 	.message.table-talk .msg-body {
-		font-size: var(--text-small);
-		color: var(--color-text-secondary);
-	}
-
-	/* ── Folding spans: a plan's resolution, or a scene ───────────────────────
-	   A span's header (SpanHeader) is the only thing in it that is pressed. Its
-	   lines sit indented behind a thin rule: no card, no fill, no second border.
-	   The rule is the --color-border hairline and starts under the header's mark,
-	   so it reads as hanging from it. A plan that stages a scene folds into the
-	   scene's container, so the two share this. */
-	.span {
-		display: flex;
-		flex-direction: column;
-	}
-
-	/* An open span is a disclosure (tapRow.css): the line under the header moves
-	   to the foot of the span, so the line marks where the open lines end. The
-	   body's hanging rule runs down to it and meets it, so the body takes the
-	   foot's breathing room as its own padding rather than leaving a gap. */
-	.span.has-body {
-		border-bottom: 1px solid var(--color-border);
-	}
-	.span.has-body > .span-body {
-		padding-bottom: var(--space-3);
-	}
-
-	.span-body {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-		margin-left: var(--space-2);
-		padding: var(--space-3) 0 var(--space-1) var(--space-3);
-		border-left: 1px solid var(--color-border);
-	}
-
-	.scene-banner {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: var(--text-small);
-		color: var(--color-text);
-	}
-	.scene-banner-mark {
-		display: flex;
-		flex: none;
-		width: 16px;
-		height: 16px;
-		color: var(--color-text-faint);
-	}
-
-	.scene-prompt {
-		margin: 0;
-		color: var(--color-text-secondary);
-		font-size: var(--text-small);
-	}
-
-	/* The situation: the scene's first words, in the story's own size and nothing
-	   else (no byline, no mark). */
-	.scene-opening {
-		margin: 0;
-		font-size: var(--text-body);
-		line-height: 1.6;
-		color: var(--color-text);
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-	}
-
-	/* A finished scene's record line, folded under its header and lined up with the
-	   header's title (past its 16px mark and the gap after it). */
-	.scene-summary {
-		margin: 0 0 0 calc(var(--space-4) + var(--space-2));
-		padding-bottom: var(--space-3);
-		font-size: var(--text-small);
-		line-height: 1.45;
-		color: var(--color-text-secondary);
-		overflow-wrap: anywhere;
-	}
-
-	.scene-count {
-		color: var(--color-text-faint);
-		white-space: nowrap;
-	}
-
-	.scene-participants {
-		margin: 0;
-		font-size: var(--text-small);
-		color: var(--color-text-secondary);
-	}
-
-	/* The sentence behind the header's status word: what the plan did, and what
-	   comes next and who acts. An ordinary line under the rule, in the log's
-	   register. */
-	.plan-outcome {
 		font-size: var(--text-small);
 		color: var(--color-text-secondary);
 	}

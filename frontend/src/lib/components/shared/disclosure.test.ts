@@ -70,7 +70,7 @@ describe('the closing line moves under the content when a disclosure opens', () 
 	});
 
 	it('the plan span folds in the feed move theirs to the foot of the span (render: chatFeed.render.test.ts)', () => {
-		const chat = read('..', 'ChatPanel.svelte');
+		const chat = read('..', 'chat', 'FeedSpan.svelte');
 		// A scene's fold is not reachable from a render here, so its wiring is read.
 		expect(chat).toMatch(/class:disclosure=\{!live\}\s+class:has-body=\{\(isExpanded && !live\) \|\| foldedToLine\}/);
 		const foot = declarations(styleOf(chat)).find((d) => d.selector === '.span.has-body' && d.prop === 'border-bottom');
@@ -176,7 +176,7 @@ describe('no disclosure gets a fill, a box or a shadow when it opens', () => {
 	const DISCLOSURES: Record<string, string[]> = {
 		'ChecklistRow.svelte': ['checklist-row', 'row-head', 'row-body'],
 		'../plans/shared/FinishedStep.svelte': ['done-step', 'done-line', 'done-detail'],
-		'../ChatPanel.svelte': ['span', 'span-body', 'plan-group', 'scene-group'],
+		'../chat/FeedSpan.svelte': ['span', 'span-body', 'plan-group', 'scene-group'],
 		'../chat/SpanHeader.svelte': ['span-header'],
 		'../phases/PrologueView.svelte': ['sheet-accordion', 'sheet-panel', 'sheet-header', 'sheet-body'],
 		'../phases/ClaimChoiceModal.svelte': ['step', 'step-header', 'step-body'],
