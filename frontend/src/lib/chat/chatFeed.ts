@@ -4,7 +4,7 @@
 // dividers, the "New messages" divider, unread counting) and orchestration
 // functions that fetch/merge/report against the Phase 1 server endpoints.
 //
-// Follows the same shape as ws-handlers.ts: `ChatFeedContext` is an interface
+// Follows the same shape as the table page's live handlers: `ChatFeedContext` is an interface
 // the caller (routes/table/[id]/+page.svelte) implements with get/set
 // accessors backed by its own $state runes, so these plain functions stay
 // unit-testable (construct a fake ctx, call, assert on its fields) while

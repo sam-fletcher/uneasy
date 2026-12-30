@@ -8,7 +8,7 @@ import { E2E } from './baseUrl';
 //
 // This is intentionally orthogonal to chat.spec.ts — same two-context
 // pattern, but exercises a different event type (EventPlayerJoined,
-// handled in routes/table/[id]/ws-handlers.ts) and different reactive
+// handled in routes/table/[id]/ws/table.ts) and different reactive
 // surfaces (the header member chips and the lobby roster, not the chat
 // feed). Both surfaces are asserted because they read different state:
 // the chips come from `members`, the lobby roster from `players`, and the

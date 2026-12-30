@@ -121,6 +121,42 @@ function makeCtx(over: Partial<WSContext> = {}): WSContext {
 	} as unknown as WSContext;
 }
 
+describe('a message no subject handles', () => {
+	it('is ignored', () => {
+		expect(() => handleWSMessage(makeCtx(), { type: 'no.such_type', payload: {} })).not.toThrow();
+	});
+});
+
+describe('a war’s events', () => {
+	// The handler also announces itself on window; vitest runs in node.
+	beforeEach(() => {
+		vi.stubGlobal('window', { dispatchEvent: vi.fn() });
+	});
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	// They name a war and no plan, so the page learns what changed only by reading every plan again.
+	it.each([
+		EventTypes.WarPlayerJoined,
+		EventTypes.WarBattleCostDue,
+		EventTypes.WarBattleCostPaid,
+		EventTypes.WarPlayerSurrendered,
+		EventTypes.WarAssetSeized,
+		EventTypes.WarPeaceProposed,
+		EventTypes.WarPeaceVote,
+		EventTypes.WarEnded,
+	])('%s reads the plan list again', async (type) => {
+		const war = makePlan({ id: 42, plan_type: 'make_war' });
+		listPlansMock.mockResolvedValue({ plans: [war] } as Awaited<ReturnType<typeof listPlans>>);
+		const ctx = makeCtx();
+
+		handleWSMessage(ctx, { type, payload: { war_id: 1 } });
+
+		await vi.waitFor(() => expect(ctx.plans).toEqual([war]));
+	});
+});
+
 describe('a roll’s line arriving live', () => {
 	const arrive = (over: object) => {
 		const rollPosted = vi.fn();

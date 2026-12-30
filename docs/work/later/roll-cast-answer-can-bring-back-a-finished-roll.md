@@ -5,7 +5,7 @@ order: 345
 
 **Rare:** needs the socket to drop and the whole plan to end before the cast's answer arrives.
 
-Found reviewing #505 (`ws-handlers.ts`, `castRollAnswer`). The answer is dropped only if the socket
+Found reviewing #505 (`castRollAnswer`, now in the table page's `ws/rollReads.ts`). The answer is dropped only if the socket
 announced the roll (`state.announced`) and its fetch has landed. A roll that resolved and was cleared
 while the socket was DOWN is never added to `announced` (a resync brings "no roll", it announces
 nothing), so a cast's answer reaching the page after the plan ended and the socket dropped passes both

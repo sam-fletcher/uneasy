@@ -276,7 +276,7 @@ truth. Do not re-litigate.
   treats committed-or-abandoned as "consumed a turn" for turn-order
   derivation.
 - `shake_up.abandoned` log post (`EmitShakeUpAbandoned`) + `EventShakeUpSpendAbandoned`
-  WS event, handled by the frontend's `ws-handlers.ts`.
+  WS event, handled by the frontend's `routes/table/[id]/ws/endgame.ts`.
 - Integration tests added in `handler/shake_up_pay_abandon_integration_test.go`:
   affordable-pay, affordable-abandon, forced-abandon, no-abandon-when-extra-
   is-0, the adjust-time floor guard, and turn/category advance past an

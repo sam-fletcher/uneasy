@@ -531,7 +531,7 @@
 {:else}
 	<section class="roll-step" aria-label="Dice roll">
 		<StepHeading {heading} />
-		<!-- On screen as announced or cast, its dice and players not read yet (ws-handlers, `showUnread`):
+		<!-- On screen as announced or cast, its dice and players not read yet (ws/rollReads, `showUnread`):
 		     drawn without them it would read as a roll with no dice and nobody on it. -->
 		{#if roll.unread}
 			<p class="muted-text">Loading…</p>

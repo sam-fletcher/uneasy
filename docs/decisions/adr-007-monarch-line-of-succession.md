@@ -271,7 +271,7 @@ Each phase is independently shippable with tests.
   ordinals. Crown icons sit **after** the marginalia text, vertically centred on
   it. The crown is the first icon ever placed on a marginalia.
 - Live `throne_established` flip: the backend emits no game-state event when the
-  throne is established, so `ws-handlers.ts` flips it on seeing a `monarch`-title
+  throne is established, so the table page (`ws/assets.ts`) flips it on seeing a `monarch`-title
   marginalia arrive; the Prologue heir-crown gate also derives "monarch claimed"
   from its own live-reloaded claims so it never needs a refresh.
 

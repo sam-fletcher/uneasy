@@ -595,7 +595,7 @@
 
 	/** Called by PlanPanel when it creates a plan-linked dice roll, with the roll as the request's answer
 	 *  announced it. The page decides what the answer is worth against the socket's own word on the
-	 *  roll (`castRollAnswer`, in ws-handlers.ts). */
+	 *  roll (`castRollAnswer`, in ws/rollReads.ts). */
 	function onPlanRollCreated(roll: DiceRoll) {
 		onRollCast(roll);
 	}
