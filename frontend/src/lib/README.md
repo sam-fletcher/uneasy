@@ -1,8 +1,10 @@
 # frontend/src/lib
 
-Everything the SvelteKit routes import: API client, components, and
-cross-cutting browser-side logic. Most non-trivial files carry a short doc
-comment at the top explaining the *why*; this is just the map.
+Everything the SvelteKit routes import: the API client, the components, and
+the browser-side logic that doesn't belong to one component. Most non-trivial
+files carry a short doc comment at the top explaining the *why*; this is just
+the map. The folders are the map: a file's name says what it is, and its
+folder says what job it does.
 
 ## Importing from here
 
@@ -11,55 +13,103 @@ the way in from anywhere in `src/` and the unit tests. Node subpath imports
 are exact, so write the file as TypeScript spells it: `#lib/foo.js` for
 `foo.ts`, `#lib/foo.svelte.js` for `foo.svelte.ts`, `#lib/api/index.js` for a
 folder, and the full name for `Foo.svelte` and `.css`. Leaving the extension
-off passes Vite and Vitest but fails `svelte-check`. (The Playwright specs
-under `tests/` import with relative paths and never go through this.)
+off passes Vite and Vitest but fails `svelte-check`.
 
-## Layout
+From one job folder to another, and from a folder to the lib root, import with
+`#lib/<folder>/…`. Within a folder and its own subfolders a relative import
+(`./foo.js`, `../foo.js`) is fine; `components/` does this a lot. Code
+outside lib, such as `routes/`, is reached by a relative path, because `#lib`
+maps only this folder. (The Playwright specs under `tests/` import with
+relative paths too.)
 
-- **`api/`** — one file per backend resource (`accounts.ts`, `assets.ts`,
-  `plans.ts`, `rolls.ts`, `tables.ts`, …), each a thin typed wrapper around
-  `client.ts`'s `fetch` helper. `types.ts` holds the shared response/DTO
-  types mirrored from the Go API. `index.ts` re-exports the lot.
+## Where a new module goes
 
-- **`components/`** — Svelte components, split by scope:
-  - top level — shared, cross-phase UI: `ChatPanel`, `RetinueView`,
-    `PublicRecord`, form/modal primitives, etc.
-  - `phases/` — one view per game phase (`PrologueView`, `MainEventView`,
-    `ShakeUpView`), plus `phases/prologue/` for Prologue-only sub-widgets
-    (hand strip, track board).
-  - `plans/` — one panel per Main Event plan type (`SeekAnswersPanel`,
-    `ProposeDecreePanel`, …), plus `registry.ts` mapping plan type →
-    component, `shared.ts` for cross-plan helpers, and subdirs
-    (`courtiers/`, `decree/`, `demand/`, `duel/`, `festivity/`, `histories/`, `introductions/`,
-    `liaise/`, `propaganda/`, `rumors/`, `seek/`, `war/`)
-    for plans complex enough to need their own sub-components: the panel is
-    the frame that picks the open step, and each step is a component of its
-    own.
-  - `shared/` — CSS partials (not components) reused across many
-    components: `actionButton.css`, `modalShell.css`, `rankStrip.css`, etc.
+- A new module goes in the folder for its job.
+- A module that fits none of the folders stays at this level.
+- A handful of loose modules about one job get a folder of their own.
+- The whole-app guard tests at this level stay here; a guard about one
+  folder's components or styles sits with them. Moving a guard that finds its
+  files from `__dirname` can leave it scanning nothing, so check that it still
+  finds files after a move.
 
-- **`plans/resolutionData/`** — one file per plan type, typed parsers/view
-  helpers over that plan's `resolution_data` JSON blob. The frontend mirror
-  of the per-plan `*ResolutionData` structs in `game/` on the backend.
+## Folders
 
-- **`prologue/`** — Prologue-phase pure logic that isn't UI (currently just
-  the points and the order they rank in, the slot outcomes, claim bookkeeping).
+Components:
 
-- **Top-level `*.ts` files** — cross-cutting browser-side state and pure
-  logic that doesn't belong to one component: `ws.ts` (WebSocket client +
-  reconnect/resync), `chatFeed.ts` (unified chat/log feed assembly),
-  `waitingOn.ts` (the "Waiting On" bar), `tableTitle.ts` (a table's one
-  title, shared by its title bar and the profile row), `lawsRumorsSeen.ts`
-  (is this law or rumor new to me?), `recordLines.ts` (the status word on a
-  Public Record plan line), `secretCounts.ts` /
-  `succession.ts` (secret-existence and monarch-succession display rules),
-  `severity.ts` / `textLimits.ts` (mirrors of Go-side constants — see each
-  file's header comment for which one), `push.ts` (web push
-  subscription flow), `pushDevices.ts` (what the server says about the account's
-  devices: whether it can be reached, whether this browser is on, and lost
-  subscriptions to report), and a handful of small single-purpose helpers
-  (`playerColor.ts`, `highlight.ts`, `warGate.ts`,
-  `warStayOuts.ts`, `warText.ts` (the war band's and the war panel's wording), `tableHeader.ts`, `assetRisk.ts`, `sceneIdeas.ts`, `useWindowEvents.ts`).
-  Most of these exist specifically so their logic is unit-testable
-  (`*.test.ts` alongside) without mounting a component — see
-  `tableHeader.ts`'s header comment for the pattern.
+- **`components/`** — Svelte components. The top level holds the shared,
+  cross-phase UI (the chat panel, the retinue, the public record, the form and
+  modal pieces). Its subfolders group the components by the part of the screen
+  they belong to:
+  - **`phases/`** — one view per game phase, plus `phases/prologue/` and
+    `phases/shakeup/` for those phases' own widgets.
+  - **`plans/`** — one panel per Main Event plan type, with `registry.ts`
+    mapping plan type to panel, `shared.ts` for helpers that cross plans, and
+    a subfolder per plan (or group of plans) that needs its own sub-components.
+    The panel is the frame that picks the open step; each step is a component.
+  - **`chat/`**, **`table/`**, **`peek/`**, **`profile/`**, **`roll/`**,
+    **`home/`** — the components of the chat panel, the table page's chrome,
+    asset peeks, the profile page, the dice sheet and the home page.
+  - **`shared/`** — the shared components and the CSS partials (`actionButton.css`,
+    `modalShell.css`, `rankStrip.css`, …) that the components reuse.
+
+Logic that isn't a component:
+
+- **`api/`** — one file per backend resource, each a thin typed wrapper around
+  `client.ts`'s `fetch` helper. `types.ts` holds the shared response types
+  mirrored from the Go API; `index.ts` re-exports the lot.
+- **`chat/`** — the chat feed: how its lines are assembled, the message box and
+  who it speaks as, editing and deleting your own messages, your unsent
+  messages and their outbox, mentions, and the markup of system-log lines.
+- **`roll/`** — a roll: its dice and their steps, the roll's sheet and its
+  line in the chat, what the sheet asks next, the Shake-Up's rolls, and whether
+  a player has seen a roll.
+- **`sync/`** — the live connection and the reads behind the table page: the
+  WebSocket client and its resync, the hand-off of a move's messages, the page
+  cache, retries of a failed request, and which of two answers is newer.
+- **`notifications/`** — web push and the installed app: subscriptions and
+  devices, reminders and mutes, the app's badge and install prompt, and how the
+  service worker handles a push.
+- **`assets/`** — assets and what is said of them: the new-asset box, the
+  "new" dot, the risk rule, secret counts, and the line of succession.
+- **`sheets/`** — bottom sheets and overlays: which sheet is open over which
+  column, Back and Escape dismissal, swipe to close, long press, and the Help
+  sheet.
+- **`peek/`** — asset peeks: the one open peek, what opens it, and the names in
+  log HTML that open one.
+- **`table/`** — the table page's header and title, the step heading and the
+  "waiting on" line, the layout's columns, seen markers, and the profile's table
+  list.
+- **`record/`** — the Public Record and the Rankings sheet: plan and scene
+  lines, jumps to a line, laws and rumors, projected rankings and what is
+  editable.
+- **`war/`** — the war: the Make War gate, the "stay out" choices, the war's
+  step text, and `warViewer.ts`, which decides what belongs to the real viewer
+  beside a watcher's copy of a war step.
+- **`shakeUp/`** — the Shake-Up: the pick, the reaction, the step the screen
+  draws from, and the title.
+- **`players/`** — a player's identity: colour and shape, and the words for when
+  a player was last at the table and whether a reminder can reach them.
+- **`tones/`** — the table's tones: the tones list, writes in flight, and seen
+  markers.
+- **`motion/`** — how the table page moves: when a change is drawn as motion,
+  when it is held until the viewer has seen it, and the chip and step
+  animations (with `stepRise.css`).
+- **`plans/`** — logic that the Main Event plans share, and the logic of one
+  plan that has no folder of its own: `festivityDraft.svelte.ts` (Host
+  Festivity), `liaiseSecret.ts` (Clandestinely Liaise) and `interference.ts`
+  (Spread Propaganda). A plan with several such files gets a folder, as war
+  does. Plus two subfolders: `stepLabels/`, each plan's step words, and
+  `resolutionData/`, typed views of each plan's resolution data.
+- **`prologue/`** — the Prologue's logic that isn't UI: the points and their
+  values, the take questions, the claims, the board and round stores, and the
+  closing standing.
+- **`testing/`** — helpers for the component tests only; the app doesn't
+  import them.
+
+A few small modules stay at this level, because each fits no one folder. Each
+has a short comment at the top saying what it does, and where it has tests,
+they sit beside it. They cover the error boundary and its render-crash report,
+the breakpoints, the reduced-motion handling, hold-in-place, the highlight, the
+endgame vote, the join link, the passkey, the scene answers and ideas, saved
+text, and the small helpers slot text, text limits, the sign-in redirect check
+and the window-event hook.
