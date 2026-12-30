@@ -261,6 +261,24 @@ type LateResolvingLine interface {
 	ResolvingAnchor(ctx context.Context, q *dbgen.Queries, gameID int64, plan *dbgen.Plan) (int64, error)
 }
 
+// DelayRevealPlan is an optional PlanHandler capability for a plan whose row is fixed
+// after preparation by a delay vote, a simultaneous reveal. It is prepared with no
+// row, holds the preparer's focus and the row's advance until the vote closes, and is
+// declared in the log meanwhile.
+//
+// DelayRevealType is the reveal_type its vote is stored under. ApplyDelayResult runs
+// inside the transaction that closed the reveal, on its tx, and places the plan or
+// lets it fall through; an error rolls the last face back with it.
+//
+// Implementing it is not all a third such plan needs. delayRevealPendingSubmitters
+// (row_state.go) names who still owes a face, and declaredLogBody (system_posts.go)
+// words the declaration, each naming by hand the two plans there are: a third would
+// hold the row with nobody named, and be declared as a secret meeting.
+type DelayRevealPlan interface {
+	DelayRevealType() string
+	ApplyDelayResult(ctx context.Context, tx *PlanDeps, planID int64, resultDelay int16) error
+}
+
 // Per-player submission-state convention (read before adding a plan sub-flow).
 //
 // When a plan's resolution waits on one or more players to each submit

@@ -41,8 +41,8 @@ import (
 	"uneasy/model"
 )
 
-// Simultaneous reveal types. Stored in simultaneous_reveals.reveal_type and
-// switched on to dispatch the right downstream effect when a reveal completes.
+// Simultaneous reveal types, stored in simultaneous_reveals.reveal_type. When a delay
+// vote completes, its type finds the plan that applies it (delayRevealPlan).
 const (
 	revealTypeLiaiseDelay   = "liaise_delay"
 	revealTypeLiaiseRedelay = "liaise_redelay"
@@ -217,8 +217,7 @@ func SubmitReveal(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// with nowhere for the plan to go. Only the focus pass is left for after the
 		// commit; it depends on the placement, and a failed one is retried by
 		// /pass-focus (see passFocusAfterDelayReveal).
-		switch reveal.RevealType {
-		case revealTypeLiaiseDelay, revealTypeMakeWarDelay:
+		if _, ok := delayRevealPlan(reveal.RevealType); ok {
 			passFocusAfterDelayReveal(r, s, manager, *reveal.PlanID)
 		}
 		broadcastRowState(ctx, s.Q, manager, reveal.GameID)
@@ -279,11 +278,8 @@ func submitDelayFace(
 		}
 		// After the reveal's own announcements, so the events keep the order they had
 		// when the placement ran after the commit.
-		switch res.revealType {
-		case revealTypeLiaiseDelay:
-			return applyLiaiseDelayResult(ctx, tx, planID, res.resultDelay)
-		case revealTypeMakeWarDelay:
-			return applyMakeWarDelayResult(ctx, tx, planID, res.resultDelay)
+		if d, ok := delayRevealPlan(res.revealType); ok {
+			return d.ApplyDelayResult(ctx, tx, planID, res.resultDelay)
 		}
 		return nil
 	})
@@ -543,6 +539,17 @@ func placePlanOnRow(ctx context.Context, tx *PlanDeps, plan dbgen.Plan, targetRo
 	broadcastEvent(ctx, tx.Manager, placed.GameID, model.EventPlanPrepared, model.PlanPayload{Plan: placed})
 	EmitPlanPrepared(ctx, q, tx.Manager, placed)
 	return placed, nil
+}
+
+// delayRevealPlan is the plan whose delay vote is stored as revealType
+// (DelayRevealPlan).
+func delayRevealPlan(revealType string) (DelayRevealPlan, bool) {
+	for _, h := range AllHandlers() {
+		if d, ok := h.(DelayRevealPlan); ok && d.DelayRevealType() == revealType {
+			return d, true
+		}
+	}
+	return nil, false
 }
 
 // ── requireRevealAccess ───────────────────────────────────────────────────────

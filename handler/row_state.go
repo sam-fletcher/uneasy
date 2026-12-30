@@ -406,10 +406,14 @@ func hasOpenDelayReveal(p *dbgen.Plan) bool {
 }
 
 // isDelayRevealPlanType reports whether plan_type uses a simultaneous
-// reveal to set its landing row. Centralised so adding a new plan type
-// with this pattern is a one-line change.
+// reveal to set its landing row (DelayRevealPlan).
 func isDelayRevealPlanType(t model.PlanType) bool {
-	return t == model.PlanMakeWar || t == model.PlanClandestinelyLiaise
+	h, ok := GetHandler(t)
+	if !ok {
+		return false
+	}
+	_, delayed := h.(DelayRevealPlan)
+	return delayed
 }
 
 // openDelayRevealPlan returns the first plan whose landing row is still

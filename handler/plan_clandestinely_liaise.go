@@ -419,3 +419,11 @@ func (clHandler) AimLocked(
 	l := resData.Liaise
 	return l != nil && l.Phase != "" && l.Phase != LiaiseTogetherAtLast, nil
 }
+
+// DelayRevealType implements DelayRevealPlan.
+func (clHandler) DelayRevealType() string { return revealTypeLiaiseDelay }
+
+// ApplyDelayResult implements DelayRevealPlan.
+func (clHandler) ApplyDelayResult(ctx context.Context, tx *PlanDeps, planID int64, resultDelay int16) error {
+	return applyLiaiseDelayResult(ctx, tx, planID, resultDelay)
+}

@@ -465,3 +465,11 @@ func applyMakeWarDelayResult(
 		map[string]any{"plan_id": planID, "war_id": *mw.WarID})
 	return nil
 }
+
+// DelayRevealType implements DelayRevealPlan.
+func (mwHandler) DelayRevealType() string { return revealTypeMakeWarDelay }
+
+// ApplyDelayResult implements DelayRevealPlan.
+func (mwHandler) ApplyDelayResult(ctx context.Context, tx *PlanDeps, planID int64, resultDelay int16) error {
+	return applyMakeWarDelayResult(ctx, tx, planID, resultDelay)
+}
