@@ -1,6 +1,6 @@
 ---
 looked: 2026-12-30
-picked: split `ChatPanel.svelte`
+picked: split `ChatPanel.svelte`, then `handleWSMessage` and the table page
 ---
 
 The last time the owner was shown `make health`, and what they picked from it (or

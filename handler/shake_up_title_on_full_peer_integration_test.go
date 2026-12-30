@@ -328,17 +328,7 @@ func TestShakeUpClaimTitle_TellsTheTableThroughAnUpdateCarryingTheTitle(t *testi
 	hb := s.h.manager.GetOrCreate(s.h.gameID())
 	watcher := hub.NewClient(hb, nil, other, slog.Default())
 	require.True(t, hb.Register(watcher))
-	drain := func() []string {
-		var out []string
-		for {
-			select {
-			case msg := <-watcher.Outbox():
-				out = append(out, string(msg))
-			default:
-				return out
-			}
-		}
-	}
+	drain := func() []string { return drainFrames(t, hb, watcher) }
 	drain()
 
 	picked := s.notes(t)[1]

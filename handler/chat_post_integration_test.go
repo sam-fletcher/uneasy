@@ -50,11 +50,8 @@ func TestChatPost_ItsRequestIDComesBack(t *testing.T) {
 	assert.Equal(t, repeatKey, mine["request_id"], "in the answer")
 	id := mine["id"].(float64)
 
-	var heard []string
-	require.Eventually(t, func() bool {
-		heard = append(heard, drainFrames(other)...)
-		return strings.Contains(strings.Join(heard, "\n"), `"type":"scene_post.created"`)
-	}, 5*time.Second, 10*time.Millisecond)
+	heard := drainFrames(t, hb, other)
+	require.Contains(t, strings.Join(heard, "\n"), `"type":"scene_post.created"`)
 	assert.Contains(t, strings.Join(heard, "\n"), `"request_id":"`+repeatKey+`"`, "in the live message")
 
 	code, again := h.send(0, http.MethodPost, path, repeatKey, `{"body":"mine"}`)

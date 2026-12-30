@@ -172,7 +172,7 @@ func TestEndedGame_EachWriteLandsInPlayAndIsRefusedAtTheEnd(t *testing.T) {
 			assert.Equalf(t, w.refused, body["error"], "%s", w.name)
 		}
 		assert.Equal(t, before, h.record(), "no row and no log line")
-		for _, frame := range drainFrames(watcher) {
+		for _, frame := range drainFrames(t, table, watcher) {
 			// A connecting socket is sent who is here, whenever the hub gets to it.
 			assert.Containsf(t, frame, `"type":"presence.`, "the table hears nothing")
 		}

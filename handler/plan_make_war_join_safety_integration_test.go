@@ -142,17 +142,7 @@ func TestMakeWarJoin_ARefusedJoinBroadcastsNothingAndGrantsNoSecret(t *testing.T
 	hb := h.manager.GetOrCreate(h.tg.Game.ID)
 	client := hub.NewClient(hb, nil, h.tg.Players[prepIdx], slog.Default())
 	require.True(t, hb.Register(client))
-	drain := func() string {
-		var sb strings.Builder
-		for {
-			select {
-			case msg := <-client.Outbox():
-				sb.Write(msg)
-			default:
-				return sb.String()
-			}
-		}
-	}
+	drain := func() string { return strings.Join(drainFrames(t, hb, client), "\n") }
 	drain()
 
 	// The same note for two opponents: refused whole.
