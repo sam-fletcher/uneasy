@@ -908,3 +908,10 @@ func (pduelHandler) AimLocked(
 	stakes, err := q.ListDuelStakesByPlan(ctx, plan.ID)
 	return len(stakes) > 0, err
 }
+
+// ChoiceDecided implements ChoiceDecider. A duel's make-choice with an empty claim
+// records the choice with nothing decided (the claimant still owes which stakes to
+// take), so the choice is made only when the duel is done.
+func (pduelHandler) ChoiceDecided(resData *ResolutionData) bool {
+	return resData.Duel != nil && resData.Duel.Phase == duelPhaseDone
+}

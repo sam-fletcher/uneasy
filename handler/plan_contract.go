@@ -218,6 +218,15 @@ type AimLocker interface {
 	AimLocked(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, resData *ResolutionData) (bool, error)
 }
 
+// ChoiceDecider is an optional PlanHandler capability for a plan where recording a
+// make/mar choice is not the same as deciding it, so a second make-choice must still
+// be let through after the first. A plan without it is decided the moment its choice
+// is recorded (ResolutionData.ChoicesCommitted). ChoiceDecided is read on the plan's
+// locked row and reads nothing else.
+type ChoiceDecider interface {
+	ChoiceDecided(resData *ResolutionData) bool
+}
+
 // Per-player submission-state convention (read before adding a plan sub-flow).
 //
 // When a plan's resolution waits on one or more players to each submit

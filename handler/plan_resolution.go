@@ -503,13 +503,11 @@ var errTakeConsentOpen = httpErr(http.StatusConflict,
 	"a request to take an asset is waiting for its owner's answer")
 
 // choiceAlreadyMade reports whether a make/mar choice has already been made on the plan,
-// read on the locked row. "Made" is the plan's own word for decided, which is not always
-// ChoiceSubmitted: a duel's make-choice with an empty claim sets it with nothing decided
-// (the claimant still owes which stakes to take), so that plan is made only when the duel
-// is done. Every other plan's choice is made the moment it is recorded.
+// read on the locked row. "Made" is the plan's own word for decided (ChoiceDecider),
+// and otherwise the moment the choice is recorded.
 func choiceAlreadyMade(h PlanHandler, rd *ResolutionData) bool {
-	if _, isDuel := h.(pduelHandler); isDuel {
-		return rd.Duel != nil && rd.Duel.Phase == duelPhaseDone
+	if d, ok := h.(ChoiceDecider); ok {
+		return d.ChoiceDecided(rd)
 	}
 	return rd.ChoicesCommitted()
 }
