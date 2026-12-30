@@ -151,9 +151,8 @@ describe('the Prologue does not go back to window events', () => {
 	});
 
 	it("the table's socket handler relays the Prologue's events on the channel", () => {
-		const handlers = read('routes', 'table', '[id]', 'ws-handlers.ts');
-		const prologueCases = handlers.slice(handlers.indexOf('case EventTypes.PrologueTurnAdvanced'));
-		expect(prologueCases).toContain('ctx.prologue.events.relay(');
-		expect(handlers).not.toMatch(/EventTypes\.Prologue[\s\S]{0,900}window\.dispatchEvent/);
+		const handlers = read('routes', 'table', '[id]', 'ws', 'prologue.ts');
+		expect(handlers).toContain('ctx.prologue.events.relay(');
+		expect(handlers).not.toContain('window.dispatchEvent');
 	});
 });

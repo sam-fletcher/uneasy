@@ -1,5 +1,6 @@
 // What the socket's handlers and reads see of the table page.
 
+import type { EventTypes, WSMessage } from '#lib/sync/ws.js';
 import type { LoadReason } from '#lib/motion/watchGate.js';
 import type { StepRead } from '#lib/sync/handOff.js';
 import type { OfStep } from '#lib/shakeUp/shakeUpStep.js';
@@ -109,3 +110,9 @@ export interface WSContext {
 	readonly typingMap: Map<number, TypingWho>;
 	readonly typingTimeouts: Map<number, ReturnType<typeof setTimeout>>;
 }
+
+export type EventType = (typeof EventTypes)[keyof typeof EventTypes];
+/** What one live message does to the page. */
+export type Handler = (ctx: WSContext, msg: WSMessage) => void;
+/** A subject's table of them, by message type. */
+export type Handlers = Partial<Record<EventType, Handler>>;

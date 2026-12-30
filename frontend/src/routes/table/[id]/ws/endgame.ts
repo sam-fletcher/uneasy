@@ -1,9 +1,43 @@
 // The Shake-Up and the game's end.
 
+import { EventTypes } from '#lib/sync/ws.js';
 import type { RecordRow } from '#lib/api/index.js';
 import { startListRead } from './reads.js';
 import { readPlans } from './stepReads.js';
-import type { WSContext } from './context.js';
+import type { WSContext, Handler, Handlers } from './context.js';
+
+const announceShakeUp: Handler = (ctx, msg) => {
+	if (msg.type === EventTypes.ShakeUpStepChanged && ctx.game) {
+		const p = msg.payload as { category: string; step: number };
+		ctx.game = { ...ctx.game, shake_up_category: p.category, shake_up_step: p.step };
+	}
+	window.dispatchEvent(new CustomEvent(`uneasy:${msg.type}`, { detail: msg.payload }));
+};
+
+export const endgameHandlers = {
+	[EventTypes.EndgameModeSet](ctx, msg) {
+		const mode = (msg.payload as { mode: string }).mode;
+		// The tally also closed the window and completed the deferred row
+		// advance; row.advanced / row_state.changed carry the rest.
+		if (ctx.game) ctx.game = { ...ctx.game, ending_mode: mode };
+	},
+	[EventTypes.EndgameVoteCast](_ctx, msg) {
+		// EndgameVotePanel owns the ballot and merges this by player_id —
+		// the vote is an upsert, so a changed vote must REPLACE that player's
+		// entry rather than append a second one (the optimistic-append/WS
+		// duplicate trap: two keyed rows for one id freeze reactivity).
+		window.dispatchEvent(new CustomEvent(`uneasy:${msg.type}`, { detail: msg.payload }));
+	},
+	[EventTypes.ShakeUpStepChanged]: announceShakeUp,
+	[EventTypes.ShakeUpRolled]: announceShakeUp,
+	[EventTypes.ShakeUpSpendOpened]: announceShakeUp,
+	[EventTypes.ShakeUpPicked]: announceShakeUp,
+	[EventTypes.ShakeUpPickWithdrawn]: announceShakeUp,
+	[EventTypes.ShakeUpRoundResolved]: announceShakeUp,
+	[EventTypes.ShakeUpSpendCommitted]: announceShakeUp,
+	[EventTypes.ShakeUpSpendAbandoned]: announceShakeUp,
+	[EventTypes.ShakeUpEnded]: announceShakeUp,
+} satisfies Handlers;
 
 /**
  * The endgame's reads of a load: the roll, which must succeed (a failure goes to the caller), and
