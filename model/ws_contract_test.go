@@ -26,14 +26,14 @@ import (
 // still needed.
 //
 // The demand.* events are the Make Demands plan's, declared as the demandEvent*
-// constants in handler/plan_make_demands.go. Moving them into ws.go would be an edit
+// constants in handler/plan_make_demands.go and handler/demands_held.go. Moving them into ws.go would be an edit
 // to handler/; do that as a follow-up and then delete these entries.
 var serverDeclaredElsewhere = map[string]string{
-	"demand.prepared":        "handler/plan_make_demands.go",
+	"demand.prepared":        "handler/demands_held.go",
 	"demand.resolved":        "handler/plan_make_demands.go",
 	"demand.draft_pick":      "handler/plan_make_demands.go",
 	"demand.counter_pending": "handler/plan_make_demands.go",
-	"demand.counter_placed":  "handler/plan_make_demands.go",
+	"demand.counter_placed":  "handler/demands_held.go",
 	"demand.leverage_set":    "handler/plan_make_demands.go",
 	"demand.retargeted":      "handler/plan_make_demands.go",
 }

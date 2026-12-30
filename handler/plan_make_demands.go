@@ -34,13 +34,11 @@ import (
 )
 
 const (
-	demandEventPrepared       = "demand.prepared"
 	demandEventResolved       = "demand.resolved"
 	demandEventDraftPick      = "demand.draft_pick"
 	demandEventCounterPending = "demand.counter_pending"
 	demandEventLeverageSet    = "demand.leverage_set"
 	demandEventRetargeted     = "demand.retargeted"
-	demandEventCounterPlaced  = "demand.counter_placed"
 )
 
 func init() {
