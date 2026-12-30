@@ -28,23 +28,11 @@
 	import '#lib/components/shared/jumpPulse.css';
 	import '#lib/components/shared/inlineText.css';
 	import { onMount, onDestroy, tick, untrack, type ComponentProps } from 'svelte';
-	import {
-		claimScenePeer,
-		type Asset,
-		type ChatPost,
-		type Plan,
-		type PlanType,
-		type Player,
-		type Scene,
-		type ScenePeerView,
-	} from '#lib/api/index.js';
-	import { claimablePeers, controlledPeers } from '#lib/controlledPeers.js';
+	import type { Asset, ChatPost, Plan, PlanType, Player, Scene, ScenePeerView } from '#lib/api/index.js';
 	import { Attempt } from '#lib/attempt.svelte.js';
 	import { parseAssetRefs, renderLogBody } from '#lib/logMarkup.js';
-	import { pickedSpeaker, speakerFor, speakerMemory, startedWords } from '#lib/chatSpeaker.js';
 	import { useAssetPeekLayer } from '#lib/assetPeek.svelte.js';
 	import { logPeek } from '#lib/logPeek.svelte.js';
-	import { playerColorByID } from '#lib/playerColor.js';
 	import { scrollBehavior } from '#lib/reducedMotion.js';
 	import { SEVERITY } from '#lib/severity.js';
 	import {
@@ -73,34 +61,19 @@
 	import { useChatEdit } from '#lib/chatEditState.svelte.js';
 	import { drawOrder, standInPost, unsentRows } from '#lib/chatUnsent.js';
 	import { unreadDividerAria, unreadDividerLabel } from '#lib/chatView.js';
-	import {
-		applyPickedMentions,
-		composeAffix,
-		pickList,
-		recentlyNamed,
-		shiftPicks,
-		trimmedWords,
-		type PickedMention,
-		type Voice,
-	} from '#lib/chatMentions.js';
+	import { recentlyNamed } from '#lib/chatMentions.js';
+	import { useChatBox } from '#lib/chatBoxState.svelte.js';
 	import FeedDivider from '#lib/components/chat/FeedDivider.svelte';
-	import ComposerField from '#lib/components/chat/ComposerField.svelte';
+	import Composer from '#lib/components/chat/Composer.svelte';
+	import SpeakerPicker from '#lib/components/chat/SpeakerPicker.svelte';
 	import UnsentSheet from '#lib/components/chat/UnsentSheet.svelte';
-	import VoiceToggle from '#lib/components/chat/VoiceToggle.svelte';
 	import ChatHeader from '#lib/components/chat/ChatHeader.svelte';
 	import ChatMessage from '#lib/components/chat/ChatMessage.svelte';
 	import PostSheet from '#lib/components/chat/PostSheet.svelte';
 	import LogEntry from '#lib/components/chat/LogEntry.svelte';
 	import FeedSpan from '#lib/components/chat/FeedSpan.svelte';
 	import Chip from '#lib/components/shared/Chip.svelte';
-	import SendGlyph from '#lib/components/SendGlyph.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
-	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
-	import AssetName from '#lib/components/shared/AssetName.svelte';
-	import PlayerName from '#lib/components/shared/PlayerName.svelte';
-	import RowMark from '#lib/components/shared/RowMark.svelte';
-	import ToneMark from '#lib/components/shared/ToneMark.svelte';
-	import { SavedJson, useSavedText } from '#lib/savedText.svelte.js';
 
 	// System-log bodies carry a tiny server-written markup subset — **asset
 	// names** and @@id|player names@@ — parsed in #lib/logMarkup (which also
@@ -224,169 +197,24 @@
 	const assetIDList = $derived(assets.map((a) => a.id).join());
 	const assetIDs = $derived(new Set(assetIDList.split(',').map(Number)));
 
-	const playerName = (id: number | null) =>
-		id == null ? '' : (players.find((p) => p.id === id)?.display_name ?? 'Unknown');
-
-	// ── Persona picker ────────────────────────────────────────────────────────
-	// Per the rules, players speak as characters only during a Scene. The set
-	// of personae the current player may speak as right now:
-	//   - Outside a scene: none — they simply speak as themselves.
-	//   - During a scene: any peer in the scene whose controller_player_id ==
-	//     self, plus their own main character when they are the focus player
-	//     (the focus player's MC is implicitly present and never recorded as a
-	//     scene_peer).
-	// Plus a constant "self" option (posts with no character attribution),
-	// labelled with the player's own name.
-
-	type Persona = { kind: 'self'; label: string } | { kind: 'asset'; assetID: number; ownerID: number; label: string };
-
-	const selfName = $derived(playerName(currentPlayerID) || 'You');
-
-	// Only the focus player's main character is implicitly present in a
-	// turn-scene; everyone else's MC appears in activeScenePeers if the focus
-	// player added it. A plan-scene has no implicit-MC shortcut — the
-	// preparer's main character is an explicit scene_peers row like every
-	// other participant's (see PlanSceneStager in the backend), so it already
-	// surfaces via myControlledPeers below without this clause.
-	const isFocusPlayer = $derived(
-		activeScene != null &&
-			activeScene.kind === 'turn' &&
-			currentPlayerID != null &&
-			activeScene.focus_player_id === currentPlayerID,
-	);
-
-	const ownMainCharacter = $derived(
-		currentPlayerID == null
-			? null
-			: (assets.find((a) => a.is_main_character && a.owner_id === currentPlayerID && !a.is_destroyed) ?? null),
-	);
-
-	const myControlledPeers = $derived(controlledPeers(activeScene, activeScenePeers, assets, currentPlayerID));
-
-	// The peers this player may claim by speaking as them (CLAIM AND SPEAK AS in the list).
-	const claimable = $derived(claimablePeers(activeScene, activeScenePeers, assets, currentPlayerID));
-
-	// A claim this tab just won, kept until the scene's peer list catches up: the server's
-	// answer arrives before the refetched list does, and without this the picker would see a
-	// persona the list doesn't hold yet and show another until it did.
-	let claimedHere = $state<{ sceneID: number; assetID: number }[]>([]);
-
-	const personae = $derived.by<Persona[]>(() => {
-		const list: Persona[] = [];
-		// Character personae are available only while a scene is active.
-		if (activeScene != null) {
-			if (isFocusPlayer && ownMainCharacter) {
-				list.push({
-					kind: 'asset',
-					assetID: ownMainCharacter.id,
-					ownerID: ownMainCharacter.owner_id,
-					label: ownMainCharacter.name,
-				});
-			}
-			for (const peer of myControlledPeers) {
-				// Don't list a character twice. Only the focus player's own MC is
-				// pushed above, so a non-focus player whose MC the focus player
-				// added to the scene reaches it here and must keep it.
-				if (list.some((p) => p.kind === 'asset' && p.assetID === peer.id)) continue;
-				list.push({ kind: 'asset', assetID: peer.id, ownerID: peer.owner_id, label: peer.name });
-			}
-			for (const c of claimedHere) {
-				if (c.sceneID !== activeScene.id || list.some((p) => p.kind === 'asset' && p.assetID === c.assetID)) continue;
-				const peer = assets.find((a) => a.id === c.assetID);
-				if (peer && !peer.is_destroyed) {
-					list.push({ kind: 'asset', assetID: peer.id, ownerID: peer.owner_id, label: peer.name });
-				}
-			}
-		}
-		list.push({ kind: 'self', label: selfName });
-		return list;
+	// ── The box and who speaks ───────────────────────────────────────────────
+	// What is in the message box and who says it are lib/chatBoxState's. chat/SpeakerPicker and
+	// chat/Composer draw it; the rest here that changes the words calls it.
+	let error = $state('');
+	const box = useChatBox({
+		gameID: () => gameID,
+		currentPlayerID: () => currentPlayerID,
+		players: () => players,
+		assets: () => assets,
+		activeScene: () => activeScene,
+		activeScenePeers: () => activeScenePeers,
+		allPosts: () => [...posts, ...feed.ownPosts],
+		outbox: () => outbox,
+		showSent: (id) => showSent(id),
+		onError: (message) => (error = message),
 	});
 
-	// Both kept on this device (lib/savedText): the words in the box, and who speaks them.
-	// lib/chatSpeaker says who that is, from the words, the player's pick and the list.
-	const newBody = useSavedText(() => 'game:chat');
-	const savedSpeaker = new SavedJson(
-		useSavedText(() => 'game:chat:speaker'),
-		speakerMemory,
-		null,
-	);
-	const sceneID = $derived(activeScene?.id ?? null);
-	const peerIDs = $derived(personae.flatMap((p) => (p.kind === 'asset' ? [p.assetID] : [])));
-	const speaker = $derived(speakerFor(savedSpeaker.value, sceneID, newBody.value !== '', peerIDs));
-	const selectedPersonaID = $derived(speaker.speaker);
-
-	const selectedPersona = $derived(
-		personae.find(
-			(p) =>
-				(p.kind === 'self' && selectedPersonaID === 'self') || (p.kind === 'asset' && p.assetID === selectedPersonaID),
-		) ?? personae[personae.length - 1],
-	);
-
-	// Who the box speaks as, as an asset id: null as yourself. A peer's post says or
-	// does (owner, 2026-12-05): the toggle shows only while you speak as a peer,
-	// starts on Says, and stays as chosen for the rest of the scene.
-	const speakingAsAssetID = $derived(
-		selectedPersona && selectedPersona.kind === 'asset' ? selectedPersona.assetID : null,
-	);
-	const voice = $derived(speaker.voice);
-
-	// Who speaks, or how, as the PLAYER changed it (the picker, claim and speak, Says / Does). A send's
-	// key is for the message as it was sent, persona and voice included: a player who changes either
-	// before sending again means a different message, which a repeated key would answer with the first
-	// (the line staying under the wrong speaker). The app's own choice of speaker (a scene starting or
-	// ending) is not a change of the player's and doesn't count.
-	function playerChangedPersona() {
-		newBody.forgetSendKey();
-	}
-	function setVoice(next: Voice) {
-		if (next === voice) return;
-		playerChangedPersona();
-		savedSpeaker.value = pickedSpeaker(sceneID, { speaker: selectedPersonaID, voice: next });
-	}
-
-	/** Every way words get into the box by hand comes through here: as they start, they take the
-	 *  speaker shown, and keep it until the box is empty. */
-	function setWords(next: string) {
-		if (newBody.value === '' && next !== '') {
-			savedSpeaker.value = startedWords(savedSpeaker.value, sceneID, speaker);
-		}
-		newBody.value = next;
-	}
-
-	/** For an empty box taking a message's words back: it speaks as the message did. False, and
-	 *  nothing changes, if that character can no longer speak. */
-	function speakAsSent(message: { speakingAsAssetID: number | null; voice: Voice | null }): boolean {
-		const was = message.speakingAsAssetID ?? 'self';
-		if (was !== 'self' && !peerIDs.includes(was)) return false;
-		savedSpeaker.value = startedWords(savedSpeaker.value, sceneID, { speaker: was, voice: message.voice ?? voice });
-		return true;
-	}
-
 	let pickerOpen = $state(false);
-
-	// Picking a peer from CLAIM AND SPEAK AS claims them at once, and the box then speaks as
-	// them. Nothing about the box changes until the server says yes: if another player got
-	// there first, the refusal shows as the chat's plain error line and the box stays as it
-	// was. There is no unclaim; a mis-pick only changes who speaks for that peer in this scene.
-	let claimingID = $state<number | null>(null);
-	async function claimAndSpeak(peer: Asset) {
-		if (claimingID != null || activeScene == null) return;
-		const claimedIn = activeScene.id;
-		claimingID = peer.id;
-		error = '';
-		try {
-			await claimScenePeer(gameID, claimedIn, peer.id);
-			claimedHere = [...claimedHere, { sceneID: claimedIn, assetID: peer.id }];
-			savedSpeaker.value = pickedSpeaker(claimedIn, { speaker: peer.id, voice });
-			playerChangedPersona();
-		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not claim them.';
-		} finally {
-			claimingID = null;
-			pickerOpen = false;
-		}
-	}
-	let personaBtn = $state<HTMLButtonElement | null>(null);
 
 	// The keyboard opens only when the box is tapped (docs/style/components/chat-feed.md), so the box
 	// is focused only where a mouse means there is none to raise: there the chat is often already on
@@ -398,28 +226,6 @@
 			if (request.claim) pickerOpen = true;
 			else if (window.matchMedia('(pointer: fine)').matches) composer?.focus();
 		});
-	});
-
-	// The list closes the way any popup does: choosing an option (below), Escape,
-	// or a tap anywhere outside the control and its list. Escape hands focus back
-	// to the control so a keyboard user keeps their place; that button is not the
-	// message box, so it never raises the soft keyboard.
-	$effect(() => {
-		if (!pickerOpen) return;
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key !== 'Escape') return;
-			pickerOpen = false;
-			personaBtn?.focus();
-		};
-		const onPointer = (e: PointerEvent) => {
-			if (!(e.target as Element | null)?.closest('.persona-bar')) pickerOpen = false;
-		};
-		window.addEventListener('keydown', onKey);
-		window.addEventListener('pointerdown', onPointer);
-		return () => {
-			window.removeEventListener('keydown', onKey);
-			window.removeEventListener('pointerdown', onPointer);
-		};
 	});
 
 	// ── Visibility ─────────────────────────────────────────────────────────────
@@ -489,9 +295,6 @@
 		if (!plan) return { planType: null, preparer: null };
 		return { planType: plan.plan_type, preparer: players.find((p) => p.id === plan.preparer_id) ?? null };
 	}
-	// Whose shape stands beside a message's byline: the speaker's, or, for a
-	// character, its owning retinue's (a character always wears its owner's colour).
-	const playerByID = (id: number | null) => (id == null ? null : (players.find((p) => p.id === id) ?? null));
 
 	// ── Your unsent messages (DECISIONS "Your own chat message, from the tap") ──
 	// The queue holds them (lib/chatOutbox); here they are drawn, at the foot of the feed, as
@@ -502,7 +305,7 @@
 		() => (currentPlayerID == null ? null : { gameID: Number(gameID), playerID: currentPlayerID }),
 		(post, answered) => {
 			holdOwnPost(feed, post);
-			if (answered && post.deleted_at) wordsBack(answered);
+			if (answered && post.deleted_at) box.wordsBack(answered);
 		},
 	);
 	// A list, or a live message the list took, settles each message whose request id it carries.
@@ -1041,129 +844,14 @@
 	});
 
 	// ── Compose box ───────────────────────────────────────────────────────────
-	// The field itself (the box that grows, the grey frame, the list) is
-	// chat/ComposerField, shared with the edit field; this holds what is sent.
-	let composer = $state<ReturnType<typeof ComposerField> | null>(null);
-	// Saved on this device beside the words (`newBody`, above): the names picked in them, without
-	// which a restored "@name" would ping nobody.
-	const savedPicks = new SavedJson(
-		useSavedText(() => 'game:chat:picks'),
-		pickList,
-		[],
-	);
-	// The names picked from the list that are still in the box.
-	const picks = $derived(savedPicks.value);
-	const setPicks = (next: PickedMention[]) => (savedPicks.value = next);
+	let composer = $state<ReturnType<typeof Composer> | null>(null);
 	// What the "#" list shows first under the scene: the assets named lately.
 	const recentNamed = $derived(recentlyNamed([...posts, ...feed.ownPosts]));
-	/** The box's words as they would be sent, each picked name as its token. */
-	const wireWords = () => {
-		const typed = trimmedWords(newBody.value, picks);
-		return applyPickedMentions(typed.words, typed.picks);
-	};
-	// What the app adds around the words, in grey (null as yourself).
-	const affix = $derived(
-		composeAffix(
-			speakingAsAssetID != null ? voice : null,
-			selectedPersona?.kind === 'asset' ? selectedPersona.label : null,
-			newBody.value,
-		),
-	);
-	let error = $state('');
-	let lastTypingSent = 0;
-	let typingStopTimeout: ReturnType<typeof setTimeout> | null = null;
-
-	function onInput() {
-		const now = Date.now();
-		if (now - lastTypingSent > 2500) {
-			window.dispatchEvent(new CustomEvent('uneasy:typing', { detail: { typing: true, speakingAsAssetID } }));
-			lastTypingSent = now;
-		}
-		if (typingStopTimeout) clearTimeout(typingStopTimeout);
-		typingStopTimeout = setTimeout(stopTyping, 2000);
-	}
-
-	function stopTyping() {
-		if (typingStopTimeout) clearTimeout(typingStopTimeout);
-		typingStopTimeout = null;
-		lastTypingSent = 0;
-		window.dispatchEvent(new CustomEvent('uneasy:typing', { detail: { typing: false } }));
-	}
-
-	// The tap puts the message in the queue, which draws it, stores it and sends it (lib/chatOutbox);
-	// then the box is empty and ready for the next. In that order: the queue has the words before the
-	// box lets them go.
-	function send() {
-		const { words: body, picks: sentPicks } = trimmedWords(newBody.value, picks);
-		if (!body) return;
-		error = '';
-		// What is sent is what is in the box, with each name picked from the list
-		// that is still there, word for word, turned into its id token. A name the
-		// player has edited since stays plain text and pings nobody.
-		let wire: string;
-		try {
-			// An engine without regex lookbehind throws here: the text stays.
-			wire = applyPickedMentions(body, sentPicks);
-		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not send.';
-			return;
-		}
-		// The box's own send key, so words that came back from an earlier try keep their id. Not that
-		// of a message since deleted, which would answer with the empty line: these go as a new one.
-		let id = newBody.sendKey();
-		if ([...posts, ...feed.ownPosts].some((p) => p.request_id === id && p.deleted_at)) {
-			newBody.forgetSendKey();
-			id = newBody.sendKey();
-		}
-		const taken = outbox.send({
-			id,
-			maybeSaved: newBody.sendMaybeSaved,
-			words: body,
-			wire,
-			picks: sentPicks,
-			speakingAsAssetID,
-			// The client always sends a voice with a peer post; the server accepts a
-			// peer post without one only so the deploy can't break peer speech.
-			voice: speakingAsAssetID != null ? voice : null,
-		});
-		if (!taken) return;
-		// Words put back may have a post already: the queue is told now, not at the list's next change.
-		outbox.seen([...posts, ...feed.ownPosts]);
-		showSent(id);
-		newBody.value = '';
-		setPicks([]);
-		newBody.forgetSendKey();
-		// A send starts the next message over: an Escape on the last one's "@" must
-		// not keep the list shut for this one's.
-		composer?.resetMentions();
-		stopTyping();
-		goToSent();
-	}
-
 	// Sending your own message should always land you back at the tail, even if you'd scrolled up
 	// to read history. From a history window that means "Return to now" too, not waited for.
 	function goToSent() {
 		if (feed.mode === 'history') void toNow.run();
 		else scrollToBottomNow();
-	}
-
-	// A repeated try can be answered with a message since deleted (from another tab, say): nothing
-	// was posted, so the words go back, to be sent as a new message.
-	function wordsBack(sent: {
-		words: string;
-		picks: PickedMention[];
-		speakingAsAssetID: number | null;
-		voice: Voice | null;
-	}) {
-		error = 'That message was deleted.';
-		if (newBody.value) {
-			error += ` Unsent message: ${sent.words}`;
-			return;
-		}
-		error += ' Send again to post these words.';
-		if (speakAsSent(sent)) newBody.value = sent.words;
-		else setWords(sent.words);
-		setPicks(sent.picks);
 	}
 
 	// ── A message that did not get through ────────────────────────────────────
@@ -1174,23 +862,12 @@
 		goToSent();
 	}
 
-	/** Back into the box. With words already there, the two are one new message, the unsent first.
-	 *  Into an empty box it is the same message again: its speaker, its voice and, if that speaker
-	 *  can still speak, its id, so an unchanged resend can't post twice. */
+	/** Back into the box (lib/chatBoxState's `putBack`). */
 	function putBack(id: string) {
 		closeUnsentSheet();
 		const message = outbox.take(id);
 		if (!message) return;
-		if (newBody.value.trim()) {
-			newBody.value = `${message.words}\n${newBody.value}`;
-			setPicks([...message.picks, ...shiftPicks(picks, message.words.length + 1)]);
-		} else if (speakAsSent(message)) {
-			newBody.restoreSent(message.words, message.id, message.maybeSaved);
-			setPicks(message.picks);
-		} else {
-			setWords(message.words);
-			setPicks(message.picks);
-		}
+		box.putBack(message);
 		if (window.matchMedia('(pointer: fine)').matches) composer?.focus();
 	}
 
@@ -1238,18 +915,11 @@
 		if (id != null) outbox.take(id);
 	}
 
-	// Keys the list did not take. Enter sends; ↑ in an empty box starts an edit of
-	// your latest message (owner, 2026-12-05: how a keyboard starts one), unless that
-	// one is deleted.
-	function onComposeKey(e: KeyboardEvent) {
-		if (e.key === 'Enter' && !e.shiftKey) {
-			e.preventDefault();
-			void send();
-			return;
-		}
+	// ↑ in an empty box starts an edit of your latest message (owner, 2026-12-05: how a
+	// keyboard starts one), unless that one is deleted.
+	function onArrowUp(e: KeyboardEvent) {
 		if (
-			e.key === 'ArrowUp' &&
-			newBody.value === '' &&
+			box.words === '' &&
 			edit.latestID != null &&
 			// Your latest is then one the list does not have yet.
 			!unsent.some((m) => m.state === 'waiting') &&
@@ -1490,144 +1160,19 @@
 	     The keyboard still opens only when the box is tapped, never on arrival
 	     (docs/style/components/chat-feed.md; the chat design ruling): nothing here focuses the box. -->
 	<div class="compose">
-		{#if currentPlayerID != null && (personae.length > 1 || claimable.length > 0)}
-			{@const selfPlayer = playerByID(currentPlayerID)}
-			{@const selfColor = playerColorByID(currentPlayerID, players)}
-			<!-- Shown only when there is a choice to make: outside a scene you simply
-			     speak as yourself. The name wears the speaker's full colour (the
-			     owner's, for a peer), with no muting: a peer's name is in italics,
-			     the way it reads everywhere else; yourself is upright. The visible
-			     label is gone, so the button names itself "Speaking as …". -->
-			{@const personaOwner = selectedPersona?.kind === 'asset' ? playerByID(selectedPersona.ownerID) : selfPlayer}
-			{@const personaColor =
-				selectedPersona?.kind === 'asset' ? playerColorByID(selectedPersona.ownerID, players) : selfColor}
-			<div class="persona-row">
-				<div class="persona-bar">
-					<button
-						type="button"
-						class="persona-btn"
-						bind:this={personaBtn}
-						style:--player-color={personaColor}
-						onclick={() => {
-							pickerOpen = !pickerOpen;
-						}}
-						aria-haspopup="listbox"
-						aria-expanded={pickerOpen}
-						aria-label={`Speaking as ${selectedPersona?.label ?? selfName}`}
-					>
-						<span class="persona-who">
-							{#if personaOwner}<PlayerShape player={personaOwner} />{/if}
-							<span class="persona-value">
-								{#if selectedPersona?.kind === 'asset'}<AssetName
-										name={selectedPersona.label}
-									/>{:else}{selectedPersona?.label ?? selfName}{/if}
-							</span>
-						</span>
-						<RowMark kind="caret" open={pickerOpen} />
-					</button>
-					{#if pickerOpen}
-						<ul class="persona-menu" role="listbox">
-							{#each personae as p (p.kind === 'self' ? 'self' : p.assetID)}
-								{@const isSelected =
-									(p.kind === 'self' && selectedPersonaID === 'self') ||
-									(p.kind === 'asset' && selectedPersonaID === p.assetID)}
-								{@const optionOwner = p.kind === 'asset' ? playerByID(p.ownerID) : selfPlayer}
-								<li>
-									<button
-										type="button"
-										class="persona-option"
-										class:selected={isSelected}
-										style:--player-color={p.kind === 'asset' ? playerColorByID(p.ownerID, players) : selfColor}
-										onclick={() => {
-											const picked = p.kind === 'self' ? 'self' : p.assetID;
-											if (selectedPersonaID !== picked) playerChangedPersona();
-											savedSpeaker.value = pickedSpeaker(sceneID, { speaker: picked, voice });
-											pickerOpen = false;
-										}}
-										role="option"
-										aria-selected={isSelected}
-									>
-										<span class="persona-who">
-											{#if optionOwner}<PlayerShape player={optionOwner} />{/if}
-											<span class="persona-option-name">
-												{#if p.kind === 'asset'}<AssetName name={p.label} />{:else}{p.label}{/if}
-											</span>
-										</span>
-										{#if isSelected}<span class="persona-tick"><ToneMark tone="success" /></span>{/if}
-									</button>
-								</li>
-							{/each}
-							{#if claimable.length > 0}
-								<!-- Peers nobody plays: picking one claims them (above). -->
-								<li role="presentation" class="persona-part">Claim and speak as</li>
-								{#each claimable as peer (peer.id)}
-									{@const owner = playerByID(peer.owner_id)}
-									<li>
-										<button
-											type="button"
-											class="persona-option"
-											style:--player-color={playerColorByID(peer.owner_id, players)}
-											onclick={() => claimAndSpeak(peer)}
-											disabled={claimingID != null}
-											role="option"
-											aria-selected="false"
-										>
-											<span class="persona-who">
-												{#if owner}<PlayerShape player={owner} />{/if}
-												<span class="persona-option-name"><AssetName name={peer.name} /></span>
-											</span>
-											<span class="persona-option-sub">
-												{#if claimingID === peer.id}…{:else}<PlayerName
-														player={owner ?? null}
-														name={owner?.display_name ?? 'Unknown'}
-													/>’s{/if}
-											</span>
-										</button>
-									</li>
-								{/each}
-							{/if}
-						</ul>
-					{/if}
-				</div>
-
-				{#if speakingAsAssetID != null}
-					<!-- Says | Does: how the peer's words read (owner, 2026-12-05). Only while you
-					     speak as a peer; it starts on Says and stays as chosen. -->
-					<VoiceToggle bind:voice={() => voice, setVoice} />
-				{/if}
-			</div>
-		{/if}
-
-		<div class="compose-row">
-			<ComposerField
-				bind:this={composer}
-				recentIDs={recentNamed}
-				bind:value={() => newBody.value, setWords}
-				bind:picks={() => picks, setPicks}
-				{affix}
-				{speakingAsAssetID}
-				{currentPlayerID}
-				{players}
-				{assets}
-				scene={activeScene}
-				scenePeers={activeScenePeers}
-				oninput={onInput}
-				onkey={onComposeKey}
-			/>
-			<!-- Greyed out (the house button's disabled look) until there is something
-			     to send: it says "nothing to do yet" without spending the main
-			     button's deep gold. It never waits for an earlier message. -->
-			<button
-				type="button"
-				class="action-btn primary send"
-				aria-label="Send"
-				onmousedown={(e) => e.preventDefault()}
-				onclick={send}
-				disabled={!newBody.value.trim()}
-			>
-				<span class="send-glyph"><SendGlyph size={20} /></span>
-			</button>
-		</div>
+		<SpeakerPicker {box} {players} {currentPlayerID} bind:open={pickerOpen} />
+		<Composer
+			bind:this={composer}
+			{box}
+			{recentNamed}
+			{currentPlayerID}
+			{players}
+			{assets}
+			{activeScene}
+			{activeScenePeers}
+			onSent={goToSent}
+			{onArrowUp}
+		/>
 	</div>
 
 	<PostSheet
@@ -1638,12 +1183,7 @@
 		{players}
 		{assets}
 		{edit}
-		onDeleted={(post) => {
-			// A Send whose answer was lost left its key on the words in the box. If it
-			// made this message, that key would now answer with the empty line. Any
-			// other words keep theirs: without it, a send that landed would post twice.
-			if (wireWords() === post.body) newBody.forgetSendKey();
-		}}
+		onDeleted={(post) => box.forgetKeyIfMade(post.body)}
 		onUnread={unreadFromHere}
 		onError={(message) => (error = message)}
 	/>
@@ -1774,166 +1314,5 @@
 		padding: var(--space-2) var(--space-4);
 		border-top: 1px solid var(--color-border);
 		flex-shrink: 0;
-	}
-
-	/* The row aligns to the bottom, so Send stays at the foot of a box that has
-	   grown to five lines. */
-	.compose-row {
-		display: flex;
-		gap: var(--space-2);
-		align-items: flex-end;
-	}
-
-	/* The house main button, a 44px square with the plane in it. It greys out by
-	   itself while disabled (actionButton.css), which is how Send reads "nothing to
-	   send". While a send is in flight the plane dims in place of a "…". */
-	.send {
-		flex: none;
-		align-self: flex-end;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: var(--size-tap);
-		height: var(--size-tap);
-		min-width: var(--size-tap);
-		padding: 0;
-	}
-	.send-glyph {
-		display: flex;
-	}
-
-	/* ── "Speaking as" ───────────────────────────────────────────────────── */
-
-	/* The picker, and the Says | Does toggle to its right while you speak as a peer
-	   (chat/VoiceToggle). */
-	.persona-row {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		min-width: 0;
-	}
-	.persona-row .persona-bar {
-		flex: 0 1 auto;
-		min-width: 0;
-	}
-
-	.persona-bar {
-		position: relative;
-		align-self: flex-start;
-		max-width: 100%;
-	}
-
-	/* A control: neutral border, raised fill, the button corner. Its value takes
-	   the speaker's full colour, the owner's for a peer, with no muting: a peer's
-	   name is in italics, the way it reads everywhere else, and yourself is upright. */
-	.persona-btn {
-		--persona-color: var(--player-color, var(--color-accent));
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		max-width: 100%;
-		min-height: var(--size-tap);
-		padding: 0 var(--space-2) 0 var(--space-3);
-		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-control);
-		background: var(--color-surface);
-		color: var(--color-text-secondary);
-		font: inherit;
-		font-size: var(--text-small);
-		cursor: pointer;
-	}
-	.persona-btn:hover {
-		border-color: var(--color-border-control-hover);
-	}
-	.persona-btn:focus-visible {
-		outline: 2px solid var(--color-you);
-		outline-offset: 2px;
-	}
-
-	/* A persona's shape and its name, 4px apart (--space-1). In an option the pair
-	   takes the row's room, so the tick and the sub-line stay at the row's gap. */
-	.persona-who {
-		display: flex;
-		align-items: center;
-		gap: var(--space-1);
-		min-width: 0;
-	}
-	.persona-option > .persona-who {
-		flex: 1;
-	}
-
-	.persona-value {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		color: var(--persona-color);
-		text-align: left;
-	}
-
-	/* The list that opens above the control. A layer over the feed, drawn as a
-	   raised surface with a control's border; only sheets cast shadows. */
-	.persona-menu {
-		position: absolute;
-		left: 0;
-		bottom: calc(100% + var(--space-1));
-		min-width: 100%;
-		margin: 0;
-		padding: var(--space-1);
-		list-style: none;
-		background: var(--color-surface);
-		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-control);
-		z-index: 60;
-	}
-
-	.persona-option {
-		--persona-color: var(--player-color, var(--color-accent));
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		width: 100%;
-		min-height: var(--size-tap);
-		padding: 0 var(--space-3);
-		border: none;
-		border-radius: var(--radius-control);
-		background: none;
-		color: var(--persona-color);
-		font: inherit;
-		font-size: var(--text-small);
-		text-align: left;
-		cursor: pointer;
-	}
-	.persona-option:hover {
-		background: var(--color-surface-2);
-	}
-	.persona-option:focus-visible {
-		outline: 2px solid var(--color-you);
-		outline-offset: -2px;
-	}
-	.persona-option-name {
-		flex: 1;
-		white-space: nowrap;
-	}
-	/* The part heading: the step sub-heading's look, 12px deep-gold capitals. */
-	.persona-part {
-		margin: var(--space-2) var(--space-3) var(--space-1);
-		font-size: var(--text-label);
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-		color: var(--color-text-gold);
-	}
-	.persona-option:disabled {
-		cursor: default;
-	}
-	.persona-option-sub {
-		font-size: var(--text-small);
-	}
-	/* The chosen option wears the pick's tick, in bright gold: the tick says it
-	   without colour. */
-	.persona-tick {
-		display: flex;
-		flex: none;
-		color: var(--color-you);
 	}
 </style>

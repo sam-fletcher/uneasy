@@ -100,10 +100,10 @@ describe('player colour on a name is written by <PlayerName>, never by hand', ()
 		// A row of pips and an arrow on the cost line are a player's marks in their colour, like the
 		// rank chip: no name inside them (the name beside a pip row is <PlayerName>).
 		'lib/components/shared/TokenPips.svelte',
-		// Chat colours bylines and the persona picker its own way: an in-character
+		// The chat's persona picker colours its own way: an in-character
 		// speaker wears the muted mask-cast of the player's colour, which no
 		// component here draws (the style guide's "Player colours").
-		'lib/components/ChatPanel.svelte',
+		'lib/components/chat/SpeakerPicker.svelte',
 		// The chat's own parts, for the same reason: the @ list's rows (the persona
 		// menu's cousin) and an @mention in a message, a peer's name in its OWNER's
 		// colour as the byline above it is (owner, 2026-12-05, "Pings").

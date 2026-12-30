@@ -75,6 +75,8 @@
 	}: Props = $props();
 
 	const playerName = (id: number | null) => nameOf(players, id);
+	// Whose shape stands beside a message's byline: the speaker's, or, for a
+	// character, its owning retinue's (a character always wears its owner's colour).
 	const playerByID = (id: number | null) => playerIn(players, id);
 </script>
 

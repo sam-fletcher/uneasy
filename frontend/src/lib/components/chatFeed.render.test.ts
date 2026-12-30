@@ -569,6 +569,8 @@ describe('speaking in a scene', () => {
 			'chat/LogEntry.svelte',
 			'chat/FeedSpan.svelte',
 			'chat/MessageEdit.svelte',
+			'chat/SpeakerPicker.svelte',
+			'chat/Composer.svelte',
 		].map((file) => styleOf(read(file))),
 		read('chat/timeChip.css'),
 	].join('\n');
