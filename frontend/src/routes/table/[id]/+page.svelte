@@ -26,10 +26,6 @@
 		listPlanTokens,
 		getVisibleSecrets,
 		getActiveScene,
-		type Scene,
-		type ScenePeerView,
-		type SceneSetupDraft,
-		type PreparePlanDraft,
 		type RowState,
 		type Account,
 		getRoll,
@@ -37,10 +33,10 @@
 	import { announceResync, createConnection, type LoadOutcome, type WSMessage } from '#lib/sync/ws.js';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
 	import { clearConnection, publishConnection, setConnectionDown } from '#lib/sync/connectionStatus.svelte.js';
-	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '#lib/sync/pageCache.js';
+	import { readTableSnapshot, writeTableSnapshot } from '#lib/sync/pageCache.js';
+	import { applySnapshot, captureSnapshot, createTableData, createTableLive } from '#lib/table/tableData.svelte.js';
 	import { provideSavedTextOwner, pruneSaved, type TableProgress } from '#lib/savedText.svelte.js';
 	import { createResyncOrder } from '#lib/sync/resyncOrder.js';
-	import { NOTHING_EDITABLE, type RecordEditable } from '#lib/record/recordEditable.js';
 	import { logBoundaryError } from '#lib/boundaryError.js';
 	import { reportRenderCrash } from '#lib/renderCrash.js';
 	import {
@@ -66,29 +62,6 @@
 	import { useChatOutbox } from '#lib/chat/chatOutboxState.svelte.js';
 	import { chatWindowOf } from '#lib/chat/chatEdit.js';
 	import { createToneSheet } from '#lib/tones/toneSheet.svelte.js';
-	import type {
-		Game,
-		Player,
-		ToneTopic,
-		Ranking,
-		Asset,
-		Law,
-		Rumor,
-		Treaty,
-		Truth,
-		RecordRow,
-		PresenceMember,
-		PlayerActivity,
-		DiceRoll,
-		DiceRollDie,
-		VoteView,
-		RollParticipant,
-		BankedDie,
-		Plan,
-		PlanToken,
-		Secret,
-		ProjectedRankings,
-	} from '#lib/api/index.js';
 	import MainEventView from '#lib/components/phases/MainEventView.svelte';
 	import RollSheet from '#lib/components/roll/RollSheet.svelte';
 	import { createRollSheet } from '#lib/roll/rollSheet.svelte.js';
@@ -130,7 +103,6 @@
 	import { copyDim } from '#lib/motion/copyDim.js';
 	import { provideLandRead, provideReadAhead } from '#lib/sync/handOffContext.js';
 	import { createHandOff, HAND_OFF_MAX_MS, within } from '#lib/sync/handOff.js';
-	import type { OfStep } from '#lib/shakeUp/shakeUpStep.js';
 	import { draftToDraw } from '#lib/plans/turnDraft.js';
 	import type { LoadReason } from '#lib/motion/watchGate.js';
 	import { createSeenDots } from '#lib/table/seenDots.svelte.js';
@@ -155,34 +127,11 @@
 	provideTableMotion(motion.gate);
 
 	// ── Core state ────────────────────────────────────────────────────────────
-	let game = $state<Game | null>(null);
-	let players = $state<Player[]>([]);
-	let toneTopics = $state<ToneTopic[]>([]);
-	let rankings = $state<Ranking[]>([]);
-	// The Rankings sheet's After board: the next ranking update run on the plans
-	// already prepared, the same for every seat. Null while none is ahead (before
-	// the main event, from row 13). Kept on the server's latest by the
-	// guard below, which the WS handlers share: see #lib/record/projectedRankings.
-	let projectedRankings = $state<ProjectedRankings | null>(null);
+	// The table's data, one reactive object (#lib/table/tableData), and what the socket sets that no
+	// saved copy keeps.
+	const table = createTableData();
+	const live = createTableLive();
 	const projectedGuard = createLatestWins();
-	let assets = $state<Asset[]>([]);
-	let laws = $state<Law[]>([]);
-	// Agreed peace terms, listed under the laws (migration 061).
-	let treaties = $state<Treaty[]>([]);
-	let rumors = $state<Rumor[]>([]);
-	let truths = $state<Truth[]>([]);
-	// Which of the four lists' entries the viewer may edit now (#lib/record/recordEditable).
-	let recordEditable = $state<RecordEditable>(NOTHING_EDITABLE);
-	let members = $state<PresenceMember[]>([]);
-	// Durable per-seat presence ("last here 3h ago") and reminder reachability.
-	// Distinct from `members`, which is live socket state: this survives a
-	// redeploy and answers "has anyone been here since?", which is the question
-	// a stalled async game actually raises.
-	let playerActivity = $state<PlayerActivity[]>([]);
-	let secrets = $state<Secret[]>([]);
-	// The server's word for when a secret written now stops being revisable ("Row 3").
-	let secretRevisableUntil = $state<string | null>(null);
-	let currentPlayerID = $state<number | null>(null);
 	// The Prologue's round and live events for this table. The round store is the one home of the
 	// open round: the table's state, the sheets, a claim's reply and each prologue.turn_advanced
 	// event all hand it in (it keeps the newest by claims_made), and the title bar ("Prologue ·
@@ -208,87 +157,55 @@
 	// prose where it matters (the lobby verdict, the ending vote's tie-break)
 	// rather than tagging their seat (owner, 2026-08-16).
 	const isFacilitator = $derived(
-		currentPlayerID != null && players.some((p) => p.id === currentPlayerID && p.is_facilitator),
+		table.currentPlayerID != null && table.players.some((p) => p.id === table.currentPlayerID && p.is_facilitator),
 	);
 
 	// Typed text is saved on this device per seat (lib/savedText). Every field below names its
 	// own step; this says whose seat it is.
-	const textOwner = $derived(currentPlayerID == null ? null : { gameID: Number(gameID), playerID: currentPlayerID });
+	const textOwner = $derived(
+		table.currentPlayerID == null ? null : { gameID: Number(gameID), playerID: table.currentPlayerID },
+	);
 	provideSavedTextOwner(() => textOwner);
 
 	// ── Typing indicators ─────────────────────────────────────────────────────
-	let typingWho = $state<TypingWho[]>([]);
 	let typingMap = new Map<number, TypingWho>();
 	let typingTimeouts = new Map<number, ReturnType<typeof setTimeout>>();
 
 	// ── Public record + unified chat feed ─────────────────────────────────────
-	let recordRows = $state<RecordRow[]>([]);
-
 	// The chat feed's state (#lib/chat/chatFeedState). Passed whole to ChatPanel and into wsCtx.
 	const chatFeed = createChatFeed(() => gameID);
 	// Which rolls' results the chat may say, and the sheet's opening state (#lib/roll/rollsSeen).
 	const rollsSeen = createRollsSeen(() => gameID);
-	// ── Row state ─────────────────────────────────────────────────────────────
-	// Server-authoritative "which step of the row are we in?" — see
-	// model/row_state.go. The client never infers this from individual
-	// events; it is set from the snapshot at load time and updated by
-	// row_state.changed events. While loading, null; outside main_event
-	// the server sends kind='phase_not_main_event'.
-	let rowState = $state<RowState | null>(null);
 	// The first load's row state, for the title alone. `rowState` waits for that load's second round of reads
 	// (so a war's panel is drawn whole), but the title bar is on screen as soon as `game` is, and would read a
 	// plain "Row 4" meanwhile. Gives way to any `rowState` that names a step, and is dropped once a load lands.
 	let firstRowState = $state<RowState | null>(null);
 
-	// ── Scene state (SCENES_PLAN.md) ──────────────────────────────────────────
-	// activeScene is the currently-running scene (location/time/peers), or
-	// null between scenes. Loaded on mount and kept in sync via WS events.
-	let activeScene = $state<Scene | null>(null);
-	let activeScenePeers = $state<ScenePeerView[]>([]);
-
 	// A writer speaking as a peer that is in the active scene is named by the peer.
-	const scenePeersNamed = $derived(scenePeerAssets(activeScene, activeScenePeers, assets));
+	const scenePeersNamed = $derived(scenePeerAssets(table.activeScene, table.activeScenePeers, table.assets));
 	const typingLabel = $derived(
 		typingIndicatorLabel(
 			// The server tells every seat, yours included: the line names only the others.
 			typingNames(
-				typingWho.filter((w) => w.playerID !== currentPlayerID),
+				live.typingWho.filter((w) => w.playerID !== table.currentPlayerID),
 				(id) => scenePeersNamed.find((a) => a.id === id)?.name ?? null,
 			),
 		),
 	);
 
-	// Ephemeral mirror of the focus player's in-flight scene-setup
-	// selections, fanned out so non-focus players can watch the form fill
-	// in. Reset on scene start.
-	let sceneSetupDraft = $state<OfStep<SceneSetupDraft> | null>(null);
-
-	// Ephemeral mirror of the focus player's currently-highlighted plan card
-	// during the post-scene prep step. Cleared when a plan is prepared.
-	let preparePlanDraft = $state<OfStep<PreparePlanDraft> | null>(null);
-
 	// Each is drawn only on the turn it was made on: a phone that slept through a turn change
 	// still holds it (#lib/plans/turnDraft).
-	const shownSceneDraft = $derived(draftToDraw(sceneSetupDraft, game, recordRows));
-	const shownPlanDraft = $derived(draftToDraw(preparePlanDraft, game, recordRows));
+	const shownSceneDraft = $derived(draftToDraw(live.sceneSetupDraft, table.game, table.recordRows));
+	const shownPlanDraft = $derived(draftToDraw(live.preparePlanDraft, table.game, table.recordRows));
 
 	async function refreshActiveScene() {
-		if (!game || game.phase !== 'main_event') {
-			activeScene = null;
-			activeScenePeers = [];
+		if (!table.game || table.game.phase !== 'main_event') {
+			table.activeScene = null;
+			table.activeScenePeers = [];
 			return;
 		}
 		await readActiveScene(wsCtx);
 	}
-
-	// ── Dice roll state ───────────────────────────────────────────────────────
-	// activeRoll is the current unresolved dice roll for this game (or null).
-	// It's set by roll.created WS events and on page load (via getRoll).
-	let activeRoll = $state<DiceRoll | null>(null);
-	let activeRollDice = $state<DiceRollDie[]>([]);
-	let activeRollVotes = $state<VoteView[]>([]);
-	let activeRollParticipants = $state<RollParticipant[]>([]);
-	let bankedDice = $state<BankedDie[]>([]);
 
 	// ── Retinue sheet ─────────────────────────────────────────────────────────
 	let retinueOpenForPlayer = $state<number | null>(null);
@@ -300,16 +217,16 @@
 	// marks and the open card's lines (RetinueView), never a picker's card.
 	const assetNews = new AssetNewsState(
 		() => gameID,
-		() => game?.phase,
+		() => table.game?.phase,
 	);
-	const newByPlayer = $derived(chipDots(assetNews.visible, assets, assetNews.retinueSeen));
+	const newByPlayer = $derived(chipDots(assetNews.visible, table.assets, assetNews.retinueSeen));
 	// An open retinue clears its chip, and keeps it clear as changes land while
 	// it is open (the sheet is over the chip, and its cards show them).
 	$effect(() => {
 		const owner = retinueOpenForPlayer;
 		if (owner == null) return;
 		void assetNews.visible;
-		const held = assets;
+		const held = table.assets;
 		// It writes the chip markers it reads, so only the news, the board and the
 		// open sheet re-run it.
 		untrack(() => assetNews.markRetinue(owner, held));
@@ -317,8 +234,8 @@
 	// The Tones sheet and the player's writes from it (#lib/tones/toneSheet).
 	const toneSheet = createToneSheet({
 		gameID: () => gameID,
-		topics: () => toneTopics,
-		setTopics: (next) => (toneTopics = next),
+		topics: () => table.toneTopics,
+		setTopics: (next) => (table.toneTopics = next),
 		noteWritten: (topicID, rev) => dots.noteOwnToneWrite(topicID, rev),
 	});
 
@@ -333,8 +250,8 @@
 	let accountNotificationsOn = $state<boolean | null>(null);
 
 	const blockingPlayerID = $derived.by(() => {
-		if (!game) return null;
-		if (game.phase === 'main_event') return game.focus_player_id;
+		if (!table.game) return null;
+		if (table.game.phase === 'main_event') return table.game.focus_player_id;
 		return null;
 	});
 
@@ -345,7 +262,7 @@
 	// round the title bar reads too, so the title and the cap can never disagree. Null outside the choosing:
 	// before the table is read, at round 0 and once the ranking step has begun.
 	const prologueChoosingRound = $derived(
-		game?.phase === 'prologue' && !game.prologue_ranking_step && prologue.rounds.titleRound >= 1
+		table.game?.phase === 'prologue' && !table.game.prologue_ranking_step && prologue.rounds.titleRound >= 1
 			? prologue.rounds.titleRound
 			: null,
 	);
@@ -360,18 +277,19 @@
 	// Who the game is waiting on, and what follows from it (#lib/table/waiting). Made here, so its
 	// effects keep their place among the page's.
 	const waiting = createWaiting({
-		game: () => game,
-		players: () => players,
-		viewerID: () => currentPlayerID,
-		activity: () => playerActivity,
-		setActivity: (next) => (playerActivity = next),
+		game: () => table.game,
+		players: () => table.players,
+		viewerID: () => table.currentPlayerID,
+		activity: () => table.playerActivity,
+		setActivity: (next) => (table.playerActivity = next),
 	});
 	const tonesLocked = $derived(
-		game != null && (game.phase === 'main_event' || game.phase === 'shake_up' || game.phase === 'ended'),
+		table.game != null &&
+			(table.game.phase === 'main_event' || table.game.phase === 'shake_up' || table.game.phase === 'ended'),
 	);
 	// Topics the table has actually taken a position on — the lobby's "N set"
 	// chip. 'default' is the untouched state, so it doesn't count.
-	const tonesSetCount = $derived(toneTopics.filter((t) => t.status !== 'default').length);
+	const tonesSetCount = $derived(table.toneTopics.filter((t) => t.status !== 'default').length);
 	// ── Panes ─────────────────────────────────────────────────────────────────
 	// Which pane and record tab are on screen, and the columns (#lib/table/tablePanes).
 	const panes = createTablePanes();
@@ -383,12 +301,14 @@
 	// on Play means it is YOUR move (the clocks on the player row already say whose
 	// move it is for everyone else); the blue dot means something new since you
 	// last had that pane on screen. Neither carries a count.
-	const hasUnreadChat = $derived(countUnread(chatFeed.posts, chatFeed.lastReadPostID, currentPlayerID) > 0);
+	const hasUnreadChat = $derived(countUnread(chatFeed.posts, chatFeed.lastReadPostID, table.currentPlayerID) > 0);
 	// An unread message that pings me turns the Chat dot red (hasUnreadMention).
-	const hasUnreadChatMention = $derived(hasUnreadMention(chatFeed.posts, chatFeed.lastReadPostID, currentPlayerID));
+	const hasUnreadChatMention = $derived(
+		hasUnreadMention(chatFeed.posts, chatFeed.lastReadPostID, table.currentPlayerID),
+	);
 	// A message of yours that stopped trying, or was refused: only acting on it clears it (Marks).
 	const outbox = useChatOutbox(() =>
-		game && currentPlayerID != null ? { gameID: game.id, playerID: currentPlayerID } : null,
+		table.game && table.currentPlayerID != null ? { gameID: table.game.id, playerID: table.currentPlayerID } : null,
 	);
 	const hasUnsentChat = $derived(outbox.messages.some((m) => m.state !== 'waiting'));
 
@@ -398,9 +318,9 @@
 	const typing = createTypingInPlay(() => panes.playColumn);
 	const rollSheet = createRollSheet({
 		seen: rollsSeen,
-		viewerID: () => currentPlayerID,
+		viewerID: () => table.currentPlayerID,
 		closed: closedRolls,
-		planType: (planID) => plans.find((p) => p.id === planID)?.plan_type,
+		planType: (planID) => table.plans.find((p) => p.id === planID)?.plan_type,
 		watching: () => motion.gate.watching(),
 		playShown: () => panes.shown.play,
 		sheetOverPlay: () => sheetOver(panes.playColumn),
@@ -421,21 +341,21 @@
 	$effect(() => rollSheet.forgetSeen());
 	// Rolls are the Main Event's: once the table has left it, none waits.
 	$effect(() => {
-		if (game && game.phase !== 'main_event' && rollSheet.state) untrack(() => rollSheet.drop());
+		if (table.game && table.game.phase !== 'main_event' && rollSheet.state) untrack(() => rollSheet.drop());
 	});
 
 	// The dots for Laws, Rumors, the podium and the Tones row, and the re-read on the way back
 	// (#lib/table/seenDots). Made here, so its effects keep their place among the page's.
 	const dots = createSeenDots({
 		gameID: () => gameID,
-		game: () => game,
-		viewerID: () => currentPlayerID,
-		laws: () => laws,
-		treaties: () => treaties,
-		rumors: () => rumors,
-		truths: () => truths,
-		toneTopics: () => toneTopics,
-		setToneTopics: (next) => (toneTopics = next),
+		game: () => table.game,
+		viewerID: () => table.currentPlayerID,
+		laws: () => table.laws,
+		treaties: () => table.treaties,
+		rumors: () => table.rumors,
+		truths: () => table.truths,
+		toneTopics: () => table.toneTopics,
+		setToneTopics: (next) => (table.toneTopics = next),
 		tonesOpen: () => toneSheet.open,
 		recordShown: () => panes.shown.record,
 		recordTab: () => panes.recordTab,
@@ -461,65 +381,62 @@
 	// is the Main Event's and the Prologue's sheet never draws it.
 	let rankingsOpen = $state(false);
 	function openRankingsSheet() {
-		if (game?.phase === 'prologue') prologue.board.refresh();
+		if (table.game?.phase === 'prologue') prologue.board.refresh();
 		else refreshProjectedRankings(wsCtx);
 	}
 	// The table's one title ("Row 6 · Seek Answers", "Row 6 · Scene"). The row's
 	// step and its plan come from the row state, which the server decides once,
 	// so this and the profile page's row for this table cannot disagree.
-	const titleRow = $derived(rowState?.title_step ? rowState : firstRowState);
+	const titleRow = $derived(table.rowState?.title_step ? table.rowState : firstRowState);
 	const title = $derived(
-		game
+		table.game
 			? tableTitle({
-					phase: game.phase,
-					current_row: game.current_row,
+					phase: table.game.phase,
+					current_row: table.game.current_row,
 					title_step: titleRow?.title_step,
 					plan_type: titleRow?.title_plan_type ?? null,
 					outer_plan_type: titleRow?.title_outer_plan_type,
 					prologue_round: prologue.rounds.titleRound,
-					prologue_ranking_step: game.prologue_ranking_step,
-					shake_up_category: game.shake_up_category,
+					prologue_ranking_step: table.game.prologue_ranking_step,
+					shake_up_category: table.game.shake_up_category,
 				})
 			: '',
 	);
-
-	// ── Plan state ────────────────────────────────────────────────────────────
-	// Loaded on mount for main_event, then kept in sync by plan.* WS events.
-	let plans = $state<Plan[]>([]);
 
 	// Drop the saved text of steps the table has left (and anything long abandoned). Only for
 	// the table actually loaded: moving between tables keeps this page, and for a moment the
 	// old table's row would be read against the new one's saved text.
 	$effect(() => {
-		if (!game || !textOwner || game.id !== textOwner.gameID) return;
-		const table: TableProgress = { owner: textOwner, phase: game.phase, currentRow: game.current_row, plans };
-		untrack(() => pruneSaved(table));
+		if (!table.game || !textOwner || table.game.id !== textOwner.gameID) return;
+		const progress: TableProgress = {
+			owner: textOwner,
+			phase: table.game.phase,
+			currentRow: table.game.current_row,
+			plans: table.plans,
+		};
+		untrack(() => pruneSaved(progress));
 	});
-	// Plan tokens (one per plan_type/player) drive the prep-grid pips. Refetched
-	// on plan.prepared (a token appears) and rankings.updated (tokens may clear).
-	let planTokens = $state<PlanToken[]>([]);
-
 	// Player name map passed to MainEventView for attribution.
-	const playerNameMap = $derived(new Map(players.map((p) => [p.id, p.display_name])));
+	const playerNameMap = $derived(new Map(table.players.map((p) => [p.id, p.display_name])));
 
 	// Publish the per-viewer "known secret" lookup to the asset-card seams
 	// (CardPicker, scene + dice panels) via context, so they don't each thread
 	// the visible-secrets array. The asset's public secret_count minus this is
 	// the hidden ("struck eye") remainder. Backed by the live `secrets` state.
-	provideSecretCounts(() => secrets);
+	provideSecretCounts(() => table.secrets);
 
 	// What a peek opens (an asset's name, or the "Laws, rumors and tones" link): everything below
 	// this page reads from here, and the page draws the card for those that are not in a sheet.
 	provideAssetPeek({
-		assets: () => assets,
-		players: () => players,
-		plans: () => plans,
-		secrets: () => secrets,
-		laws: () => laws,
-		treaties: () => treaties,
-		rumors: () => rumors,
-		truths: () => truths,
-		toneTopics: () => toneTopics,
+		assets: () => table.assets,
+		players: () => table.players,
+		plans: () => table.plans,
+		secrets: () => table.secrets,
+		laws: () => table.laws,
+		treaties: () => table.treaties,
+		rumors: () => table.rumors,
+		truths: () => table.truths,
+		toneTopics: () => table.toneTopics,
 		tonesLocked: () => tonesLocked,
 	});
 	const peekLayer = provideAssetPeekLayer();
@@ -528,8 +445,8 @@
 	// surfaces (ADR-007, Phase D). Crown role is a whole-game computation over all
 	// live title marginalia, so the surfaces can't derive it from their own props.
 	provideSuccession(
-		() => assets,
-		() => game?.throne_established ?? false,
+		() => table.assets,
+		() => table.game?.throne_established ?? false,
 	);
 
 	// Per-player count of "needlessly at-risk" assets — the red badge on your
@@ -542,7 +459,7 @@
 	// work) — it just isn't advertised until the prologue, where the player has
 	// the context for it (ADR LOBBY_AND_CHECKLIST R3/D7). Suppressed once the game
 	// has ended too, because nothing can be broken after that (atRiskForPhase).
-	const atRiskByPlayer = $derived(atRiskForPhase(game?.phase, assets));
+	const atRiskByPlayer = $derived(atRiskForPhase(table.game?.phase, table.assets));
 
 	// Public Record → Chat, and the play area's way into the chat (#lib/record/recordJumps).
 	const jumps = createRecordJumps({
@@ -581,186 +498,186 @@
 		typingMap,
 		typingTimeouts,
 		get game() {
-			return game;
+			return table.game;
 		},
 		set game(v) {
-			game = v;
+			table.game = v;
 		},
 		get players() {
-			return players;
+			return table.players;
 		},
 		set players(v) {
-			players = v;
+			table.players = v;
 		},
 		get members() {
-			return members;
+			return table.members;
 		},
 		set members(v) {
-			members = v;
+			table.members = v;
 		},
 		get toneTopics() {
-			return toneTopics;
+			return table.toneTopics;
 		},
 		set toneTopics(v) {
-			toneTopics = v;
+			table.toneTopics = v;
 		},
 		get toneWrites() {
 			return toneSheet.writes;
 		},
 		refreshTone: (topicID: number) => toneSheet.refresh(topicID),
 		get rankings() {
-			return rankings;
+			return table.rankings;
 		},
 		set rankings(v) {
-			rankings = v;
+			table.rankings = v;
 		},
 		get projectedRankings() {
-			return projectedRankings;
+			return table.projectedRankings;
 		},
 		set projectedRankings(v) {
-			projectedRankings = v;
+			table.projectedRankings = v;
 		},
 		prologue,
 		projectedGuard,
 		get assets() {
-			return assets;
+			return table.assets;
 		},
 		set assets(v) {
-			assets = v;
+			table.assets = v;
 		},
 		get laws() {
-			return laws;
+			return table.laws;
 		},
 		set laws(v) {
-			laws = v;
+			table.laws = v;
 		},
 		get treaties() {
-			return treaties;
+			return table.treaties;
 		},
 		set treaties(v) {
-			treaties = v;
+			table.treaties = v;
 		},
 		get rumors() {
-			return rumors;
+			return table.rumors;
 		},
 		set rumors(v) {
-			rumors = v;
+			table.rumors = v;
 		},
 		get truths() {
-			return truths;
+			return table.truths;
 		},
 		set truths(v) {
-			truths = v;
+			table.truths = v;
 		},
 		get recordEditable() {
-			return recordEditable;
+			return table.recordEditable;
 		},
 		set recordEditable(v) {
-			recordEditable = v;
+			table.recordEditable = v;
 		},
 		get secrets() {
-			return secrets;
+			return table.secrets;
 		},
 		set secrets(v) {
-			secrets = v;
+			table.secrets = v;
 		},
 		get secretRevisableUntil() {
-			return secretRevisableUntil;
+			return table.secretRevisableUntil;
 		},
 		set secretRevisableUntil(v) {
-			secretRevisableUntil = v;
+			table.secretRevisableUntil = v;
 		},
 		chatFeed,
 		get recordRows() {
-			return recordRows;
+			return table.recordRows;
 		},
 		set recordRows(v) {
-			recordRows = v;
+			table.recordRows = v;
 		},
 		get rowState() {
-			return rowState;
+			return table.rowState;
 		},
 		set rowState(v) {
 			// The socket's own write: a resync still out read the row state before it (#lib/sync/resyncOrder).
 			resyncOrder.rowWritten();
-			rowState = v;
+			table.rowState = v;
 		},
 		get activeScene() {
-			return activeScene;
+			return table.activeScene;
 		},
 		set activeScene(v) {
-			activeScene = v;
+			table.activeScene = v;
 		},
 		get activeScenePeers() {
-			return activeScenePeers;
+			return table.activeScenePeers;
 		},
 		set activeScenePeers(v) {
-			activeScenePeers = v;
+			table.activeScenePeers = v;
 		},
 		get sceneSetupDraft() {
-			return sceneSetupDraft;
+			return live.sceneSetupDraft;
 		},
 		set sceneSetupDraft(v) {
-			sceneSetupDraft = v;
+			live.sceneSetupDraft = v;
 		},
 		get preparePlanDraft() {
-			return preparePlanDraft;
+			return live.preparePlanDraft;
 		},
 		set preparePlanDraft(v) {
-			preparePlanDraft = v;
+			live.preparePlanDraft = v;
 		},
 		get activeRoll() {
-			return activeRoll;
+			return table.activeRoll;
 		},
 		set activeRoll(v) {
 			// Every way a roll reaches the page comes through here, so a result is held before it is drawn.
 			if (v) rollSheet.resolved(v);
-			activeRoll = v;
+			table.activeRoll = v;
 		},
 		get activeRollDice() {
-			return activeRollDice;
+			return table.activeRollDice;
 		},
 		set activeRollDice(v) {
-			if (activeRoll) rollSheet.dice(activeRoll.id, v);
-			activeRollDice = v;
+			if (table.activeRoll) rollSheet.dice(table.activeRoll.id, v);
+			table.activeRollDice = v;
 		},
 		rollPosted: (rollID, planID, postID, rollerID) => rollSheet.linePosted(rollID, planID, postID, rollerID),
 		rollWaiting: (w) => rollSheet.waiting(w && { roll: w.roll, dice: w.dice }),
 		get activeRollVotes() {
-			return activeRollVotes;
+			return table.activeRollVotes;
 		},
 		set activeRollVotes(v) {
-			activeRollVotes = v;
+			table.activeRollVotes = v;
 		},
 		get activeRollParticipants() {
-			return activeRollParticipants;
+			return table.activeRollParticipants;
 		},
 		set activeRollParticipants(v) {
-			activeRollParticipants = v;
+			table.activeRollParticipants = v;
 		},
 		get bankedDice() {
-			return bankedDice;
+			return table.bankedDice;
 		},
 		set bankedDice(v) {
-			bankedDice = v;
+			table.bankedDice = v;
 		},
 		get plans() {
-			return plans;
+			return table.plans;
 		},
 		set plans(v) {
-			plans = v;
+			table.plans = v;
 		},
 		get planTokens() {
-			return planTokens;
+			return table.planTokens;
 		},
 		set planTokens(v) {
-			planTokens = v;
+			table.planTokens = v;
 		},
 		get typingWho() {
-			return typingWho;
+			return live.typingWho;
 		},
 		set typingWho(v) {
-			typingWho = v;
+			live.typingWho = v;
 		},
 	};
 	// The socket's writes to these lists say so to their reads; a read's own assignment does not (#lib/sync/listReads).
@@ -784,11 +701,11 @@
 	};
 	const handOff = createHandOff({
 		view: () => ({
-			phase: game?.phase ?? null,
-			rowState,
-			turnSceneID: activeScene?.kind === 'turn' ? activeScene.id : null,
-			plans,
-			viewerID: currentPlayerID,
+			phase: table.game?.phase ?? null,
+			rowState: table.rowState,
+			turnSceneID: table.activeScene?.kind === 'turn' ? table.activeScene.id : null,
+			plans: table.plans,
+			viewerID: table.currentPlayerID,
 		}),
 		apply: applyWSMessage,
 		readAhead: (next, frame) => readAhead.current?.(next, frame) ?? null,
@@ -844,94 +761,8 @@
 	}
 
 	// ── Snapshot (stale-while-revalidate) ────────────────────────────────────
-	// captureSnapshot/applySnapshot are exact mirrors; every field one writes
-	// the other reads. Keeping them adjacent and total (no partial snapshots)
-	// is what stops a seeded page from rendering a half-populated table — the
-	// derived-throws-and-freezes-reactivity failure that the asset.taken bug
-	// produced. If you add server-owned state above, add it to both.
-	function captureSnapshot(): TableSnapshot {
-		return {
-			game,
-			players,
-			toneTopics,
-			rankings,
-			projectedRankings,
-			assets,
-			laws,
-			treaties,
-			rumors,
-			truths,
-			recordEditable,
-			members,
-			playerActivity,
-			secrets,
-			secretRevisableUntil,
-			currentPlayerID,
-			prologueRound: prologue.rounds.snapshot(),
-			recordRows,
-			plans,
-			planTokens,
-			activeScene,
-			activeScenePeers,
-			rowState,
-			bankedDice,
-			activeRoll,
-			activeRollDice,
-			activeRollVotes,
-			activeRollParticipants,
-			heldRoll: rollSheet.held(),
-			// A history window is not restorable (see the note on TableSnapshot),
-			// so snapshot an empty feed instead and let the next mount load a
-			// fresh one.
-			chatPosts: chatFeed.mode === 'live' ? chatFeed.posts : [],
-			chatHasMoreBefore: chatFeed.mode === 'live' && chatFeed.hasMoreBefore,
-			chatLastReadPostID: chatFeed.lastReadPostID,
-			chatInitialReadMarker: chatFeed.initialReadMarker,
-			chatSyncedAt: chatFeed.syncedAt,
-			// Goes with the posts: null where they are not captured.
-			chatSyncedTo: chatFeed.mode === 'live' ? chatFeed.syncedTo : null,
-			rollsSeen: rollsSeen.memory,
-		};
-	}
-
-	function applySnapshot(s: TableSnapshot) {
-		game = s.game;
-		players = s.players;
-		toneTopics = s.toneTopics;
-		rankings = s.rankings;
-		projectedRankings = s.projectedRankings;
-		assets = s.assets;
-		laws = s.laws;
-		treaties = s.treaties;
-		rumors = s.rumors;
-		truths = s.truths;
-		recordEditable = s.recordEditable;
-		members = s.members;
-		playerActivity = s.playerActivity;
-		secrets = s.secrets;
-		secretRevisableUntil = s.secretRevisableUntil;
-		currentPlayerID = s.currentPlayerID;
-		prologue.rounds.restore(s.prologueRound);
-		recordRows = s.recordRows;
-		plans = s.plans;
-		planTokens = s.planTokens;
-		activeScene = s.activeScene;
-		activeScenePeers = s.activeScenePeers;
-		rowState = s.rowState;
-		bankedDice = s.bankedDice;
-		activeRoll = s.activeRoll;
-		activeRollDice = s.activeRollDice;
-		activeRollVotes = s.activeRollVotes;
-		activeRollParticipants = s.activeRollParticipants;
-		rollSheet.restore(s.heldRoll);
-		chatFeed.posts = s.chatPosts;
-		chatFeed.hasMoreBefore = s.chatHasMoreBefore;
-		chatFeed.lastReadPostID = s.chatLastReadPostID;
-		chatFeed.initialReadMarker = s.chatInitialReadMarker;
-		chatFeed.syncedAt = s.chatSyncedAt;
-		chatFeed.syncedTo = s.chatSyncedTo;
-		rollsSeen.restore(s.rollsSeen);
-	}
+	// The stores that hold what the data object doesn't (#lib/table/tableData).
+	const snapshotStores = { prologue, chatFeed, rollSheet, rollsSeen };
 
 	// Resolves true when the snapshot landed, false when it didn't, and null when a load
 	// started after it had landed first. It never rejects, because a failed background
@@ -1006,27 +837,27 @@
 			// would drop the newer one's (#lib/sync/resyncOrder). Judged against the newest that landed, so a newer
 			// one that fails its first round changes nothing.
 			if (!resyncOrder.landRound(ticket)) return null;
-			game = data.game;
+			table.game = data.game;
 			if (!gameStateLoaded) firstRowState = data.row_state ?? null;
-			secretRevisableUntil = data.secret_revisable_until ?? null;
+			table.secretRevisableUntil = data.secret_revisable_until ?? null;
 			// Newer by claims_made than what a turn event already told us, or the first we hold.
 			if (data.prologue_round_state) prologue.rounds.apply(data.prologue_round_state);
 			// The asset dots (#lib/assets/assetNewsState). Read once the phase is known, so
 			// a load or a PhaseChanged into the Main Event asks, and the Prologue
 			// does not. Best effort and never rejects, so it is not awaited.
 			void assetNews.refresh();
-			players = data.players;
-			if (data.tone_topics) toneTopics = data.tone_topics;
-			if (data.rankings) rankings = data.rankings;
+			table.players = data.players;
+			if (data.tone_topics) table.toneTopics = data.tone_topics;
+			if (data.rankings) table.rankings = data.rankings;
 			// undefined = that read failed or the server predates the field: keep
 			// what we have. null = no update is ahead.
 			adoptProjected(projectedGuard, projectedSeq, data.projected_rankings, (board) => {
-				projectedRankings = board;
+				table.projectedRankings = board;
 			});
-			if (data.laws) laws = data.laws;
-			if (data.treaties) treaties = data.treaties;
-			if (data.rumors) rumors = data.rumors;
-			if (data.truths) truths = data.truths;
+			if (data.laws) table.laws = data.laws;
+			if (data.treaties) table.treaties = data.treaties;
+			if (data.rumors) table.rumors = data.rumors;
+			if (data.truths) table.truths = data.truths;
 			landEditable(data.record_editable);
 			// Assign-only, for the same reason as player_activity below: the
 			// payload is best-effort, and a resync that lost that one query
@@ -1035,12 +866,12 @@
 			// Who is online is the socket's to say (PresenceSnapshot), not this read's, so it is carried
 			// over: a load on an open socket hears no new snapshot until someone joins or leaves. A new
 			// socket is sent one, held until its load is in.
-			const online = new Set(members.filter((m) => m.online).map((m) => m.id));
-			members = data.players.map((p) => ({ id: p.id, display_name: p.display_name, online: online.has(p.id) }));
+			const online = new Set(table.members.filter((m) => m.online).map((m) => m.id));
+			table.members = data.players.map((p) => ({ id: p.id, display_name: p.display_name, online: online.has(p.id) }));
 			// Assign-only: the payload is best-effort server-side, and a resync
 			// that lost the one query shouldn't blank a header line that was
 			// already correct.
-			if (data.player_activity) playerActivity = waiting.muteMarks.settle(data.player_activity, activitySent);
+			if (data.player_activity) table.playerActivity = waiting.muteMarks.settle(data.player_activity, activitySent);
 			// A phase with no row state (the endgame, a row not begun) answers "none": an older resync that is
 			// still waiting must not write its row state over that.
 			if (!(data.game.phase === 'main_event' && data.game.current_row > 0)) resyncOrder.landNoRow(ticket);
@@ -1057,7 +888,7 @@
 			// With none in flight, because that check failed, ask again.
 			const account = me ?? (await (mePromise ?? askAccount()));
 			const seat = account ? data.players.find((p) => p.account_id === account.id) : undefined;
-			if (seat) currentPlayerID = seat.id;
+			if (seat) table.currentPlayerID = seat.id;
 
 			// Assigned here, once every fetch in the round above has landed, rather
 			// than from inside the individual promise callbacks. Keeping the
@@ -1100,7 +931,7 @@
 				writeWars?.();
 				// Not over a newer resync's, nor over a live row state that came after this read went out
 				// (#lib/sync/resyncOrder): the wait for the wars above is what lets them overtake it.
-				if (resyncOrder.landRow(ticket)) rowState = data.row_state ?? null;
+				if (resyncOrder.landRow(ticket)) table.rowState = data.row_state ?? null;
 				landBanked(bankedData?.dice ?? null);
 				// Last: it writes the plans and the scene, then lets go of anything still waiting.
 				landResync(plansData.plans, sceneData);
@@ -1141,13 +972,13 @@
 			// (the endpoint 403s a non-member), whichever try that took. Only in a
 			// visible tab: a browser restoring its tabs loads the background ones
 			// too, and nobody has seen those.
-			if (!wasLoaded && currentPlayerID !== null && document.visibilityState === 'visible') pingActivity();
+			if (!wasLoaded && table.currentPlayerID !== null && document.visibilityState === 'visible') pingActivity();
 			if (wasLoaded && data.game.phase === 'prologue') prologue.events.resync();
 			// Panels that hold state of their own read it again (a war's panel), for the same reason.
 			if (wasLoaded) announceResync();
 			// Written on success only, so a failed refresh never overwrites a
 			// good snapshot with a partial one.
-			writeTableSnapshot(gameID, captureSnapshot());
+			writeTableSnapshot(gameID, captureSnapshot(table, snapshotStores));
 			// A resync that reached here has replaced every field it owns, so
 			// whatever the banner was complaining about is moot. Clearing on
 			// success rather than on entry means a *failed* resync leaves the
@@ -1232,7 +1063,7 @@
 			// raise its banner — over the stale content, which is honest.
 			const cached = readTableSnapshot(gameID);
 			if (cached) {
-				applySnapshot(cached);
+				applySnapshot(table, snapshotStores, cached);
 				loading = false;
 			}
 
@@ -1284,7 +1115,7 @@
 			// stay put and let the next resync repair it.
 			if (!gameStateLoaded) return;
 
-			if (currentPlayerID === null) {
+			if (table.currentPlayerID === null) {
 				void goto(resolve('/profile')); // navigation: nothing follows it
 			}
 		} catch (e) {
@@ -1364,23 +1195,23 @@
 		{title}
 		gameId={gameID}
 		route={page.url.pathname}
-		phase={game?.phase}
-		{game}
-		{players}
-		{rankings}
-		projected={projectedRankings}
-		{currentPlayerID}
+		phase={table.game?.phase}
+		game={table.game}
+		players={table.players}
+		rankings={table.rankings}
+		projected={table.projectedRankings}
+		currentPlayerID={table.currentPlayerID}
 		onRankingsOpen={openRankingsSheet}
 		bind:rankingsOpen
-		prologueBoard={game?.phase === 'prologue' ? prologue.board : null}
+		prologueBoard={table.game?.phase === 'prologue' ? prologue.board : null}
 		rankingsNew={dots.rankingsNew}
 		latestRankingUpdate={dots.latestUpdate}
 		onRankingsSeen={dots.reportRankingsSeen}
 	/>
 
 	<PlayerRow
-		{players}
-		{currentPlayerID}
+		players={table.players}
+		currentPlayerID={table.currentPlayerID}
 		waitingPlayerIDs={waiting.shown}
 		mutedPlayerIDs={waiting.mutedPlayerIDs}
 		{atRiskByPlayer}
@@ -1414,17 +1245,17 @@
 			head={panes.nameColumns ? recordHead : undefined}
 			foot={recordFoot}
 		>
-			{#if !loading && game}
+			{#if !loading && table.game}
 				{#if panes.recordTab === 'events'}
 					<PublicRecord
-						rows={recordRows}
-						currentRow={game.current_row}
-						phase={game.phase}
-						shakeUpCategory={game.shake_up_category}
+						rows={table.recordRows}
+						currentRow={table.game.current_row}
+						phase={table.game.phase}
+						shakeUpCategory={table.game.shake_up_category}
 						prologueRound={prologueChoosingRound}
-						prologueClosing={!!game.prologue_ranking_step}
+						prologueClosing={!!table.game.prologue_ranking_step}
 						playerNames={playerNameMap}
-						{players}
+						players={table.players}
 						onPlanJump={jumps.toPlan}
 						onSceneJump={jumps.toScene}
 						onArrivalJump={jumps.toArrival}
@@ -1436,17 +1267,17 @@
 					<div class="record-list">
 						<LawsRumors
 							kind={panes.recordTab}
-							{laws}
-							{treaties}
-							{rumors}
-							{truths}
-							{plans}
-							{players}
+							laws={table.laws}
+							treaties={table.treaties}
+							rumors={table.rumors}
+							truths={table.truths}
+							plans={table.plans}
+							players={table.players}
 							playerNames={playerNameMap}
-							{assets}
+							assets={table.assets}
 							seenLaws={dots.lawsSeenRev}
 							seenRumors={dots.rumorsSeenRev}
-							editable={recordEditable}
+							editable={table.recordEditable}
 						/>
 					</div>
 				{/if}
@@ -1476,13 +1307,13 @@
 				<!-- The first line of the play area: for a viewer looking at a copy on a device that won't get
 				     a push, one row to fix it. Outside every copy, so it is never faded (WatcherPingRow). -->
 				{#if pingRowVisible({ copy, yourMove: waiting.heading?.yours ?? false, pushState: push.current })}
-					<WatcherPingRow inset={game?.phase === 'main_event' ? 'main_event' : 'phase'} />
+					<WatcherPingRow inset={table.game?.phase === 'main_event' ? 'main_event' : 'phase'} />
 				{/if}
-				{#if !loading && game}
+				{#if !loading && table.game}
 					<!-- The main event draws the open step's heading itself, at the top of
 					     the step. The other phases haven't moved onto steps yet, so until
 					     each does the page states the same ask above it. -->
-					{#if game.phase !== 'main_event' && waiting.heading}
+					{#if table.game.phase !== 'main_event' && waiting.heading}
 						<!-- The heading is part of a phase's copy and fades only while that view is drawing one
 						     (`prologueCopy`, `shakeUpCopy`: each view publishes it). `waiting.heading.watching` is
 						     also true for a Prologue player who is done but can still undo it, while their own
@@ -1491,8 +1322,8 @@
 						     gold heading. -->
 						<div class="phase-heading">
 							<div
-								data-watching={(game.phase === 'shake_up' && shakeUpCopy) ||
-									(game.phase === 'prologue' && prologueCopy)}
+								data-watching={(table.game.phase === 'shake_up' && shakeUpCopy) ||
+									(table.game.phase === 'prologue' && prologueCopy)}
 							>
 								<StepHeading heading={waiting.heading} />
 							</div>
@@ -1513,22 +1344,22 @@
 				-->
 				<svelte:boundary
 					onerror={(error) => {
-						const where = `table phase view (${game?.phase ?? 'no game'})`;
+						const where = `table phase view (${table.game?.phase ?? 'no game'})`;
 						logBoundaryError(where, error);
-						reportRenderCrash(where, error, game?.id);
+						reportRenderCrash(where, error, table.game?.id);
 					}}
 				>
 					{#if loading}
 						<div class="center-message">Loading…</div>
 
 						<!-- ── Lobby ──────────────────────────────────────────────────────────── -->
-					{:else if game?.phase === 'lobby'}
+					{:else if table.game?.phase === 'lobby'}
 						<LobbyView
 							{gameID}
-							{game}
-							{players}
-							{members}
-							{currentPlayerID}
+							game={table.game}
+							players={table.players}
+							members={table.members}
+							currentPlayerID={table.currentPlayerID}
 							waitingPlayerIDs={waiting.playerIDs}
 							{isFacilitator}
 							{vapidPublicKey}
@@ -1539,56 +1370,56 @@
 						/>
 
 						<!-- ── Prologue ───────────────────────────────────────────────────────── -->
-					{:else if game?.phase === 'prologue'}
+					{:else if table.game?.phase === 'prologue'}
 						<PrologueView
 							{gameID}
-							{game}
-							bind:players
-							bind:rankings
-							bind:assets
-							{currentPlayerID}
+							game={table.game}
+							bind:players={table.players}
+							bind:rankings={table.rankings}
+							bind:assets={table.assets}
+							currentPlayerID={table.currentPlayerID}
 							bind:waitingOn={waiting.on}
 							bind:watchingCopy={prologueCopy}
-							{laws}
-							{rumors}
+							laws={table.laws}
+							rumors={table.rumors}
 							{tonesSetCount}
 							onResync={() => resync()}
 							{prologue}
 							onOpenTones={toneSheet.show}
 							onOpenRankings={() => (rankingsOpen = true)}
-							onOpenRetinue={(playerID) => (retinueOpenForPlayer = playerID ?? currentPlayerID)}
+							onOpenRetinue={(playerID) => (retinueOpenForPlayer = playerID ?? table.currentPlayerID)}
 							onOpenLaws={() => panes.showRecordTab('laws')}
 							onOpenRumors={() => panes.showRecordTab('rumors')}
 						/>
 
 						<!-- ── Main Event ─────────────────────────────────────────────────────── -->
-					{:else if game?.phase === 'main_event'}
+					{:else if table.game?.phase === 'main_event'}
 						<MainEventView
-							{game}
-							{players}
-							{rankings}
-							{assets}
-							{currentPlayerID}
-							bind:recordRows
-							{rowState}
-							bind:activeRoll
-							bind:activeRollDice
-							bind:activeRollVotes
-							bind:activeRollParticipants
+							game={table.game}
+							players={table.players}
+							rankings={table.rankings}
+							assets={table.assets}
+							currentPlayerID={table.currentPlayerID}
+							bind:recordRows={table.recordRows}
+							rowState={table.rowState}
+							bind:activeRoll={table.activeRoll}
+							bind:activeRollDice={table.activeRollDice}
+							bind:activeRollVotes={table.activeRollVotes}
+							bind:activeRollParticipants={table.activeRollParticipants}
 							bind:bankedDice={
-								() => bankedDice,
+								() => table.bankedDice,
 								(v) => {
 									// The dice panel's own write after a spend: a read sent before it must not bring the die back.
-									tableReads(wsCtx).bankedDice.wrote(bankedDice, v);
-									bankedDice = v;
+									tableReads(wsCtx).bankedDice.wrote(table.bankedDice, v);
+									table.bankedDice = v;
 								}
 							}
-							{plans}
-							{planTokens}
+							plans={table.plans}
+							planTokens={table.planTokens}
 							onPlansChanged={refreshPlans}
 							onRollCast={(roll) => castRollAnswer(wsCtx, roll)}
-							{activeScene}
-							{activeScenePeers}
+							activeScene={table.activeScene}
+							activeScenePeers={table.activeScenePeers}
 							sceneSetupDraft={shownSceneDraft}
 							preparePlanDraft={shownPlanDraft}
 							{newSteps}
@@ -1598,35 +1429,35 @@
 						/>
 
 						<!-- ── Shake-Up ───────────────────────────────────────────────────────── -->
-					{:else if game?.phase === 'shake_up'}
+					{:else if table.game?.phase === 'shake_up'}
 						<ShakeUpView
 							{gameID}
-							{game}
-							{players}
-							{assets}
-							{rankings}
-							{currentPlayerID}
-							bind:activeRoll
-							bind:activeRollDice
-							bind:activeRollParticipants
+							game={table.game}
+							players={table.players}
+							assets={table.assets}
+							rankings={table.rankings}
+							currentPlayerID={table.currentPlayerID}
+							bind:activeRoll={table.activeRoll}
+							bind:activeRollDice={table.activeRollDice}
+							bind:activeRollParticipants={table.activeRollParticipants}
 							bind:waitingOn={waiting.on}
 							bind:watchingCopy={shakeUpCopy}
 						/>
 
 						<!-- ── Ended ──────────────────────────────────────────────────────────── -->
-					{:else if game?.phase === 'ended'}
+					{:else if table.game?.phase === 'ended'}
 						<EndedView
-							{rankings}
-							{players}
-							{assets}
-							{laws}
-							{rumors}
-							{currentPlayerID}
+							rankings={table.rankings}
+							players={table.players}
+							assets={table.assets}
+							laws={table.laws}
+							rumors={table.rumors}
+							currentPlayerID={table.currentPlayerID}
 							onOpenRetinue={(playerID) => (retinueOpenForPlayer = playerID)}
 							onOpenLaws={() => panes.showRecordTab('laws')}
 							onOpenRumors={() => panes.showRecordTab('rumors')}
 						/>
-					{:else if game}
+					{:else if table.game}
 						<!-- A game whose phase this page doesn't know. With no game at all (a
 						     first load that failed) there is nothing to draw: the error above says why. -->
 						<div class="center-message">Unknown phase.</div>
@@ -1651,18 +1482,18 @@
 		<!-- Chat ────────────────────────────────────────────────────────────────
 		     Tones open from the chat header and rise over this column. -->
 		<ShellColumn pane="chat" label="Chat" shown={panes.shown.chat} bind:el={panes.chatColumn} foot={chatFoot}>
-			{#if !loading && currentPlayerID != null && game}
+			{#if !loading && table.currentPlayerID != null && table.game}
 				<ChatPanel
 					{gameID}
 					feed={chatFeed}
-					chatWindow={chatWindowOf(game.phase, game.current_row)}
-					{players}
-					{currentPlayerID}
+					chatWindow={chatWindowOf(table.game.phase, table.game.current_row)}
+					players={table.players}
+					currentPlayerID={table.currentPlayerID}
 					{typingLabel}
-					{activeScene}
-					{activeScenePeers}
-					{assets}
-					{plans}
+					activeScene={table.activeScene}
+					activeScenePeers={table.activeScenePeers}
+					assets={table.assets}
+					plans={table.plans}
 					{rollsSeen}
 					openRoll={rollSheet.open}
 					holdAfter={rollSheet.chatAfter}
@@ -1680,7 +1511,7 @@
 			<TonesSheet
 				open={toneSheet.open}
 				onClose={toneSheet.close}
-				topics={toneTopics}
+				topics={table.toneTopics}
 				locked={tonesLocked}
 				error={toneSheet.error}
 				onCycle={toneSheet.cycle}
@@ -1694,18 +1525,19 @@
 
 	<RollSheet
 		sheet={rollSheet}
-		gameID={game?.id}
-		{plans}
-		{players}
-		{assets}
-		{rankings}
-		viewerID={currentPlayerID}
+		gameID={table.game?.id}
+		plans={table.plans}
+		players={table.players}
+		assets={table.assets}
+		rankings={table.rankings}
+		viewerID={table.currentPlayerID}
 		step={waiting.heading
 			? {
 					label: waiting.heading.label,
 					yours: waiting.heading.yours,
-					planID: rowState?.plan_id ?? null,
-					spendingIn: game?.phase === 'shake_up' && game.shake_up_step === 2 ? game.shake_up_category : null,
+					planID: table.rowState?.plan_id ?? null,
+					spendingIn:
+						table.game?.phase === 'shake_up' && table.game.shake_up_step === 2 ? table.game.shake_up_category : null,
 				}
 			: null}
 		onGo={() => panes.show('play')}
@@ -1715,21 +1547,21 @@
 		{#if retinueOpenForPlayer !== null}
 			<RetinueView
 				playerId={retinueOpenForPlayer}
-				{players}
-				{members}
-				{playerActivity}
-				{assets}
-				{secrets}
-				{rankings}
-				viewerPlayerId={currentPlayerID}
+				players={table.players}
+				members={table.members}
+				playerActivity={table.playerActivity}
+				assets={table.assets}
+				secrets={table.secrets}
+				rankings={table.rankings}
+				viewerPlayerId={table.currentPlayerID}
 				focusPlayerId={blockingPlayerID}
 				isWaitedOn={waiting.shown.has(retinueOpenForPlayer)}
-				{rowState}
+				rowState={table.rowState}
 				assetNews={assetNews.visible}
 				onCardSeen={(assetID) => assetNews.markCard(assetID)}
 				prologueRound={prologueChoosingRound}
-				phase={game?.phase ?? null}
-				revisableUntil={secretRevisableUntil}
+				phase={table.game?.phase ?? null}
+				revisableUntil={table.secretRevisableUntil}
 				onSecretsChanged={() => refetchSecrets(wsCtx)}
 				onMarginaliaAdded={(assetID, marginalia) => applyMarginaliaAdded(wsCtx, assetID, marginalia)}
 			/>
