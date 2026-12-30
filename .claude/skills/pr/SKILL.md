@@ -217,6 +217,10 @@ message says what the PR's body was left as. Fix the cause and run it again. To 
 run it again with all the images (it uploads each time); without new images,
 `gh pr edit <n> --body-file` posts the file as it is, so keep the URLs in it.
 
+**A PR marked ready goes back to draft before you push to it** (`gh pr ready <n>
+--undo`): the owner may be about to merge what they read. Tell the coordinator, who marks
+it ready again.
+
 ## 4. Report
 
 Put the PR URL in your final message.

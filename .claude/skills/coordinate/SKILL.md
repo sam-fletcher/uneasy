@@ -122,6 +122,8 @@ design PR.
     into it and, once, the shared branch into `main`. The reason: the
     Prologue's chain of five PRs meant rebasing every piece above each change,
     until it was collapsed into one branch (#414).
+- **One session, one PR,** apart from fixes to it: a second one pays, at every step,
+  for all the first one read.
 - **Run in parallel only on disjoint files.** A pass that touches most of the
   plan files runs alone.
 - **Pass the model and the effort in every call**, never rely on what the
@@ -211,6 +213,13 @@ A brief is everything a fresh session knows. Beyond the task, the files and
 what done looks like, cover the cases reviews kept catching, because a
 session only checks the ones it's told about:
 
+- **The owner's words, exactly.** Quote what they said, dated, and list your own additions
+  apart, as yours. A "(owner, <date>)" in a doc covers only what is in the quote: docs in
+  three PRs of one week credited the owner with choices a session or the coordinator had
+  made, and later sessions treat a ruling as settled.
+- **Behaviour, not mechanism.** Say what must be true, for whom, and in which orders of
+  events. A mechanism you have in mind is a suggestion the session tests and may
+  replace: yours are where several faults a week come from (#594, #596, #635).
 - **Facts about the code, checked.** Every claim about how the code
   behaves now (a button's name, what a field starts with, where a flag
   lives, which component handles a case, a file's path) cites a
@@ -285,8 +294,11 @@ session only checks the ones it's told about:
 
 - **Telling the owner things.** A claim about what players see names the code
   or run behind it, or says "not checked". When an event changes nothing for
-  them, one line at most. Ask a question once; after that only say it's still
-  open.
+  them, one short line, with no list of what's open.
+- **A question is explained in full once,** under its own heading: what players see today,
+  each option, its cost. After that, name it only beside other news, and say where the
+  explanation is. Asked again without it, the owner no longer had what they needed to
+  decide.
 - **Report an outcome only after its call has returned.** Never send the
   summary box, a hand-over or a PR comment that says what an action did
   in the same message as the action. Read its result first: `gh pr ready`
@@ -311,16 +323,19 @@ session only checks the ones it's told about:
   - **Easy** (tracker files, imports, hunks that don't overlap in
     meaning): a Haiku subagent at high effort, working in that PR's own
     worktree so the session's branch moves too. It rebases onto `origin/main`,
-    resolves, runs `make check-fast` and force-pushes, only while that session
-    is idle.
+    resolves, runs `make check-fast`, puts a ready PR back to draft and
+    force-pushes, only while that session is idle.
   - **Hard** (overlapping logic, where the change's intent decides the
     resolution): back to the work session that wrote it.
   - The reason is cost: a fresh Haiku helper is cheaper than messaging a
     session whose context is full.
-  - Then `review-pr` §5 says whether a reviewer reads the result. If one
-    does, the PR is a draft until it has (`gh pr ready <n> --undo`).
+  - Then `review-pr` §5 says whether a reviewer reads the result, and you mark it ready
+    again by the same steps as before.
 
 ## 5. Handing over
+
+When a batch has merged and nothing is running, suggest ending the session: a new
+coordinator costs about a quarter as much per step as one that is days old.
 
 When the owner is about to end the session, write a hand-over **only if work
 on your topic is left in flight**: an open PR, a session still working or

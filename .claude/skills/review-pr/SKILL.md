@@ -89,8 +89,8 @@ the brief asked and still get a rule wrong. Usage limits are a real cost (a
 reviewer per axis once used 270–455K tokens a PR), so:
 
 - **Small settled code builds: review inline.** Under about 150 lines with
-  no logic change, the coordinator reads the diff and opens every screenshot
-  itself, not a reviewer subagent (about 250K tokens, and no more found on
+  no logic change, the coordinator reads the diff by [REVIEW.md](../../../REVIEW.md)
+  and opens every screenshot itself, not a reviewer subagent (about 250K tokens, and no more found on
   such PRs). When a reviewer is going, don't read the diff first; check its
   must-fixes in the code (§5). Always send a reviewer, whatever the size, for
   a PR that changes what agents read as instructions (`CLAUDE.md`, a skill, an index README),
@@ -104,7 +104,7 @@ reviewer per axis once used 270–455K tokens a PR), so:
 - **Split in two** when the diff is over about 1,500 lines or writes copy
   that states game rules: Brief plus Rules and design on Opus (medium, or
   high for heavy rules work); House rules plus Correctness on Sonnet at
-  high effort.
+  high effort. Name each reviewer's axes.
 - **One reviewer per axis, only when the owner asks for it.** Never choose
   it yourself.
   - Brief on Opus at medium;
@@ -117,8 +117,14 @@ reviewer per axis once used 270–455K tokens a PR), so:
   Its one run (#281) cost about 780K tokens and found one must-fix, which
   the split would have caught.
 
-Give each reviewer the diff command, the commit list and the axes' briefs
-below, plus what to look hardest at for this PR. Tell it it is read-only:
+**Give each reviewer the brief, the owner's words in it, and `REVIEW.md`**, which holds
+the axes and the bar. Add only what it can't see for itself: what the owner has already
+approved, another PR in flight, and the private rules files for each plan or phase the
+diff touches, with the rulebook (pages read as images with the render script; the book is
+the final word). Its findings on those stay in this conversation. Write no list of places
+to look. Tried on four past PRs with ten known faults (2026-12-29), an early draft of the
+page alone found seven and long lists of places found five, plus three more in weaker form.
+Tell it it is read-only:
 it reads the branch with `git show origin/<branch>:<path>` and `git diff
 origin/main...origin/<branch>`, and never checks a branch out in the main
 checkout (the git guard refuses it; the dev containers serve that
@@ -126,75 +132,11 @@ checkout, and a reviewer once detached its HEAD). To run and break the code, it
 makes its own copy with `make pr-copy N=<n>`, which prints the path: the PR merged
 onto the latest `main`, with git, `node_modules` and `make` working in it
 (`make private-e2e` too). It deletes the copy when it has finished. **Never a symlinked `node_modules`**: `make` can run
-`npm ci`, which once emptied the main checkout's through a link. Ask for under 600 words,
-per axis, sorting findings into **must fix** and **judgement call** by the bar
-below, with each one's level and whether `main` does it too.
+`npm ci`, which once emptied the main checkout's through a link. Ask for the findings
+per axis, sorting them into **must fix** and **judgement call** by the bar
+in that page, with each one's level and whether `main` does it too.
 
-**The bar.** Give it to every reviewer, with the levels (everyday,
-occasional, rare) from [docs/work/README.md](../../../docs/work/README.md),
-"How likely a fault is". A finding is a **must fix** when:
-
-- the PR misses its brief, or breaks a game rule, a ruling, or a house or
-  public-repo rule;
-- it leaks a secret (as that file's "What earns an item" defines it), at any
-  level;
-- at the everyday or occasional level, it loses or wrongly changes something (a
-  move, typed words), leaves a game stuck, or is otherwise worse than `main`
-  in a way a player would notice;
-- a fix has neither a test that fails without it nor a stated reason it can't
-  have one, or a check the PR adds or changes passes on what it claims to catch,
-  written as someone might by accident;
-- text it adds or changes is false (a comment, a doc, copy), or contradicts
-  another instruction.
-
-Everything else is a **judgement call**: a rare fault, unless the PR makes it
-everyday or occasional, and a fault `main` already has, unless the PR claims to
-fix it. A judgement call alone never sends a PR back; §5 says where each goes
-(owner, 2026-12-17).
-
-**Brief.** Pass it the brief. "What the brief asked for that is missing or
-partial; what the diff does that wasn't asked for (scope creep — the
-session should have noted it, not fixed it); what looks done but done
-wrong. Quote the brief for each."
-
-**Rules and design.** Pass it the paths: the private rules files for each
-plan or phase the diff touches, the rulebook (read pages as images with
-the render script; the book is the final word where files disagree), the
-READMEs of `docs/design-principles/`, `docs/rulings/` and `docs/decisions/`
-(each says which file covers what), which together hold the owner's past
-rulings — without them the reviewer will flag a ruled deviation as a
-mistake. "Where does the change
-depart from the rules as written, or simplify them? Where did the session
-interpret a rule the owner hasn't ruled on, or stretch a ruling past the
-case it names? Which design principles apply,
-and does the change follow them? Cite the page or principle." Its findings
-quote private material, so they stay in this conversation.
-
-**House rules.** Pass it the `work-session` §3 list, `docs/STYLE_GUIDE.md`
-and the `docs/style/` files its pointers name for UI changes, and this
-smell list. "Check every house rule against the diff. Is each fix pinned by a test that would fail without it? Flag these
-smells as judgement calls, never must-fixes: a name that doesn't say what
-it holds; the same logic in two places; a function reaching into another
-type's data more than its own; the same few parameters always travelling
-together; the same `switch` on the same type in several places; one change
-forcing edits across many files; flexibility nobody asked for. Except
-one, which is a must-fix: a game rule or number computed on both the server
-and the client. The server computes; the client draws what it's sent."
-
-The exception is there because the Prologue's scoring was written in Go and
-in TypeScript, passed as a quiet note, and turned a change of three values
-into about 1,100 lines.
-
-**Correctness.** When the diff changes Go or Svelte logic, read every hunk
-and its enclosing function: wrong conditions, state lost when a component
-unmounts, effects on the wrong dependency, callers broken by a changed
-shape, and what a tab left open on old code does with the new server.
-For a new check, guard or limit (a test helper, a hook, a ratchet, a
-script's verdict): is it shown failing on empty input and on a real
-violation? Then try to get past it: write the violation several other ways in a
-scratchpad copy, and check that its comment and docs claim no more than it
-catches. Four tooling PRs in one week passed on input that should have failed,
-and trying this on #489 and #490 found all four of their must-fixes.
+A judgement call alone never sends a PR back; §5 says where each goes (owner, 2026-12-17).
 
 ## 4. Check the evidence
 
@@ -230,18 +172,23 @@ Report the axes **side by side**, not merged into one ranking, then:
   details: ask the session for a simpler one first (`coordinate` §3, "The
   approach first"). #508's fourth round replaced four special cases with one
   value.
-- **Any must-fix** → send the findings to the work session that wrote it, and
-  only those judgement calls that are worth another read,
+- **Any must-fix** → put a ready PR back to draft (`gh pr ready <n> --undo`), then
+  send the findings to the work session that wrote it: what goes wrong, for whom, and
+  what must be true instead. A way to fix it is marked as a suggestion, and the next
+  reader is asked what it breaks: prescribed fixes put new faults into five PRs in one
+  week. Send only those judgement calls that are worth another read,
   paraphrasing anything private: `SendMessage` to the session id you got
   when you started it. Its context survives its final report. It fixes,
   tidies its history, force-pushes and reports back; then the next bullet.
 - **A fix that changes how something works goes back to an independent
   reviewer, every time** (owner, 2026-12-15), whoever found the fault and
-  however late the round. `SendMessage` the same reviewer, whose context
-  survives too, with the diff since the head it read, what the fix claims,
-  and the ways it might fail. Ask about that diff and what it could break, not
-  for another sweep of the whole PR. (No reviewer yet, or it can't be resumed: start
-  one on that diff.) Read alone only what can't change behaviour: wording,
+  however late the round. Start a fresh one with the diff since the last head read, what
+  the fix claims, the ways it might fail and the earlier findings, and ask it to follow
+  that diff outwards into what depends on it. `SendMessage` the same reviewer only within
+  five minutes of its report (after that, reloading it costs as much as a fresh read), or
+  for something only it remembers. If a later read finds another fault in behaviour, and
+  the bullet on a third read doesn't apply, have someone fresh read the whole PR, once, and give them the earlier findings only after
+  they report: on #673 that found five faults two readers had missed. Read alone only what can't change behaviour: wording,
   docs, comments and added tests that §3 wouldn't send to a reviewer,
   import-only conflicts, and a rebase `git range-diff` shows unchanged. Any
   other conflict in product code counts as a change, whoever resolved it. The
