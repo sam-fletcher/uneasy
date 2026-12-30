@@ -13,7 +13,7 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { onMount, onDestroy, tick, untrack } from 'svelte';
+	import { onMount, onDestroy, untrack } from 'svelte';
 	import {
 		getGameState,
 		getMe,
@@ -77,7 +77,6 @@
 		Treaty,
 		Truth,
 		RecordRow,
-		LateArrival,
 		PresenceMember,
 		PlayerActivity,
 		DiceRoll,
@@ -104,15 +103,8 @@
 	import PaneTabs from '#lib/components/table/PaneTabs.svelte';
 	import RecordTabs from '#lib/components/table/RecordTabs.svelte';
 	import TonesSheet from '#lib/components/table/TonesSheet.svelte';
-	import {
-		leftPaneOf,
-		panesShown,
-		tabBarFor,
-		paneMarksFor,
-		type PaneId,
-		type PaneMarkState,
-		type RecordTab,
-	} from '#lib/components/table/panes.js';
+	import { paneMarksFor, type PaneMarkState } from '#lib/components/table/panes.js';
+	import { createTablePanes } from '#lib/table/tablePanes.svelte.js';
 	import LobbyView from '#lib/components/phases/LobbyView.svelte';
 	import PrologueView from '#lib/components/phases/PrologueView.svelte';
 	import ShakeUpView from '#lib/components/phases/ShakeUpView.svelte';
@@ -132,7 +124,6 @@
 	import { tableTitle } from '#lib/table/tableTitle.js';
 	import { createPrologueTable } from '#lib/prologue/table.svelte.js';
 	import { adoptProjected, createLatestWins } from '#lib/record/projectedRankings.js';
-	import { tableLayout } from '#lib/table/tableLayout.svelte.js';
 	import { provideSheetHost } from '#lib/sheets/sheetHost.js';
 	import { createTableMotion, provideTableMotion } from '#lib/motion/tableMotion.js';
 	import { ownMove } from '#lib/motion/ownMove.js';
@@ -151,7 +142,7 @@
 	import PeekLayer from '#lib/components/peek/PeekLayer.svelte';
 	import { provideSuccession } from '#lib/assets/successionContext.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
-	import { RecordJump } from '#lib/record/recordJump.svelte.js';
+	import { createRecordJumps } from '#lib/record/recordJumps.svelte.js';
 	import { atRiskForPhase, typingIndicatorLabel, typingNames, type TypingWho } from '#lib/table/tableHeader.js';
 	import { trackTableUse, type TableUse } from '#lib/table/tableUse.js';
 	import { scenePeerAssets } from '#lib/chat/chatMentions.js';
@@ -382,59 +373,10 @@
 	// chip. 'default' is the untouched state, so it doesn't count.
 	const tonesSetCount = $derived(toneTopics.filter((t) => t.status !== 'default').length);
 	// ── Panes ─────────────────────────────────────────────────────────────────
-	// The table's three panes show as one, two or three columns, by viewport
-	// width (lib/table/tableLayout). Below two columns a pane is a tab and `activePane`
-	// is the one on screen. At two, Chat is docked and the left column shows
-	// Public Record or Play. At three they all show. The table opens on Play, the
-	// pane people return for, and the pane you pick is remembered only for this
-	// visit: none of it is persisted and none of it is history, so Back leaves the
-	// table instead of stepping through tabs.
-	let activePane = $state<PaneId>('play');
-	// What the Public Record pane shows. Opening Laws or Rumors is what marks
-	// that list as seen.
-	let recordTab = $state<RecordTab>('events');
-
-	const layoutMode = $derived(tableLayout.mode);
-	// Which panes are on screen, and the tab bar that goes with it. Both are
-	// pure functions of the layout and the chosen pane (lib/components/table/panes).
-	const leftPane = $derived(leftPaneOf(activePane));
-	const paneShown = $derived(panesShown(layoutMode, activePane));
-	const tabBar = $derived(tabBarFor(layoutMode, activePane));
-	const tabPanes = $derived(tabBar.panes);
-	const tabCurrent = $derived(tabBar.current);
-	// From three columns up each column starts with its name, since no tab names
-	// it. At two, only Chat's header does; on a phone the tab bar names them all.
-	const nameColumns = $derived(layoutMode === 'three');
-
-	async function selectPane(pane: PaneId) {
-		activePane = pane;
-		// The tab bar is drawn in the foot of whichever pane is showing, so the
-		// button that was pressed is gone once the pane changes. Put focus on the
-		// same tab in the new bar, or a keyboard or screen-reader user is dropped
-		// back to the top of the page on every switch.
-		await tick();
-		document.querySelector<HTMLElement>(`.panes nav[aria-label="Panes"] [data-pane="${pane}"]`)?.focus();
-	}
-	function showRecordTab(tab: RecordTab) {
-		activePane = 'record';
-		recordTab = tab;
-	}
-
-	// The columns, for sheets to cover (lib/sheets/sheetHost). Header sheets (Help, a
-	// player's retinue) cover Play, or the left column when there are two; on a
-	// phone there is one column, so the answer is "the screen".
-	let recordColumn = $state<HTMLElement | null>(null);
-	let playColumn = $state<HTMLElement | null>(null);
-	let chatColumn = $state<HTMLElement | null>(null);
-	provideSheetHost(() =>
-		layoutMode === 'three'
-			? playColumn
-			: layoutMode === 'two'
-				? leftPane === 'record'
-					? recordColumn
-					: playColumn
-				: null,
-	);
+	// Which pane and record tab are on screen, and the columns (#lib/table/tablePanes).
+	const panes = createTablePanes();
+	// The columns, for sheets to cover (lib/sheets/sheetHost).
+	provideSheetHost(() => panes.sheetHost);
 
 	// ── Marks on the tabs and column names ────────────────────────────────────
 	// Two marks with one meaning each, both on the label's corner. The red badge
@@ -453,15 +395,15 @@
 	// ── The roll's sheet ──────────────────────────────────────────────────────
 	// Which roll's dice the player is owed, shown over Play, which is covered until they have fallen
 	// (#lib/roll/rollSheet; DECISIONS "The roll's sheet").
-	const typing = createTypingInPlay(() => playColumn);
+	const typing = createTypingInPlay(() => panes.playColumn);
 	const rollSheet = createRollSheet({
 		seen: rollsSeen,
 		viewerID: () => currentPlayerID,
 		closed: closedRolls,
 		planType: (planID) => plans.find((p) => p.id === planID)?.plan_type,
 		watching: () => motion.gate.watching(),
-		playShown: () => paneShown.play,
-		sheetOverPlay: () => sheetOver(playColumn),
+		playShown: () => panes.shown.play,
+		sheetOverPlay: () => sheetOver(panes.playColumn),
 		typingOnPlay: () => typing.typing || typing.now(),
 		fetchRoll: getRoll,
 		closeOtherSheets: () => {
@@ -495,9 +437,9 @@
 		toneTopics: () => toneTopics,
 		setToneTopics: (next) => (toneTopics = next),
 		tonesOpen: () => toneSheet.open,
-		recordShown: () => paneShown.record,
-		recordTab: () => recordTab,
-		chatShown: () => paneShown.chat,
+		recordShown: () => panes.shown.record,
+		recordTab: () => panes.recordTab,
+		chatShown: () => panes.shown.chat,
 		chatFeed,
 		hasUnreadChat: () => hasUnreadChat,
 	});
@@ -602,58 +544,12 @@
 	// has ended too, because nothing can be broken after that (atRiskForPhase).
 	const atRiskByPlayer = $derived(atRiskForPhase(game?.phase, assets));
 
-	// ── Public Record → Chat jump bridge ──────────────────────────────────────
-	// Tapping a plan or scene line in the Public Record, or a round or act pip,
-	// resolves the anchoring system post (Chat Overhaul Phase 2e: for a line the
-	// loaded window first, cheap; then the Phase 1d anchor endpoint) and pushes a request to ChatPanel,
-	// which scrolls there (on a phone, jumpTo switches to the Chat tab first). If the
-	// anchor wasn't already loaded, this also switches the feed into history
-	// mode via an around-fetch — ChatPanel's "Return to now" button gets the
-	// player back to the live tail afterward. #lib/record/recordJump makes the jump,
-	// and holds what to say in the record when it fails.
-	let chatJumpRequest = $state<{ postID: number; key: number } | null>(null);
-	let jumpKey = 0;
-	function jumpTo(postID: number) {
-		// On a phone the chat is another tab, so go there; in columns it is
-		// already beside the record and just scrolls.
-		if (layoutMode === 'phone') activePane = 'chat';
-		chatJumpRequest = { postID, key: ++jumpKey };
-	}
-	// The play area's way into the chat, during a scene.
-	let chatComposeRequest = $state<{ claim: boolean; key: number } | null>(null);
-	function openChat(claim: boolean) {
-		if (layoutMode === 'phone') activePane = 'chat';
-		chatComposeRequest = { claim, key: ++jumpKey };
-	}
-	const recordJump = new RecordJump(chatFeed, jumpTo);
-	function jumpToPlan(planID: number, status: Plan['status']) {
-		// A plan chip lives at the plan's *resolution* row (plan.RowNumber), not
-		// the row it was prepared on (prepared_at_row, which the record never
-		// surfaces), so anything past 'pending' should land on the resolution —
-		// which is also the plan-resolution container's opening post, so the
-		// jump lands on a card header rather than mid-card
-		// (adr/CHAT_VISUAL_HIERARCHY_PLAN.md S3). A pending plan has no
-		// plan.resolving post yet; plan.prepared is all there is to jump to.
-		const code = status === 'pending' ? 'plan.prepared' : 'plan.resolving';
-		void recordJump.to({ code, planID }, `plan:${planID}`); // reports its own failure
-	}
-	function jumpToScene(rowNumber: number, entryID: number) {
-		// SceneEntry doesn't carry scene_id — anchor by row's first scene.started.
-		void recordJump.to({ code: 'scene.started', row: rowNumber }, `entry:${entryID}`); // reports its own failure
-	}
-
-	function jumpToRound(round: number) {
-		void recordJump.to({ prologueRound: round }, `round:${round}`); // reports its own failure
-	}
-	function jumpToAct(category: string) {
-		void recordJump.to({ shakeUpAct: category }, `act:${category}`); // reports its own failure
-	}
-
-	function jumpToArrival(arrival: LateArrival) {
-		// Both lines carry the introduction's plan id, and it delays one newcomer at most.
-		const code = arrival.asset_id == null ? 'arrival.scheduled' : 'arrival.arrived';
-		void recordJump.to({ code, planID: arrival.origin_plan_id }, `arrival:${arrival.id}`); // reports its own failure
-	}
+	// Public Record → Chat, and the play area's way into the chat (#lib/record/recordJumps).
+	const jumps = createRecordJumps({
+		feed: chatFeed,
+		phone: () => panes.mode === 'phone',
+		showChat: () => panes.show('chat'),
+	});
 
 	// ── WebSocket ─────────────────────────────────────────────────────────────
 	let disconnect: (() => void) | null = null;
@@ -1463,7 +1359,7 @@
 	}
 </script>
 
-<div class="table-page" data-layout={layoutMode}>
+<div class="table-page" data-layout={panes.mode}>
 	<TableTitleBar
 		{title}
 		gameId={gameID}
@@ -1505,7 +1401,7 @@
 		stylesheet below knows which; it comes from lib/table/tableLayout, the one place
 		the breakpoints are read.
 	-->
-	<div class="panes" data-layout={layoutMode}>
+	<div class="panes" data-layout={panes.mode}>
 		<!-- Public Record ───────────────────────────────────────────────────────
 		     Events, Laws or Rumors, chosen by the chips at its foot. Shown in
 		     every phase: in the Prologue Events is the thirteen blank rows while
@@ -1513,13 +1409,13 @@
 		<ShellColumn
 			pane="record"
 			label="Public Record"
-			shown={paneShown.record}
-			bind:el={recordColumn}
-			head={nameColumns ? recordHead : undefined}
+			shown={panes.shown.record}
+			bind:el={panes.recordColumn}
+			head={panes.nameColumns ? recordHead : undefined}
 			foot={recordFoot}
 		>
 			{#if !loading && game}
-				{#if recordTab === 'events'}
+				{#if panes.recordTab === 'events'}
 					<PublicRecord
 						rows={recordRows}
 						currentRow={game.current_row}
@@ -1529,17 +1425,17 @@
 						prologueClosing={!!game.prologue_ranking_step}
 						playerNames={playerNameMap}
 						{players}
-						onPlanJump={jumpToPlan}
-						onSceneJump={jumpToScene}
-						onArrivalJump={jumpToArrival}
-						onRoundJump={jumpToRound}
-						onActJump={jumpToAct}
-						waiting={recordJump.waiting}
+						onPlanJump={jumps.toPlan}
+						onSceneJump={jumps.toScene}
+						onArrivalJump={jumps.toArrival}
+						onRoundJump={jumps.toRound}
+						onActJump={jumps.toAct}
+						waiting={jumps.record.waiting}
 					/>
 				{:else}
 					<div class="record-list">
 						<LawsRumors
-							kind={recordTab}
+							kind={panes.recordTab}
 							{laws}
 							{treaties}
 							{rumors}
@@ -1562,9 +1458,9 @@
 		<ShellColumn
 			pane="play"
 			label="Play"
-			shown={paneShown.play}
-			bind:el={playColumn}
-			head={nameColumns ? playHead : undefined}
+			shown={panes.shown.play}
+			bind:el={panes.playColumn}
+			head={panes.nameColumns ? playHead : undefined}
 			foot={playFoot}
 		>
 			<!-- play-steps: a button that makes or declines a move is centred (shared/actionButton.css). -->
@@ -1661,8 +1557,8 @@
 							onOpenTones={toneSheet.show}
 							onOpenRankings={() => (rankingsOpen = true)}
 							onOpenRetinue={(playerID) => (retinueOpenForPlayer = playerID ?? currentPlayerID)}
-							onOpenLaws={() => showRecordTab('laws')}
-							onOpenRumors={() => showRecordTab('rumors')}
+							onOpenLaws={() => panes.showRecordTab('laws')}
+							onOpenRumors={() => panes.showRecordTab('rumors')}
 						/>
 
 						<!-- ── Main Event ─────────────────────────────────────────────────────── -->
@@ -1697,7 +1593,7 @@
 							preparePlanDraft={shownPlanDraft}
 							{newSteps}
 							onSceneRefresh={refreshActiveScene}
-							onOpenChat={openChat}
+							onOpenChat={jumps.openChat}
 							bind:waitingOn={waiting.on}
 						/>
 
@@ -1727,8 +1623,8 @@
 							{rumors}
 							{currentPlayerID}
 							onOpenRetinue={(playerID) => (retinueOpenForPlayer = playerID)}
-							onOpenLaws={() => showRecordTab('laws')}
-							onOpenRumors={() => showRecordTab('rumors')}
+							onOpenLaws={() => panes.showRecordTab('laws')}
+							onOpenRumors={() => panes.showRecordTab('rumors')}
 						/>
 					{:else if game}
 						<!-- A game whose phase this page doesn't know. With no game at all (a
@@ -1754,7 +1650,7 @@
 
 		<!-- Chat ────────────────────────────────────────────────────────────────
 		     Tones open from the chat header and rise over this column. -->
-		<ShellColumn pane="chat" label="Chat" shown={paneShown.chat} bind:el={chatColumn} foot={chatFoot}>
+		<ShellColumn pane="chat" label="Chat" shown={panes.shown.chat} bind:el={panes.chatColumn} foot={chatFoot}>
 			{#if !loading && currentPlayerID != null && game}
 				<ChatPanel
 					{gameID}
@@ -1771,10 +1667,10 @@
 					openRoll={rollSheet.open}
 					holdAfter={rollSheet.chatAfter}
 					onReleaseHold={rollSheet.releaseChat}
-					jumpRequest={chatJumpRequest}
-					composeRequest={chatComposeRequest}
-					visible={paneShown.chat}
-					showName={layoutMode !== 'phone'}
+					jumpRequest={jumps.request}
+					composeRequest={jumps.composeRequest}
+					visible={panes.shown.chat}
+					showName={panes.mode !== 'phone'}
 					{tonesSetCount}
 					tonesNew={dots.tonesNew}
 					onOpenTones={toneSheet.show}
@@ -1812,7 +1708,7 @@
 					spendingIn: game?.phase === 'shake_up' && game.shake_up_step === 2 ? game.shake_up_category : null,
 				}
 			: null}
-		onGo={() => (activePane = 'play')}
+		onGo={() => panes.show('play')}
 	/>
 
 	<RetinueSheet open={retinueOpenForPlayer !== null} onClose={() => (retinueOpenForPlayer = null)}>
@@ -1855,33 +1751,33 @@
 {/snippet}
 
 {#snippet recordFoot()}
-	{#if paneShown.record}
+	{#if panes.shown.record}
 		<!-- Pinned over the chips, so it shows wherever the list is scrolled to. -->
-		{#if recordTab === 'events' && recordJump.error}
-			<ErrorText message={recordJump.error} extra="error" />
+		{#if panes.recordTab === 'events' && jumps.record.error}
+			<ErrorText message={jumps.record.error} extra="error" />
 		{/if}
 		<RecordTabs
-			current={recordTab}
+			current={panes.recordTab}
 			lawsNew={dots.lawsNew}
 			rumorsNew={dots.rumorsNew}
-			onSelect={(tab) => (recordTab = tab)}
+			onSelect={(tab) => (panes.recordTab = tab)}
 		/>
-		{#if tabPanes.length > 0}
-			<PaneTabs panes={tabPanes} current={tabCurrent} marks={paneMarks} onSelect={selectPane} />
+		{#if panes.tabs.length > 0}
+			<PaneTabs panes={panes.tabs} current={panes.currentTab} marks={paneMarks} onSelect={panes.select} />
 		{/if}
 	{/if}
 {/snippet}
 
 {#snippet playFoot()}
-	{#if paneShown.play && tabPanes.length > 0}
-		<PaneTabs panes={tabPanes} current={tabCurrent} marks={paneMarks} onSelect={selectPane} />
+	{#if panes.shown.play && panes.tabs.length > 0}
+		<PaneTabs panes={panes.tabs} current={panes.currentTab} marks={paneMarks} onSelect={panes.select} />
 	{/if}
 {/snippet}
 
 <!-- Chat has a tab bar only on a phone: from two columns up it is docked. -->
 {#snippet chatFoot()}
-	{#if paneShown.chat && layoutMode === 'phone'}
-		<PaneTabs panes={tabPanes} current={tabCurrent} marks={paneMarks} onSelect={selectPane} />
+	{#if panes.shown.chat && panes.mode === 'phone'}
+		<PaneTabs panes={panes.tabs} current={panes.currentTab} marks={paneMarks} onSelect={panes.select} />
 	{/if}
 {/snippet}
 

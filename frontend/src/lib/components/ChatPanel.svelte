@@ -134,7 +134,7 @@
 		 * Jump request from the Public Record. When this changes to a non-null
 		 * value, the panel scrolls to the post with the given ID. The `key`
 		 * field disambiguates repeated requests for the same post so the effect
-		 * re-runs. By the time this fires, the caller (+page.svelte) has already
+		 * re-runs. By the time this fires, the caller (lib/record/recordJumps) has already
 		 * ensured the post is loaded into `feed` — resolving the anchor and
 		 * entering history mode if it wasn't in the live window — and, on a
 		 * phone, switched to this pane.
@@ -786,7 +786,7 @@
 	});
 
 	// ── Jump-to-anchor (from the Public Record) ───────────────────────────────
-	// By the time a jumpRequest arrives, +page.svelte has already resolved the
+	// By the time a jumpRequest arrives, recordJumps has already resolved the
 	// anchor and (if needed) loaded it into `feed` via history mode — this
 	// effect only scrolls the post into view.
 	$effect(() => {
