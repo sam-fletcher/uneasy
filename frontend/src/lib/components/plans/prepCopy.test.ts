@@ -279,8 +279,8 @@ describe('the bugs one-off patches fixed, by construction', () => {
 		const copy = prepCtx({ viewer: CAROL, focus: ALICE, players: PLAYERS });
 		expect(readsAsYou(copy, ALICE)).toBe(false);
 		expect(readsAsYou(prepCtx({ viewer: ALICE, focus: ALICE, players: PLAYERS }), ALICE)).toBe(true);
-		// Pin: the finale notice and the ineligible reasons sit behind PlanPanel's client-loaded
-		// eligibility, which a server render never draws. They read `readsAsYou`, never `isFocusPlayer`.
+		// Pin on the source: the finale notice and the ineligible reasons sit in a row that has been opened,
+		// which a server render never draws. They read `readsAsYou`, never `isFocusPlayer`.
 		const panel = readFileSync(join(__dirname, '..', 'PlanPanel.svelte'), 'utf8');
 		expect(panel).toContain('const saysYou = $derived(readsAsYou(ctx, subjectID));');
 		expect(panel).toContain(

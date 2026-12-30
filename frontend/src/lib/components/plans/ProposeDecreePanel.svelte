@@ -1,7 +1,5 @@
 <!-- ProposeDecreePanel.svelte
-  Prep + resolve UI for Propose Decree (Tier 2, Power).
-
-  Prep: notes (the decree text).
+  Resolve UI for Propose Decree (Tier 2, Power).
 
   Resolve has three phases:
     1. Council meeting — no dice roll yet. The preparer finalizes the decree's
@@ -24,7 +22,7 @@
   server-side only at enact-law, after it — not at make-choice. On a make the
   resource asset is created in that same step.
 
-  This panel is the frame. Each step's UI lives in `decree/`: PrepForm, CouncilRoster,
+  This panel is the frame. Each step's UI lives in `decree/`: CouncilRoster,
   OpenDebate, JoinCouncil, CallRoll,
   Amend, Addendum and Enact. The frame picks the open step, works out the facts several steps
   read (`decreeScene`, handed to each), and keeps the error line ResolvingCard draws, which
@@ -44,7 +42,6 @@
 
 	import { viewerOf, type PlanPanelProps } from './types';
 	import OwnSettled from './shared/OwnSettled.svelte';
-	import PrepForm from './decree/PrepForm.svelte';
 	import CouncilRoster from './decree/CouncilRoster.svelte';
 	import OpenDebate from './decree/OpenDebate.svelte';
 	import JoinCouncil from './decree/JoinCouncil.svelte';
@@ -55,7 +52,7 @@
 	import { decreeBody, decreeScene, decreeStep } from './decree/shared';
 	import { noError, shownError, type StepError } from '#lib/plans/stepError.js';
 
-	let { ctx, plan = null, mode }: PlanPanelProps = $props();
+	let { ctx, plan = null }: PlanPanelProps = $props();
 
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
@@ -63,7 +60,7 @@
 	const plans = $derived(ctx.plans);
 	const rollOutcome = $derived(ctx.rollOutcome);
 
-	const scene = $derived(plan && mode !== 'prep' ? decreeScene(ctx, plan) : null);
+	const scene = $derived(plan ? decreeScene(ctx, plan) : null);
 	const step = $derived(plan && scene ? decreeStep(plan.id, scene, viewerOf(ctx)) : '');
 
 	// The error line ResolvingCard draws, kept with the step its request was sent from, so it
@@ -77,9 +74,7 @@
 	}
 </script>
 
-{#if mode === 'prep'}
-	<PrepForm {ctx} />
-{:else if plan && scene}
+{#if plan && scene}
 	{@const body = decreeBody(scene, rollOutcome)}
 	<ResolvingCard {plan} {players} error={resError} step={body}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />

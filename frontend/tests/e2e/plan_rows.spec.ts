@@ -1,5 +1,7 @@
 import { test, expect, expectFailedRequest, request as pwRequest } from './fixtures';
 import { cleanupGameAfterEach, visitTable } from './helpers';
+import { withoutSentEligibility } from './helpers/sockets';
+import { playTurnScene } from './helpers/turn_scene';
 import { E2E } from './baseUrl';
 import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS } from '../../src/lib/plans/planSummaries';
 
@@ -7,7 +9,7 @@ import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS } from '../../src/lib/plans/planSum
 // only way to end a turn without preparing, so it is driven here through the UI:
 // pick a leveraged asset, press the main button, and the asset is ready again and
 // focus has moved on. A watcher sees the same rows; a failed eligibility load
-// leaves Refresh alone and offers Try again.
+// leaves Refresh alone and offers Try again. A row's form is there as it opens.
 
 const track = cleanupGameAfterEach();
 const PHONE = { width: 375, height: 812 };
@@ -117,6 +119,7 @@ test('a failed eligibility load still leaves Refresh, and Try again loads the ro
 	await ctx.request.post(`/api/tables/${gameID}/end-scene`, { data: { record_line: 'The scene closes.' } });
 
 	const page = await ctx.newPage();
+	await withoutSentEligibility(page);
 	let fail = true;
 	await page.route('**/plan-eligibility', (route) =>
 		fail ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }) : route.continue(),
@@ -313,5 +316,70 @@ test('row 13: no help row', async ({ browser }) => {
 
 	await expect(page.getByRole('button', { name: /^Spread Rumors/ })).toBeVisible();
 	await expect(page.getByRole('button', { name: HELP })).toHaveCount(0);
+	await ctx.close();
+});
+
+// The twelve forms are part of the table page (plans/registry.ts), so a tapped row draws its form with its
+// code held back. The tap also asks for that plan's panel, behind the form (plans/ReadPanelAhead.svelte),
+// and for no other: had an earlier tap, or the page itself, fetched a plan's panel, its own row would have
+// nothing left to ask for. The page is told all twelve plans may be prepared, so that a form that became a
+// download of its own again fails here, whichever plan's it is.
+test('a plan row draws its form with code held back, and asks for that plan’s panel', async ({ browser }) => {
+	const { gameID } = await seedAtPostScene();
+	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	await ctx.request.post('/api/dev/login?username=alice');
+	await playTurnScene(ctx.request, gameID);
+	const page = await ctx.newPage();
+	await page.route(/\/api\/tables\/\d+\/state$/, async (route) => {
+		const response = await route.fetch();
+		const body = await response.json();
+		const answers = body.row_state.plan_eligibility;
+		for (const { plan_type, category } of answers.ineligible) {
+			answers.eligible.push({ plan_type, category, delay: 1, target_row: 2, finale_bonus: false, rank_mark: '' });
+		}
+		answers.ineligible = [];
+		await route.fulfill({ response, json: body });
+	});
+	await visitTable(page, gameID);
+	const rows = page.locator('.prep-rows .plan-row');
+	await expect(rows).toHaveCount(12);
+	await page.waitForLoadState('networkidle');
+
+	let release!: () => void;
+	const held = new Promise<void>((done) => (release = done));
+	const asked: string[] = [];
+	await page.route(/\/_app\/immutable\/.+\.js$/, async (route) => {
+		const response = await route.fetch();
+		const body = await response.text();
+		asked.push(body);
+		await held;
+		await route.fulfill({ response, body });
+	});
+	// A tap's requests arrive together; wait for them all, so none is counted as the next row's.
+	const settled = () => {
+		let last = -1;
+		const unchanged = () => last === (last = asked.length);
+		return expect.poll(unchanged, { intervals: [300] }).toBe(true);
+	};
+	let seekRows = 0;
+	for (let i = 0; i < 12; i++) {
+		// The row's own head: an open row has more inside it (About this plan).
+		const head = rows.nth(i).locator('.row-head').first();
+		const before = asked.length;
+		await head.click();
+		await expect(rows.nth(i).locator('.plan-form')).toBeVisible();
+		await settled();
+		const fetched = asked.slice(before);
+		const name = await head.innerText();
+		expect(fetched.length, `${name}: its panel asked for`).toBeGreaterThan(0);
+		if (/Seek Answers/i.test(name)) {
+			seekRows++;
+			// Words of Seek Answers' panel, to find it among chunk names that are hashes.
+			expect(fetched.some((code) => code.includes('Restate your methods of research'))).toBe(true);
+		}
+	}
+	expect(seekRows).toBe(1);
+	release();
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
 	await ctx.close();
 });

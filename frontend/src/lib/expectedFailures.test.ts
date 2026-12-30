@@ -119,6 +119,11 @@ describe('declaring', () => {
 			/\/api\/tables\/\d{0,}$/,
 			/\/api\/(?:tables)$/,
 			/\/api\/tables\/(\d+)$/,
+			// A chunk is declared by its whole name, never as any chunk.
+			/\/_app\/immutable\/chunks\/.+\.js$/,
+			/\/_app\/immutable\/chunks\/[\w-]+\.js$/,
+			/\/_app\/immutable\/chunks\/abc.js$/,
+			/\/_app\/immutable\/$/,
 		])
 			refused(path);
 	});
@@ -139,6 +144,7 @@ describe('declaring', () => {
 				{ status: 409, path: /\/api\/tables\/\d+\/shake-up\/(pick|commit)$/ },
 				{ status: 409, path: /\/api\/tables\/\d+\/laws$/ },
 				{ status: 500, path: /\/api\/plans\/\d+\/war-state$/ },
+				{ status: 'aborted', path: /^\/_app\/immutable\/chunks\/D-HW_9b\.js$/ },
 			),
 		).not.toThrow();
 	});

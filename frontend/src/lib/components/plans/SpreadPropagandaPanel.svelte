@@ -1,10 +1,10 @@
 <!-- SpreadPropagandaPanel.svelte
-  Prep + resolve UI for the Spread Propaganda plan.
+  Resolve UI for the Spread Propaganda plan.
   Resolve flow: pre-roll narration → dice roll → make/mar choices → complete.
   The make's artifact step also carries a short narration of the changes society
   undergoes (book p.58) — one step, no extra gate.
 
-  This panel is the frame. Each step's UI lives in `propaganda/`: PrepForm, PreRoll,
+  This panel is the frame. Each step's UI lives in `propaganda/`: PreRoll,
   PickOptions and AfterChoices (CreateArtifact, GivePeer, BreakSelf). The frame picks the
   open step and works out the facts several steps read (`propagandaScene`, handed to each);
   it keeps the error line ResolvingCard draws, and each step its own picks and typed text.
@@ -19,14 +19,13 @@
 	import { diceNotYetLanded } from '#lib/plans/difficulty.js';
 	import type { PlanPanelProps } from './types';
 
-	import PrepForm from './propaganda/PrepForm.svelte';
 	import PreRoll from './propaganda/PreRoll.svelte';
 	import PickOptions from './propaganda/PickOptions.svelte';
 	import AfterChoices from './propaganda/AfterChoices.svelte';
 	import { BUFFET_TABS, propagandaBody, propagandaScene, propagandaStep } from './propaganda/shared';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
-	let { ctx, plan = null, mode }: PlanPanelProps = $props();
+	let { ctx, plan = null }: PlanPanelProps = $props();
 
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
@@ -34,15 +33,13 @@
 	const plans = $derived(ctx.plans);
 	const rollOutcome = $derived(ctx.rollOutcome);
 
-	const scene = $derived(plan && mode !== 'prep' ? propagandaScene(ctx, plan) : null);
+	const scene = $derived(plan ? propagandaScene(ctx, plan) : null);
 	// The error line ResolvingCard draws, filed under the step that sent it, so it is not drawn over the
 	// next, however late the answer (#lib/plans/stepLine).
 	const line = new StepLine(() => `${plan?.id}:${scene ? propagandaStep(scene) : ''}`);
 </script>
 
-{#if mode === 'prep'}
-	<PrepForm {ctx} />
-{:else if plan && scene}
+{#if plan && scene}
 	{@const body = propagandaBody(scene, rollOutcome)}
 	<ResolvingCard {plan} {players} error={line.text} showNotes={false} step={body}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />

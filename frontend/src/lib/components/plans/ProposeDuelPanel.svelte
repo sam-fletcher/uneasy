@@ -1,5 +1,5 @@
 <!-- ProposeDuelPanel.svelte
-  Prep + resolve UI for Propose Duel (Tier 3, Esteem, delay 5).
+  Resolve UI for Propose Duel (Tier 3, Esteem, delay 5).
 
   Resolution is driven by resolution_data.duel_phase:
     setup    — who duels (a peer; main character by default) + a single
@@ -9,8 +9,7 @@
     roll     — standard dice roll with accumulated bout dice pre-loaded.
     done     — stakes claimed; the plan resolves itself (no Complete step).
 
-  This panel is a dispatcher. The per-phase UI lives in `duel/`: PrepForm,
-  SetupPhase, BoutsPhase, RollPhase. The parent owns the duel-state fetch, WS
+  This panel is a dispatcher. The per-phase UI lives in `duel/`: SetupPhase, BoutsPhase, RollPhase. The parent owns the duel-state fetch, WS
   subscription, and shared identity/derivation work; children get slices +
   onPlansChanged + (where needed) an onRefresh callback that re-runs
   `getDuelState`.
@@ -30,7 +29,6 @@
 	import { DUEL_BUFFET } from '#lib/plans/buffets.js';
 	import { parseResolutionData, pendingAimSettler } from './shared';
 
-	import PrepForm from './duel/PrepForm.svelte';
 	import SetupPhase from './duel/SetupPhase.svelte';
 	import OwnSettled from './shared/OwnSettled.svelte';
 	import BoutsPhase from './duel/BoutsPhase.svelte';
@@ -183,9 +181,7 @@
 	<PlayerName {players} id={playerID} />{#if peer != null}'s <AssetName name={peer.name} id={peer.id} />{/if}
 {/snippet}
 
-{#if mode === 'prep'}
-	<PrepForm {ctx} />
-{:else if plan}
+{#if plan}
 	<ResolvingCard {plan} {players} error={stepError} step={body}>
 		<!-- Setup is a finished step once the bouts begin, and carries what it settled: the
 		     pairing, as plain text (the set piece is for the setup step itself). Owner

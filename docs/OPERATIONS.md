@@ -201,6 +201,8 @@ A player who kept the table open while a new build deployed can see two things:
   gone, and the SPA fallback answers any unknown path with `index.html` and a
   200, so a missing asset never 404s. To confirm, fetch the asset with `curl -sI`
   and compare its `content-length` with `/`'s: equal means it was the fallback.
+  A plan panel whose code is gone says so and offers **Reload the page**; the
+  preparation forms are part of the table page, so they are unaffected.
 - **A "Failed to fetch" banner**: the first request after the tab comes back
   reused a connection the deploy closed.
 

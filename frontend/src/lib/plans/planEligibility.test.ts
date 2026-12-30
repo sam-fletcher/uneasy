@@ -122,6 +122,61 @@ describe('the eligibility loader', () => {
 	});
 });
 
+describe('answers the row state brought', () => {
+	const inputs = 'plans and tokens';
+
+	it('stay when a later row state comes without them, and are checked in silence', async () => {
+		const { calls, shown, loader } = setup();
+		loader.keep(answer('sent'), inputs);
+		void loader.ask(inputs);
+		expect(tag(shown)).toBe('sent');
+		calls[0].reject(new Error('down'));
+		await tick();
+		expect(tag(shown)).toBe('sent');
+		expect(shown.error).toBe('');
+
+		void loader.ask(inputs);
+		calls[1].resolve(answer('fresh'));
+		await tick();
+		expect(tag(shown)).toBe('fresh');
+	});
+
+	it('are asked for out loud when what they were computed from has changed', async () => {
+		const { calls, shown, loader } = setup();
+		loader.keep(answer('sent'), inputs);
+		void loader.ask('a plan fell through');
+		calls[0].reject(new Error('down'));
+		await tick();
+		expect(shown.error).toBe('down');
+	});
+
+	it('beat a request still in flight', async () => {
+		const { calls, shown, loader } = setup();
+		void loader.load();
+		loader.keep(answer('sent'), inputs);
+		calls[0].resolve(answer('older, late'));
+		await tick();
+		expect(tag(shown)).toBe('sent');
+	});
+
+	it('are not taken again once their step is left', async () => {
+		const { calls, shown, loader } = setup();
+		const old = answer("the last step's");
+		loader.keep(old, inputs);
+		loader.reset();
+		loader.keep(old, 'the new step'); // the old row state, still in the page
+		expect(shown.data).toBeNull();
+		void loader.ask('the new step');
+		calls[0].reject(new Error('down'));
+		await tick();
+		expect(shown.error).toBe('down');
+
+		loader.keep(answer("this step's"), 'the new step');
+		expect(tag(shown)).toBe("this step's");
+		expect(shown.error).toBe('');
+	});
+});
+
 describe('what makes the answers stale within a step', () => {
 	const base = {
 		plans: [{ id: 5, status: 'pending' as const }],

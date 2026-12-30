@@ -1,8 +1,7 @@
 <!-- SeekAnswersPanel.svelte
-  Prep + resolve UI for Seek Answers (Tier 1, Knowledge).
+  Resolve UI for Seek Answers (Tier 1, Knowledge).
 
   Flow:
-  - Prep: notes textarea (required).
   - Resolve: dice roll → pick option counts (repeatable, total = dice result)
     → submit via makeChoice → fill a sub-form per pick (break_resource,
     reveal_secret, declare_truth, ask_question) → complete. ask_question is a
@@ -15,7 +14,7 @@
   in (difficulty − result) of their OWN resources; that penalty sub-flow blocks
   completion until satisfied.
 
-  This panel is the frame. Each step's UI lives in `seek/`: PrepForm, PreRoll,
+  This panel is the frame. Each step's UI lives in `seek/`: PreRoll,
   PickOptions, AnswerQuestion and AfterChoices (which holds the sub-steps: BreakResource,
   RevealSecret, DeclareTruth, AskQuestion, MarPenalty). The frame picks the open step,
   works out the facts several steps read (`seekScene`, handed to each), and keeps what
@@ -33,7 +32,6 @@
 	import PlanDifficulty from './shared/PlanDifficulty.svelte';
 	import { diceNotYetLanded } from '#lib/plans/difficulty.js';
 
-	import PrepForm from './seek/PrepForm.svelte';
 	import PreRoll from './seek/PreRoll.svelte';
 	import PickOptions from './seek/PickOptions.svelte';
 	import AnswerQuestion from './seek/AnswerQuestion.svelte';
@@ -44,7 +42,7 @@
 	import { parseResolutionData } from './shared';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
-	let { ctx, plan = null, mode }: PlanPanelProps = $props();
+	let { ctx, plan = null }: PlanPanelProps = $props();
 
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
@@ -52,7 +50,7 @@
 	const plans = $derived(ctx.plans);
 	const rollOutcome = $derived(ctx.rollOutcome);
 
-	const scene = $derived(plan && mode !== 'prep' ? seekScene(ctx, plan, (id) => secretCounts?.known(id) ?? 0) : null);
+	const scene = $derived(plan ? seekScene(ctx, plan, (id) => secretCounts?.known(id) ?? 0) : null);
 	// The error line ResolvingCard draws, filed under the step that sent it, so it is not drawn over the
 	// next, however late the answer (#lib/plans/stepLine).
 	const line = new StepLine(() => `${plan?.id}:${scene ? seekStep(scene) : ''}`);
@@ -83,9 +81,7 @@
 	const secretCounts = useSecretCounts();
 </script>
 
-{#if mode === 'prep'}
-	<PrepForm {ctx} />
-{:else if plan && scene}
+{#if plan && scene}
 	<ResolvingCard {plan} {players} error={line.text} step={body}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 		<!-- How hard the roll is, for everyone, until the dice land. -->

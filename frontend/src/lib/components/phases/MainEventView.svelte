@@ -871,6 +871,7 @@
 					{isFocusPlayer}
 					focusPlayerID={game.focus_player_id}
 					prepEnabled={rowState?.kind === 'post_scene_action'}
+					sentEligibility={rowState?.plan_eligibility ?? null}
 					suppressPrep={delayRevealActive}
 					{rollActive}
 					{rollOutcome}

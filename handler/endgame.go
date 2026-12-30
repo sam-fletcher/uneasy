@@ -99,6 +99,9 @@ func SetEndgameMode(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			model.EventEndgameModeSet,
 			model.EndgameModeSetPayload{Mode: mode},
 		)
+		// The mode changes what may be prepared, and the preparation step's row
+		// state carries that (fillPlanEligibility): a page asks for nothing itself.
+		broadcastRowState(r.Context(), s.Q, manager, game.ID)
 		respond(w, http.StatusOK, map[string]any{"mode": mode})
 	}
 }

@@ -1,5 +1,5 @@
 <!-- HostFestivityPanel.svelte
-  Prep + resolve UI for Host Festivity (Tier 3, Esteem, delay 6).
+  Resolve UI for Host Festivity (Tier 3, Esteem, delay 6).
 
   There are no phases or turns. While the plan is resolving, the event is one
   open stretch of socializing: guests roll/opt-out and pick a make/mar option,
@@ -14,8 +14,7 @@
   activeRoll/rollOutcome props. Once the roll resolves, the guest submits a
   make/mar choice through /guest-choice (or /challenge-duel for duels).
 
-  This panel is a dispatcher. Role-specific UI lives in `festivity/`: PrepForm,
-  GuestList, ChallengeBanner, SocializingTurn, InsistFlow, HostChoosing. The
+  This panel is a dispatcher. Role-specific UI lives in `festivity/`: GuestList, ChallengeBanner, SocializingTurn, InsistFlow, HostChoosing. The
   parent owns the `fest` derivation, the active-roll-fallback fetch, and the WS
   subscription; children get slices + `onPlansChanged`.
 -->
@@ -36,7 +35,6 @@
 	import { whileYouWaitHeading } from '#lib/table/stepHeading.js';
 	import { FESTIVITY_LABEL } from '#lib/plans/stepLabels/host_festivity.js';
 
-	import PrepForm from './festivity/PrepForm.svelte';
 	import Buffet from './shared/Buffet.svelte';
 	import GuestList from './festivity/GuestList.svelte';
 	import ChallengeBanner from './festivity/ChallengeBanner.svelte';
@@ -58,7 +56,7 @@
 	import AsPlayer from './shared/AsPlayer.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 
-	let { ctx, plan = null, mode }: PlanPanelProps = $props();
+	let { ctx, plan = null }: PlanPanelProps = $props();
 
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
@@ -306,9 +304,7 @@
 	</div>
 {/snippet}
 
-{#if mode === 'prep'}
-	<PrepForm {ctx} />
-{:else if plan}
+{#if plan}
 	<ResolvingCard {plan} {players}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 

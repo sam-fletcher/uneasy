@@ -43,9 +43,11 @@ Components:
   - **`phases/`** — one view per game phase, plus `phases/prologue/` and
     `phases/shakeup/` for those phases' own widgets.
   - **`plans/`** — one panel per Main Event plan type, with `registry.ts`
-    mapping plan type to panel, `shared.ts` for helpers that cross plans, and
-    a subfolder per plan (or group of plans) that needs its own sub-components.
-    The panel is the frame that picks the open step; each step is a component.
+    mapping plan type to its preparation form and its panel, `shared.ts` for
+    helpers that cross plans, and a subfolder per plan (or group of plans) that
+    needs its own sub-components. The panel is the frame that picks the open
+    step; each step is a component. The form (`PrepForm.svelte`, in the plan's
+    subfolder) is not one of the panel's steps: it is part of the table page.
   - **`chat/`**, **`table/`**, **`peek/`**, **`profile/`**, **`roll/`**,
     **`home/`** — the components of the chat panel, the table page's chrome,
     asset peeks, the profile page, the dice sheet and the home page.

@@ -96,7 +96,7 @@ still, and someone else's step rises already grey. The timings are in
   the tap goes out. With nothing providing it, nothing rises: the Shake-Up's
   cell mounting, and every view a new phase brings, arrive still.
 - **A body drawn after its panel** (a plan panel still `Loading…`, the plan rows
-  waiting on eligibility) takes the answer from when the panel arrived
+  when the panel had to ask for them) takes the answer from when the panel arrived
   (`StepRise.later`). A card's `Loading…`, the eligibility wait and Refresh stay
   still; so do the rows (one box, with the help row above them) if Refresh has
   been opened meanwhile. A takeover whose code isn't loaded yet rises with

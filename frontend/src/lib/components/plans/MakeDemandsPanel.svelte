@@ -1,10 +1,7 @@
 <!-- MakeDemandsPanel.svelte
-  Prep + resolve UI for the Make Demands plan (Tier 3, Power, variable delay).
+  Resolve UI for the Make Demands plan (Tier 3, Power, variable delay).
 
   Flow:
-  - Prep: pick a target plan from the public record. The demand lands on
-    the target's row, slotted in immediately before it (so it resolves
-    first within the row); the picker shows that to the preparer.
   - Resolve: the demander's narration (why they want control, how they are taking it)
     → dice roll → make→draft picker (alternating between demander and
     target-plan preparer, higher power-rank picks first); mar→counter-demand
@@ -14,8 +11,7 @@
   rendered on the *target* plan via TargetPlanDemandOverlay. This panel only
   handles the demand plan's own resolution UI.
 
-  This panel is the frame. Each step's UI lives in `demand/` beside the overlay: PrepForm,
-  Narrate, DraftPicker, CounterDemand and CompleteDemand. The frame picks the open step and works out
+  This panel is the frame. Each step's UI lives in `demand/` beside the overlay: Narrate, DraftPicker, CounterDemand and CompleteDemand. The frame picks the open step and works out
   the facts several steps read (`demandScene`, handed to each); it keeps the error line
   ResolvingCard draws.
 -->
@@ -30,7 +26,6 @@
 	import Buffet from './shared/Buffet.svelte';
 	import { DEMANDER_SLOT, TARGET_SLOT, demandBuffet } from '#lib/plans/buffets.js';
 
-	import PrepForm from './demand/PrepForm.svelte';
 	import Narrate from './demand/Narrate.svelte';
 	import DraftPicker from './demand/DraftPicker.svelte';
 	import CounterDemand from './demand/CounterDemand.svelte';
@@ -40,14 +35,14 @@
 	import { ownRoll } from '#lib/plans/stepLabel.js';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
-	let { ctx, plan = null, mode }: PlanPanelProps = $props();
+	let { ctx, plan = null }: PlanPanelProps = $props();
 
 	const players = $derived(ctx.players);
 	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const rollOutcome = $derived(ctx.rollOutcome);
 
 	const narrating = $derived(plan != null && demandNarrationOpen(plan, ownRoll(plan, ctx.activeRoll)));
-	const scene = $derived(plan && mode !== 'prep' ? demandScene(ctx, plan) : null);
+	const scene = $derived(plan ? demandScene(ctx, plan) : null);
 
 	// The error line ResolvingCard draws, filed under the step it was sent from, so it goes when the table
 	// moves on, however late the answer or the news (#lib/plans/stepLine). Each pick of the draft is a step.
@@ -61,9 +56,7 @@
 	const body = $derived(demandBody(narrating, rollOutcome));
 </script>
 
-{#if mode === 'prep'}
-	<PrepForm {ctx} />
-{:else if plan && scene}
+{#if plan && scene}
 	{@const targetPlan = scene.targetPlan}
 
 	<ResolvingCard {plan} {players} error={line.text} step={body}>

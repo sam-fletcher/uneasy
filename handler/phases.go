@@ -433,6 +433,7 @@ func (out *gameStateReads) loadPhaseSpecific(ctx context.Context, q *dbgen.Queri
 			out.rowStateErr = err
 			return
 		}
+		fillPlanEligibility(ctx, q, &rs, &game)
 		out.rowState, out.rowStateOK = rs, true
 	}
 }

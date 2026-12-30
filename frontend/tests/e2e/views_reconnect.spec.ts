@@ -27,7 +27,16 @@ import {
 	selectStakes,
 } from './helpers/propose_duel';
 import { playTurnScene } from './helpers/turn_scene';
-import { bringBack, cutSocket, failableReads, failNext, holdReads, openSockets, watchSockets } from './helpers/sockets';
+import {
+	bringBack,
+	cutSocket,
+	failableReads,
+	failNext,
+	holdReads,
+	openSockets,
+	watchSockets,
+	withoutSentEligibility,
+} from './helpers/sockets';
 
 // What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
 test.use({ passRollSheets: true });
@@ -689,8 +698,7 @@ test('a war that fell through while the socket was down shows as attempted on th
 	await expect(war).not.toContainText('Attempted');
 
 	// Declared and voted past row 13 with her phone asleep: the plan is cancelled, the turn stays hers, and
-	// the row is where it was. Read again two ways: the plans are in the reload key (lib/plans/planEligibility), and
-	// the page's own announcement asks. Red only with both gone.
+	// the row is where it was. The row state she comes back to brings the new answers.
 	await cutSocket(alice);
 	await declareWar(g);
 	await revealFaces(g, { alice: 6, bob: 6 });
@@ -705,13 +713,14 @@ test('a war that fell through while the socket was down shows as attempted on th
 
 // ── Preparing a plan ──────────────────────────────────────────────────────────
 // A resync hands the page a new game and row state with the same row and focus player in them. Nothing
-// about the step has changed, so the open row and the picks in its form stay; the eligibility answers are
-// read again behind them.
+// about the step has changed, so the open row and the picks in its form stay; the row state brings the
+// eligibility answers again behind them.
 
-/** Counts the eligibility reads, and every time the panel says it is checking once the spec starts counting. */
+/** Counts the reads of the table, which bring the eligibility answers, and every time the panel says it is
+ *  checking once the spec starts counting. */
 async function watchEligibility(page: Page) {
 	const seen = { reads: 0 };
-	page.on('response', (r) => void (/\/plan-eligibility$/.test(r.url()) && seen.reads++));
+	page.on('response', (r) => void (/\/api\/tables\/\d+\/state$/.test(r.url()) && seen.reads++));
 	await page.addInitScript(() => {
 		const w = window as unknown as { __checkingSeen: number };
 		w.__checkingSeen = 0;
@@ -791,7 +800,10 @@ test('a phone that wakes mid-preparation keeps a courtiers form’s target', asy
 });
 
 test('an eligibility read that fails on waking leaves the rows and the open form', async ({ browser }) => {
-	const t = await warFormOnAPhone(browser, (page) => failableReads(page, /\/plan-eligibility$/));
+	const t = await warFormOnAPhone(browser, async (page) => {
+		await withoutSentEligibility(page);
+		await failableReads(page, /\/plan-eligibility$/);
+	});
 	await cutSocket(t.alice);
 	await failNext(t.alice, 1);
 	await bringBack(t.alice);
@@ -803,11 +815,57 @@ test('an eligibility read that fails on waking leaves the rows and the open form
 	await expect(t.alice.getByRole('button', { name: 'Try again' })).toHaveCount(0);
 });
 
+// The step brought its answers, and the read on waking comes back without them: the server's eligibility
+// queries failed and the rest of /state did not.
+test('a wake whose row state has no answers keeps the rows and the open form', async ({ browser }) => {
+	let stripped = false;
+	const t = await warFormOnAPhone(browser, async (page) => {
+		await withoutSentEligibility(page, () => stripped);
+		await failableReads(page, /\/plan-eligibility$/);
+	});
+	stripped = true;
+	// Every one of its own asks fails too, as the server that left them off would refuse them: the wake
+	// makes more than one, and a later success would tidy the first one's failure away.
+	await failNext(t.alice, 99);
+	await napAndWake(t.alice, t.eligibility.seen);
+	await expect.poll(() => t.alice.evaluate(() => window.__failLeft), { timeout: 15_000 }).toBeLessThan(99);
+	await afterTwoFrames(t.alice);
+	await expect(t.war).toHaveAttribute('aria-expanded', 'true');
+	await expect(t.enemy).toHaveAttribute('aria-pressed', 'true');
+	await expect(t.motive).toHaveValue('The border.');
+	await expect(t.alice.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+	expect(await t.eligibility.checking()).toBe(0);
+});
+
+test('the answers one player’s step came with are not shown on the next player’s', async ({ browser }) => {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	await runScene(g);
+	let stripped = false;
+	const carol = await sleeper(g.ctx.carol, g.gameID, async (page) => {
+		await withoutSentEligibility(page, () => stripped);
+		// Held, so the rows can only be ones the page already had.
+		await page.route(/\/plan-eligibility$/, () => {});
+	});
+	const rows = carol.locator('.prep-rows');
+	await expect(rows).toBeVisible();
+
+	stripped = true;
+	const passed = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/refresh-assets`, { data: { asset_ids: [] } });
+	expect(passed.ok(), await passed.text()).toBeTruthy();
+	await expect(rows).toHaveCount(0, { timeout: 15_000 });
+	await playTurnScene(g.ctx.bob.request, g.gameID);
+	await expect(carol.getByText('Checking eligibility…')).toBeVisible({ timeout: 15_000 });
+	await expect(rows).toHaveCount(0);
+	await carol.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('an eligibility read that failed is tried again when the phone wakes', async ({ browser }) => {
 	const g = await seedWarGame(browser, PHONE);
 	track(g.gameID);
 	await runScene(g);
 	const alice = await sleeper(g.ctx.alice, g.gameID, async (page) => {
+		await withoutSentEligibility(page);
 		await failableReads(page, /\/plan-eligibility$/);
 		await page.addInitScript(() => void (window.__failLeft = 1));
 	});

@@ -135,3 +135,22 @@ export async function mutableSocket(page: Page) {
 	};
 }
 export type Mute = Awaited<ReturnType<typeof mutableSocket>>;
+
+/** Row states reach this page without what may be prepared (`plan_eligibility`), as when the server could not
+ *  read it, so the preparation step asks for its own. Install before `goto`. */
+export async function withoutSentEligibility(page: Page, when: () => boolean = () => true): Promise<void> {
+	await page.route(/\/api\/tables\/\d+\/state$/, async (route) => {
+		const response = await route.fetch();
+		const body = await response.json();
+		if (when()) delete body.row_state?.plan_eligibility;
+		await route.fulfill({ response, json: body });
+	});
+	await page.routeWebSocket(/\/ws(\?.*)?$/, (socket) => {
+		const server = socket.connectToServer();
+		server.onMessage((message) => {
+			const frame = JSON.parse(String(message));
+			for (const e of frame.payload?.events ?? [frame]) if (when()) delete e.payload?.row_state?.plan_eligibility;
+			socket.send(JSON.stringify(frame));
+		});
+	});
+}

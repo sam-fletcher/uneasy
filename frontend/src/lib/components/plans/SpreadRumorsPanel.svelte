@@ -1,8 +1,6 @@
 <!-- SpreadRumorsPanel.svelte
-  Prep + resolve UI for Spread Rumors (Tier 1, Esteem).
+  Resolve UI for Spread Rumors (Tier 1, Esteem).
 
-  Prep: target asset (any asset at the table) + the rumor text (a DRAFT, and
-    optionally kept secret for now).
   Pre-roll: the preparer states the rumor and how it is spreading; the server
     posts it for the table and only then opens the roll. Stating a secret rumor
     makes it public.
@@ -17,7 +15,7 @@
   rumor that spreads about the preparer instead), then pick options — all aimed
   at the preparer's main character, which is the counter-rumor's subject.
 
-  This panel is the frame. Each step's UI lives in `rumors/`: PrepForm, StateRumor,
+  This panel is the frame. Each step's UI lives in `rumors/`: StateRumor,
   CounterRumor, TakeConsent, TakeAssets, PickOptions, AfterChoices. The frame draws
   the rumor as the table has it, picks which step is open, and keeps what has to
   outlive a step: the picks (the picker is off screen during the take-asset screen
@@ -38,7 +36,6 @@
 	import PlanDifficulty from './shared/PlanDifficulty.svelte';
 	import { diceNotYetLanded } from '#lib/plans/difficulty.js';
 
-	import PrepForm from './rumors/PrepForm.svelte';
 	import StateRumor from './rumors/StateRumor.svelte';
 	import CounterRumor from './rumors/CounterRumor.svelte';
 	import TakeConsent from './rumors/TakeConsent.svelte';
@@ -49,7 +46,7 @@
 	import { rumorBody, rumorScene } from './rumors/shared';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
-	let { ctx, plan = null, mode }: PlanPanelProps = $props();
+	let { ctx, plan = null }: PlanPanelProps = $props();
 
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
@@ -112,9 +109,7 @@
 	});
 </script>
 
-{#if mode === 'prep'}
-	<PrepForm {ctx} />
-{:else if plan}
+{#if plan}
 	{@const scene = rumorScene(ctx, plan, srData)}
 	{@const pendingConsent = srData.pending_take_consent ?? null}
 	{@const choicesDone = hasCommittedChoices}

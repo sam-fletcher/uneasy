@@ -72,8 +72,9 @@ path, in that test, `times` times (default 1). `status: 'aborted'` is for
 `console.error` the app wrote. A declared failure that never comes fails the
 test, even after `deleteGame`. The path is matched against the URL's path alone
 and must name one route: `/api/` to `$`, with only literal text, `\d+` for an id and
-`(a|b)` for a choice of words. Anything else (an optional part, a wildcard) is
-refused when declared.
+`(a|b)` for a choice of words; or one code chunk by its whole name
+(`/_app/immutable/chunks/<hash>.js`). Anything else (an optional part, a wildcard)
+is refused when declared.
 
 - The method isn't matched: a GET and a PATCH on one path look the same.
 - Overlapping declarations are used up in the order they were declared.
