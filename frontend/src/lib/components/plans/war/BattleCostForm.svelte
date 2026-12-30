@@ -177,12 +177,14 @@
 	async function submit() {
 		if (!current || busy || !onSubmit) return;
 		busy = true;
+		const paid = JSON.stringify(current);
 		// Terms typed for a peace proposal stay saved when a battle cost is what was paid.
-		const sent = current.kind === 'peace' ? peaceTerms.sending() : null;
+		const sent = current.kind === 'peace' ? peaceTerms.sendingUnlessEdited() : null;
 		try {
 			await onSubmit(current);
 			sent?.();
-			reset();
+			// The parent has the table again by now, so what is picked may be the next payment's.
+			if (JSON.stringify(current) === paid) reset();
 		} catch {
 			// The parent's handler has already said what went wrong (it throws so that the form is not reset): the
 			// form keeps what was picked. Left uncaught it was a rejection nothing handled.

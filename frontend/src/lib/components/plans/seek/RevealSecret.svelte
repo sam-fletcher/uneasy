@@ -9,6 +9,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { getSeekRevealMarks, revealSecret, type Plan } from '#lib/api/index.js';
 	import { afterFailedMove } from '#lib/plans/stepError.js';
+	import type { SentMove } from '#lib/plans/unansweredMove.svelte.js';
 	import { SECRET_READ_EVENTS } from '#lib/ws.js';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
@@ -89,9 +90,10 @@
 		if (rsBusy || picked == null) return;
 		rsBusy = true;
 		error = '';
+		let move: SentMove | undefined;
 		try {
 			const assetID = picked;
-			const step = drafts.owed.reveal.sent(
+			move = drafts.owed.reveal.send(
 				scene.done.reveal,
 				assetID,
 				() => {
@@ -99,13 +101,12 @@
 				},
 				{ compared: true },
 			);
-			const { done } = await revealSecret(p.id, assetID, step);
-			drafts.owed.reveal.answered(done);
-			drafts.rsAssetID = null;
+			const { done } = await revealSecret(p.id, assetID, move.step);
+			move.taken(done);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not reveal secret.';
-			drafts.owed.reveal.failed(e);
+			move?.failed(e);
 			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			rsBusy = false;

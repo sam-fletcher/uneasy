@@ -17,7 +17,8 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { hostMakeDraft as draft } from '#lib/festivityDraft.svelte.js';
+	import { hostMakeDraft as draft, hostMakeStatus as status } from '#lib/festivityDraft.svelte.js';
+	import type { SentMove } from '#lib/plans/unansweredMove.svelte.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import '#lib/components/shared/actionButton.css';
 	import Chip from '#lib/components/shared/Chip.svelte';
@@ -41,7 +42,7 @@
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { useSavedTextOwner } from '#lib/savedText.svelte.js';
-	import { afterFailedMove } from '#lib/plans/stepError.js';
+	import { afterFailedMove, isRefusal } from '#lib/plans/stepError.js';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 
@@ -118,9 +119,14 @@
 		});
 	});
 
-	let hostPickerBusy = $state(false);
-	// Filed under the count of makes taken, so it goes once one lands (#lib/plans/stepLine).
-	const line = new StepLine(() => `${plan.id}:${taken}`);
+	// One Make is out at a time. That is held outside the card, which a copy rebuilds (plans/moveStatus).
+	const moveKey = $derived(String(plan.id));
+	const busy = $derived(status.busy(moveKey));
+	// A refusal speaks of the table as it was, so it stays with this component (gone with a rebuild, or while
+	// a guest's roll takes the card off) and goes once a Make lands (#lib/plans/stepLine). The line of an
+	// answer that never came stays while its Make is owed, so it is kept outside (plans/moveStatus).
+	const refusal = new StepLine(() => `${plan.id}:${taken}`);
+	const line = $derived(refusal.text || status.line(moveKey));
 
 	// Whether the picked make has its required sub-input filled in — mirrors the
 	// per-choice checks in submitHostChoice so the button stays disabled (the
@@ -153,11 +159,12 @@
 
 	async function submitHostChoice() {
 		const hostPickedChoice = draft.picked;
-		if (hostPickerBusy || !hostPickedChoice) return;
-		hostPickerBusy = true;
-		line.text = '';
-		// Taken before the request: the echo can move the card on before the reply.
-		const sent = draft.sending();
+		const key = moveKey;
+		if (!hostPickedChoice || !status.start(key)) return;
+		refusal.text = '';
+		let move: SentMove | undefined;
+		// Set once the page has this Make: a failure heard after that has nothing to say.
+		let landed = false;
 		try {
 			const body: {
 				choice: string;
@@ -172,11 +179,11 @@
 			} = { choice: hostPickedChoice };
 			if (draft.picked === 'challenge_duel') {
 				if (draft.duelTargetID == null) {
-					line.text = 'Pick someone to challenge.';
+					refusal.text = 'Pick someone to challenge.';
 					return;
 				}
 				if (!draft.duelPlace.trim()) {
-					line.text = 'Describe the location of the duel.';
+					refusal.text = 'Describe the location of the duel.';
 					return;
 				}
 				body.target_player_id = draft.duelTargetID;
@@ -185,14 +192,14 @@
 			}
 			if (draft.picked === 'spread_rumor') {
 				if (!draft.rumor.trim()) {
-					line.text = 'Enter the rumor.';
+					refusal.text = 'Enter the rumor.';
 					return;
 				}
 				body.rumor_text = draft.rumor.trim();
 			}
 			if (draft.picked === 'introduce_peer') {
 				if (!draft.peerName.trim() || !draft.peerMarginalia.trim()) {
-					line.text = 'Name the new peer, with one marginalia.';
+					refusal.text = 'Name the new peer, with one marginalia.';
 					return;
 				}
 				body.peer_name = draft.peerName.trim();
@@ -200,30 +207,39 @@
 			}
 			if (draft.picked === 'take_center_peer') {
 				if (draft.assetID == null) {
-					line.text = 'Pick a centered peer.';
+					refusal.text = 'Pick a centered peer.';
 					return;
 				}
 				// A draft peer travels as draft_id; a real one as asset_id.
 				const pick = centeredPeerPick(fest, draft.assetID);
 				if (pick == null) {
-					line.text = 'That peer is no longer available.';
+					refusal.text = 'That peer is no longer available.';
 					return;
 				}
 				Object.assign(body, pick);
 			}
-			const step = draft.unanswered.sent(taken, body, draft.sendingUnlessEdited(), {
-				draft: draft.wordsOf(body.choice),
-			});
-			const { done } = await hostChoice(plan.id, { ...body, step });
-			draft.unanswered.answered(done);
-			sent();
+			// Taken before the request: the echo can move the card on before the reply.
+			const clear = draft.sendingUnlessEdited();
+			// Run once, when the count or the answer shows the Make: its line goes with what was sent.
+			const taking = () => {
+				landed = true;
+				clear();
+				status.clear(key);
+			};
+			move = draft.unanswered.send(taken, body, taking, { draft: draft.wordsOf(body.choice) });
+			const { done } = await hostChoice(plan.id, { ...body, step: move.step });
+			move.taken(done);
 			onPlansChanged();
 		} catch (e) {
-			line.text = e instanceof Error ? e.message : 'Could not take the make.';
-			draft.unanswered.failed(e);
+			move?.failed(e);
+			if (!landed) {
+				const text = e instanceof Error ? e.message : 'Could not take the make.';
+				if (isRefusal(e)) refusal.text = text;
+				else status.fail(key, text);
+			}
 			await afterFailedMove(e, onPlansChanged);
 		} finally {
-			hostPickerBusy = false;
+			status.end(key);
 		}
 	}
 </script>
@@ -292,7 +308,7 @@
 				assetType="peer"
 				bind:name={draft.peerName}
 				bind:marginalia={draft.peerMarginalia}
-				disabled={hostPickerBusy}
+				disabled={busy}
 				forOther={peerForOther}
 			/>
 		{:else if draft.picked === 'take_center_peer'}
@@ -326,9 +342,9 @@
 			</FormField>
 			<DuelTermsFields bind:duelType={draft.duelType} bind:place={draft.duelPlace} />
 		{/if}
-		{#if line.text}<ErrorText message={line.text} variant="panel" />{/if}
-		<button class="action-btn primary" onclick={submitHostChoice} disabled={hostPickerBusy || !hostChoiceReady}>
-			{hostPickerBusy ? '…' : `Take this Make (${remaining} left)`}
+		{#if line}<ErrorText message={line} variant="panel" />{/if}
+		<button class="action-btn primary" onclick={submitHostChoice} disabled={busy || !hostChoiceReady}>
+			{busy ? '…' : `Take this Make (${remaining} left)`}
 		</button>
 	{/if}
 </div>

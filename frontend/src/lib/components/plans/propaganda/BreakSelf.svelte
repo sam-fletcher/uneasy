@@ -14,7 +14,7 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
 	import { tearOffered } from '../shared';
-	import { useUnansweredMove } from '#lib/plans/unansweredMove.svelte.js';
+	import { useUnansweredMove, type SentMove } from '#lib/plans/unansweredMove.svelte.js';
 	import { LAST_STEP_TEXT, type PropagandaScene } from './shared';
 
 	let {
@@ -52,21 +52,20 @@
 		if (breakBusy || !picked || breakMargID == null || breakAssetID == null) return;
 		breakBusy = true;
 		error = '';
+		let move: SentMove | undefined;
 		try {
 			const [assetID, margID] = [breakAssetID, breakMargID];
-			unanswered.sent(scene.breakSelfDone, [assetID, margID], () => {
+			move = unanswered.send(scene.breakSelfDone, [assetID, margID], () => {
 				if (breakAssetID !== assetID || breakMargID !== margID) return;
 				breakMargID = null;
 				breakAssetID = null;
 			});
 			await spBreakSelf(p.id, assetID, margID);
-			unanswered.answered();
-			breakMargID = null;
-			breakAssetID = null;
+			move.taken();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not break asset.';
-			unanswered.failed(e);
+			move?.failed(e);
 			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			breakBusy = false;

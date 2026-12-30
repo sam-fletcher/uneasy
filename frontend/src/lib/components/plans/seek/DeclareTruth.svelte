@@ -11,7 +11,7 @@
 	import { LAST_STEP_TEXT as lastText, type SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
-	import { sentUnlessEdited } from '#lib/plans/unansweredMove.svelte.js';
+	import type { SentMove } from '#lib/plans/unansweredMove.svelte.js';
 
 	let {
 		ctx,
@@ -37,20 +37,17 @@
 		if (dtBusy || !drafts.dtText.trim()) return;
 		dtBusy = true;
 		error = '';
+		let move: SentMove | undefined;
 		try {
-			const sent = drafts.texts.truth.sending();
+			const drop = drafts.texts.truth.sendingUnlessEdited();
 			const text = drafts.dtText.trim();
-			const step = drafts.owed.truth.sent(scene.done.truth, text, sentUnlessEdited(drafts.texts.truth), {
-				draft: drafts.texts.truth,
-				compared: true,
-			});
-			const { done } = await declareTruth(p.id, text, step);
-			drafts.owed.truth.answered(done);
-			sent();
+			move = drafts.owed.truth.send(scene.done.truth, text, drop, { draft: drafts.texts.truth, compared: true });
+			const { done } = await declareTruth(p.id, text, move.step);
+			move.taken(done);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not declare truth.';
-			drafts.owed.truth.failed(e);
+			move?.failed(e);
 			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			dtBusy = false;

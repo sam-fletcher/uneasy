@@ -374,12 +374,16 @@ export class SavedText {
 		return entry?.words === words ? Number(entry.id) : null;
 	}
 
-	holdSentStep(contents: string, step: number): void {
-		this.#setSendKey(this.#key(), String(step), contents);
-	}
-
-	forgetSentStep(): void {
-		this.#dropSendKey(this.#key());
+	/** Keeps the step beside the words. What it returns drops it again, unless another send has since
+	 *  taken its place. */
+	holdSentStep(contents: string, step: number): () => void {
+		const key = this.#key();
+		this.#setSendKey(key, String(step), contents);
+		return () => {
+			const held = this.#sendKey;
+			const entry = held && held.key === key ? held : readSendKey(sendKeyStorageKey(key));
+			if (entry?.words === wordsSig(contents)) this.#dropSendKey(key);
+		};
 	}
 
 	#setSendKey(key: string | null, id: string, words: string, maybeSaved = false): void {
@@ -409,6 +413,30 @@ export class SavedText {
 	sending(): () => void {
 		const key = this.#key();
 		return () => this.#drop(key);
+	}
+
+	/**
+	 * `sending`, for a form that stays open while its request is out, so the player may have typed
+	 * the next thing by the time the move is taken: what it returns drops the draft only if it still
+	 * reads as it did now, and says whether it did.
+	 *
+	 * The key, the words and the initial text are all read here and never again. By the time it is
+	 * called the box may be on another step (another question), saving nothing (the screen has become
+	 * a copy of someone else's) or gone with its plan.
+	 */
+	sendingUnlessEdited(): () => boolean {
+		const key = this.#key();
+		const words = this.value;
+		const initial = this.#initial();
+		return () => {
+			const held = untrack(() => this.#held);
+			// Held under another key, or not at all: what is saved is what there is, and nothing saved
+			// means nothing to lose.
+			const now = held?.key === key ? (held.text ?? initial) : ((key == null ? null : entry(key)?.v) ?? words);
+			if (now !== words) return false;
+			this.#drop(key);
+			return true;
+		};
 	}
 
 	/** The player threw it away (Cancel). */

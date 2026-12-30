@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sentUnlessEdited, UnansweredMove } from './unansweredMove.svelte';
+import { UnansweredMove } from './unansweredMove.svelte';
 import { SavedText } from '#lib/savedText.svelte.js';
 import { ApiError } from '#lib/api/index.js';
 
@@ -374,21 +374,72 @@ describe('every order of up to four sends and the loads between them', () => {
 	);
 });
 
-describe("a lost send's draft", () => {
-	it('is dropped if it still reads as sent', () => {
+describe('a move that is taken, however slowly the answer comes', () => {
+	/** A truth typed and sent. */
+	const sent = () => {
+		const move = new UnansweredMove();
 		const text = new SavedText(() => null);
 		text.value = 'The wells are salted.';
-		const drop = sentUnlessEdited(text);
-		expect(drop()).toBe(true);
+		const truth = move.send(0, text.value, text.sendingUnlessEdited());
+		return { move, text, truth };
+	};
+
+	it('clears at the update, and the late answer leaves what is typed next, the same words too', () => {
+		const { move, text, truth } = sent();
+		move.seen(1);
 		expect(text.value).toBe('');
+		text.value = 'The wells are salted.';
+		truth.taken(1);
+		expect(text.value).toBe('The wells are salted.');
 	});
 
-	it('is kept once the player has changed the words', () => {
-		const text = new SavedText(() => null);
+	it('clears at the answer when that comes first, and the update leaves what is typed next', () => {
+		const { move, text, truth } = sent();
+		truth.taken(1);
+		expect(text.value).toBe('');
 		text.value = 'The wells are salted.';
-		const drop = sentUnlessEdited(text);
+		move.seen(1);
+		expect(text.value).toBe('The wells are salted.');
+	});
+
+	it('leaves words typed while neither had come', () => {
+		const { move, text, truth } = sent();
 		text.value = 'The bridge is down.';
-		expect(drop()).toBe(false);
+		move.seen(1);
+		truth.taken(1);
 		expect(text.value).toBe('The bridge is down.');
+	});
+
+	it('counts an answer for its own send, not the latest', () => {
+		const move = new UnansweredMove();
+		const [first, second] = [vi.fn(), vi.fn()];
+		const a = move.send(0, 'A', first);
+		move.send(0, 'B', second);
+		a.taken(1);
+		expect(first).toHaveBeenCalledTimes(1);
+		expect(second).not.toHaveBeenCalled();
+		move.seen(2); // B's answer was lost: the count shows it
+		expect(second).toHaveBeenCalledTimes(1);
+	});
+
+	it('takes a double tap for one send, whichever answers', () => {
+		const move = new UnansweredMove();
+		const [first, again] = [vi.fn(), vi.fn()];
+		const a = move.send(0, 'A', first);
+		const b = move.send(0, 'A', again);
+		a.taken(1);
+		b.taken(1);
+		expect(first).not.toHaveBeenCalled();
+		expect(again).toHaveBeenCalledTimes(1);
+	});
+
+	it("clears for another plan's late answer, and takes no step from it", () => {
+		const move = new UnansweredMove();
+		const landed = vi.fn();
+		const old = move.send(0, 'A', landed);
+		move.reset();
+		old.taken(3);
+		expect(landed).toHaveBeenCalledTimes(1);
+		expect(move.send(0, 'B', vi.fn()).step).toBe(0);
 	});
 });

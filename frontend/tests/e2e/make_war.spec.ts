@@ -2013,6 +2013,27 @@ async function twoToPay(browser: Parameters<typeof seedWarGame>[0]) {
 	return { g, alice, socket, pay, button: form.locator('button.primary') };
 }
 
+// The answer can be slower than the table: her form moves on to the second payment, and she picks it.
+test('a payment answered late leaves the next one’s picks', async ({ browser }) => {
+	const { alice, pay, button } = await twoToPay(browser);
+	let answer = () => {};
+	const held = new Promise<void>((release) => (answer = release));
+	await alice.route(/\/pay-battle-cost$/, async (route) => {
+		const response = await route.fetch();
+		await held;
+		await route.fulfill({ response });
+	});
+	await pay();
+	await expect(alice.locator('.owed-line')).toHaveCount(1);
+	await opponentChip(alice, 'carol');
+	await tearMarginalia(alice, "alice's resource");
+	answer();
+
+	await expect(button).toHaveText('Pay cost');
+	await expect(button).toBeEnabled();
+	await dropRoutes(alice);
+});
+
 // The step waits for the wars to be read, so the payer's button works until it moves.
 test('the payer’s button works until the new list is drawn: never the old form, free again', async ({ browser }) => {
 	const { alice, pay } = await twoToPay(browser);

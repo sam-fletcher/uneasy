@@ -35,7 +35,8 @@
 	import { sendingAll, useSavedPlanText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 	import SlotText from '#lib/components/shared/SlotText.svelte';
-	import { afterFailedMove } from '#lib/plans/stepError.js';
+	import { afterFailedMove, isRefusal } from '#lib/plans/stepError.js';
+	import { turnRollStatus } from '#lib/festivityDraft.svelte.js';
 
 	let {
 		plan,
@@ -73,33 +74,28 @@
 	// What stops a guest rolling or opting out right now (the server refuses both).
 	const held = $derived(blockedByOtherRoll || hostMarOwedBy != null);
 
-	let actionBusy = $state(false);
-	let actionError = $state('');
+	// While another guest chooses, or the host an insisted mar, this screen is a copy of theirs, and a
+	// fresh turn comes back after. So Roll and Opt out keep their busy state, and the line of an answer that
+	// never came, outside the component (plans/moveStatus). A refusal speaks of the table as it was, and
+	// goes with this one.
+	const turn = $derived(`${plan.id}:${currentPlayerID}`);
+	const actionBusy = $derived(turnRollStatus.busy(turn));
+	let refusal = $state('');
+	const actionError = $derived(refusal || turnRollStatus.line(turn));
 
-	async function onRoll() {
-		if (actionBusy) return;
-		actionBusy = true;
-		actionError = '';
+	async function roll(choice: 'roll' | 'opt_out', failed: string) {
+		const key = turn;
+		if (!turnRollStatus.start(key)) return;
+		refusal = '';
 		try {
-			await guestRoll(plan.id, 'roll');
+			await guestRoll(plan.id, choice);
 			onPlansChanged();
 		} catch (e) {
-			actionError = e instanceof Error ? e.message : 'Could not roll.';
+			const text = e instanceof Error ? e.message : failed;
+			if (isRefusal(e)) refusal = text;
+			else turnRollStatus.fail(key, text);
 		} finally {
-			actionBusy = false;
-		}
-	}
-	async function onOptOut() {
-		if (actionBusy) return;
-		actionBusy = true;
-		actionError = '';
-		try {
-			await guestRoll(plan.id, 'opt_out');
-			onPlansChanged();
-		} catch (e) {
-			actionError = e instanceof Error ? e.message : 'Could not opt out.';
-		} finally {
-			actionBusy = false;
+			turnRollStatus.end(key);
 		}
 	}
 
@@ -308,10 +304,16 @@
 			</p>
 		{/if}
 		<div class="step-actions">
-			<button class="action-btn primary" onclick={onRoll} disabled={actionBusy || held}>
+			<button class="action-btn primary" onclick={() => roll('roll', 'Could not roll.')} disabled={actionBusy || held}>
 				{actionBusy ? '…' : 'Roll'}
 			</button>
-			<button class="action-btn secondary" onclick={onOptOut} disabled={actionBusy || held}> Opt out </button>
+			<button
+				class="action-btn secondary"
+				onclick={() => roll('opt_out', 'Could not opt out.')}
+				disabled={actionBusy || held}
+			>
+				Opt out
+			</button>
 		</div>
 		<!-- Until the dice land the roll is the open step and carries its own heading. -->
 	{:else if myEffectiveOutcome != null}

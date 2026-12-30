@@ -105,9 +105,11 @@
 		error = '';
 		try {
 			const sent = keepText.sending();
-			await keepSecret(p.id, keepSecretAssetID, keepText.value.trim());
+			const [seat, assetID] = [activeKeepSeat, keepSecretAssetID];
+			await keepSecret(p.id, assetID, keepText.value.trim());
 			sent();
-			keepSecretAssetID = null;
+			// A viewer at both seats may be on the other one by now, with its asset picked.
+			if (activeKeepSeat === seat && keepSecretAssetID === assetID) keepSecretAssetID = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not commit secret.';

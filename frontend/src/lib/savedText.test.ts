@@ -125,6 +125,60 @@ describe('SavedText', () => {
 		expect(field.value).toBe('already typing the next');
 	});
 
+	// `sendingUnlessEdited`, for a form still open while its request is out. All it needs is read at the
+	// send: the step the box is on may have moved by the time the move is taken.
+	describe('sent, to be dropped unless edited', () => {
+		const sent = () => {
+			const { at, field } = movable('plan:3:truth');
+			field.value = 'sent words';
+			return { at, field, drop: field.sendingUnlessEdited() };
+		};
+
+		it('is dropped while it reads as sent', () => {
+			const { field, drop } = sent();
+			expect(drop()).toBe(true);
+			expect(field.value).toBe('');
+			expect(storage.length).toBe(0);
+		});
+
+		it('is kept once the words have changed', () => {
+			const { field, drop } = sent();
+			field.value = 'the next words';
+			expect(drop()).toBe(false);
+			expect(readSaved(keyFor('plan:3:truth'))).toBe('the next words');
+		});
+
+		it('drops what was sent once the box is on another step, leaving that one', () => {
+			const { at, field, drop } = sent();
+			at.scope = 'plan:3:answer';
+			field.value = 'an answer';
+			expect(drop()).toBe(true);
+			expect(readSaved(keyFor('plan:3:truth'))).toBeNull();
+			expect(field.value).toBe('an answer');
+		});
+
+		it('keeps words typed since though the box now saves nothing, as on a copy', () => {
+			const { at, field, drop } = sent();
+			field.value = 'the next words';
+			at.scope = null;
+			expect(drop()).toBe(false);
+			expect(readSaved(keyFor('plan:3:truth'))).toBe('the next words');
+		});
+
+		it('never reads its step again, so a box gone with its plan still drops what was sent', () => {
+			let gone = false;
+			const field = new SavedText(() => {
+				if (gone) throw new Error('no plan');
+				return keyFor('plan:3:make');
+			});
+			field.value = 'sent words';
+			const drop = field.sendingUnlessEdited();
+			gone = true;
+			expect(drop()).toBe(true);
+			expect(storage.length).toBe(0);
+		});
+	});
+
 	it('empties the field it was sent from', () => {
 		const { field } = movable('row:2:prep');
 		field.value = 'sent words';

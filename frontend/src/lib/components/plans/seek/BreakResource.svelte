@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { breakResource, type Plan } from '#lib/api/index.js';
 	import { afterFailedMove } from '#lib/plans/stepError.js';
+	import type { SentMove } from '#lib/plans/unansweredMove.svelte.js';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
@@ -47,21 +48,20 @@
 		if (brBusy || !picked || drafts.brAssetID == null || drafts.brMargID == null) return;
 		brBusy = true;
 		error = '';
+		let move: SentMove | undefined;
 		try {
 			const [assetID, margID] = [drafts.brAssetID, drafts.brMargID];
-			drafts.owed.break.sent(scene.done.break, [assetID, margID], () => {
+			move = drafts.owed.break.send(scene.done.break, [assetID, margID], () => {
 				if (drafts.brAssetID !== assetID || drafts.brMargID !== margID) return;
 				drafts.brAssetID = null;
 				drafts.brMargID = null;
 			});
 			await breakResource(p.id, assetID, margID);
-			drafts.owed.break.answered();
-			drafts.brAssetID = null;
-			drafts.brMargID = null;
+			move.taken();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not break resource.';
-			drafts.owed.break.failed(e);
+			move?.failed(e);
 			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			brBusy = false;

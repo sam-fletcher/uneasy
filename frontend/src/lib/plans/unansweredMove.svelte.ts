@@ -15,6 +15,10 @@
 // but the sends from before are forgotten, so a refusal then leaves the words in place.
 //
 // A move with one of it needs none of this: its form goes with the step.
+//
+// A move can also be slow and not lost: the table shows it before its answer comes, the form empties, and
+// the player starts the next. So a send's `landed` is run once, by whichever of the count and the answer
+// (`taken`) comes first, and takes away only what still reads as it was sent.
 import { untrack } from 'svelte';
 import { isRefusal } from '#lib/plans/stepError.js';
 import type { SavedText } from '#lib/savedText.svelte.js';
@@ -23,7 +27,7 @@ interface Send {
 	/** Its words and picks. */
 	what: string;
 	step: number;
-	/** What the success path does; null once done. */
+	/** Takes off the form what was sent and is still there; null once run. */
 	landed: (() => void) | null;
 	answered: boolean;
 	/** An earlier copy of it went without an answer, so it may have landed whatever becomes of this one. */
@@ -43,6 +47,18 @@ export interface SendOptions {
 	compared?: boolean;
 }
 
+/** One send, for the request that made it: its answer counts for this send, whatever was sent since. */
+export interface SentMove {
+	/** What goes as the step. */
+	readonly step: number;
+	/** The server took it: runs `landed`, unless the count already has. `done` is the count the answer
+	 *  gave, where it gives one. */
+	taken(done?: number): void;
+	/** It failed. One the server turned down did not land, and its step is used up. With no answer it
+	 *  may have. */
+	failed(err: unknown): void;
+}
+
 export class UnansweredMove {
 	/** The done-count when the list was last empty, and the latest the page has. */
 	#from = 0;
@@ -51,11 +67,11 @@ export class UnansweredMove {
 	#told = 0;
 	/** The sends whose landing the count may not show yet, oldest first. */
 	#sends: Send[] = [];
-	#latest: { send: Send; draft?: SavedText; compared: boolean } | null = null;
+	#latest: { send: Send; move: SentMove } | null = null;
 
-	/** Call as the move is sent, with `what` goes in it and the done-count the page has. `landed` does what
-	 *  the success path does, leaving alone whatever the player has changed since. Returns the step to send. */
-	sent(done: number, what: unknown, landed: () => void, opts: SendOptions = {}): number {
+	/** Call as the move is sent, with `what` goes in it and the done-count the page has. `landed` takes off
+	 *  the form what was sent, leaving alone whatever the player has changed since. */
+	send(done: number, what: unknown, landed: () => void, opts: SendOptions = {}): SentMove {
 		const { step = done, draft, compared = false } = opts;
 		this.seen(done);
 		const key = JSON.stringify(what);
@@ -70,32 +86,49 @@ export class UnansweredMove {
 			send = { what: key, step: first, landed, answered: false, again: false, spent: false };
 			this.#sends.push(send);
 		}
-		draft?.holdSentStep(key, send.step);
-		this.#latest = { send, draft, compared };
-		return send.step;
+		const forgetStep = draft?.holdSentStep(key, send.step);
+		const move: SentMove = {
+			step: send.step,
+			taken: (told) => {
+				const run = send.landed;
+				// Not one of these: it was another plan's, and its count says nothing here.
+				if (this.#sends.includes(send)) {
+					this.#spend(send.what);
+					this.#took(send, told);
+				}
+				send.landed = null;
+				run?.();
+			},
+			failed: (err) => {
+				if (send.answered || !isRefusal(err)) return;
+				forgetStep?.();
+				if (send.again && !compared) {
+					// The server can't tell whether an earlier copy is what passed the step: the count will.
+					send.spent = true;
+				} else {
+					this.#sends = this.#sends.filter((s) => s !== send);
+				}
+				this.#settle();
+			},
+		};
+		this.#latest = { send, move };
+		return move;
 	}
 
-	/** The server answered that it took the latest send: the form does its own clearing. `done` is the count
-	 *  the answer gave, where it gives one. */
+	/** `send`, for a form that answers for its latest send and clears itself on success
+	 *  (SimultaneousRevealInput). Returns the step to send. */
+	sent(done: number, what: unknown, landed: () => void, opts: SendOptions = {}): number {
+		return this.send(done, what, landed, opts).step;
+	}
+
+	/** The server answered that it took the latest send, and the form does its own clearing. */
 	answered(done?: number): void {
-		if (this.#latest) this.#latest.send.answered = true;
-		if (done != null) this.#told = Math.max(this.#told, done);
-		this.#settle();
+		if (this.#latest) this.#took(this.#latest.send, done);
 	}
 
-	/** The latest send failed. One the server turned down did not land, and its step is used up. With no
-	 *  answer it may have. */
+	/** The latest send failed. */
 	failed(err: unknown): void {
-		if (!this.#latest || this.#latest.send.answered || !isRefusal(err)) return;
-		const { send, draft, compared } = this.#latest;
-		draft?.forgetSentStep();
-		if (send.again && !compared) {
-			// The server can't tell whether an earlier copy is what passed the step: the count will.
-			send.spent = true;
-		} else {
-			this.#sends = this.#sends.filter((s) => s !== send);
-		}
-		this.#settle();
+		this.#latest?.move.failed(err);
 	}
 
 	/** Forgets every send: they were another plan's. */
@@ -111,6 +144,17 @@ export class UnansweredMove {
 		this.#settle();
 	}
 
+	#took(send: Send, done?: number): void {
+		send.answered = true;
+		if (done != null) this.#told = Math.max(this.#told, done);
+		this.#settle();
+	}
+
+	/** Every send of one thing has had its form cleared. */
+	#spend(what: string): void {
+		for (const s of this.#sends) if (s.what === what) s.landed = null;
+	}
+
 	#settle(): void {
 		const rise = this.#done - this.#from;
 		// Latest first: of several sends of one thing, only the latest one's `landed` is run.
@@ -119,7 +163,7 @@ export class UnansweredMove {
 			const others = this.#sends.filter((s) => s.answered || s.what !== send.what).length;
 			if (rise <= others) continue;
 			send.landed();
-			for (const s of this.#sends) if (s.what === send.what) s.landed = null;
+			this.#spend(send.what);
 		}
 		// Every send is in the count, so none is left to account for.
 		if (rise >= this.#sends.length) this.#sends = [];
@@ -134,16 +178,4 @@ export function useUnansweredMove(done: () => number): UnansweredMove {
 		untrack(() => move.seen(n));
 	});
 	return move;
-}
-
-/** `sending`, for a draft whose answer may be lost: what it returns drops the draft only if it still reads
- *  as it was sent, and says whether it did. */
-export function sentUnlessEdited(field: { readonly value: string; sending(): () => void }): () => boolean {
-	const words = field.value;
-	const sent = field.sending();
-	return () => {
-		if (field.value !== words) return false;
-		sent();
-		return true;
-	};
 }
