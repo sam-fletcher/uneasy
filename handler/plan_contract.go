@@ -227,6 +227,24 @@ type ChoiceDecider interface {
 	ChoiceDecided(resData *ResolutionData) bool
 }
 
+// CloseFollower is an optional PlanHandler capability for a plan with lines that must
+// follow its "resolved" line. AfterCloseInTx runs only for a close stored by
+// storeCloseInTx, inside that transaction, after the plan.resolved event and line:
+// write through tx, and an error rolls the close back. A close through resolvePlan (a
+// one-step resolve of Make War, the end of a festivity, a fizzled re-aim) and Clandestinely
+// Liaise's own store skip it.
+type CloseFollower interface {
+	AfterCloseInTx(ctx context.Context, tx *PlanDeps, closed *dbgen.Plan) error
+}
+
+// AfterResolver is an optional PlanHandler capability for a plan that leaves work on
+// another part of the board once it has resolved. AfterResolved runs after the close
+// is announced and, unlike CloseFollower, outside its transaction, so it may open one
+// and lock another plan. It cannot undo the close: it logs its own failures.
+type AfterResolver interface {
+	AfterResolved(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan dbgen.Plan)
+}
+
 // Per-player submission-state convention (read before adding a plan sub-flow).
 //
 // When a plan's resolution waits on one or more players to each submit

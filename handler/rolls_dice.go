@@ -191,7 +191,7 @@ func finalizeRoll(
 	// not the request that made it is still there.
 	ctx = context.WithoutCancel(ctx)
 	if settled.closed != nil {
-		handOffFromDuel(ctx, q, manager, *settled.closed)
+		runAfterResolved(ctx, q, manager, *settled.closed)
 	}
 	// Roll outcome can change the RowState — e.g. a marred Make Demands
 	// roll transitions plan_resolving → await_demand_counter. Recompute

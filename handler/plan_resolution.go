@@ -763,9 +763,8 @@ func announcePlanResolved(
 	// the callers that store the result themselves reach it directly.
 	ctx = context.WithoutCancel(ctx)
 	broadcastPlanResolved(ctx, manager, plan, result)
-	// A duel a festivity spawned strips its players, and the festivity sits paused
-	// on it until now: refresh the festivity's answers and clear the pending duel.
-	handOffFromDuel(ctx, q, manager, plan)
+	// Work the plan leaves elsewhere once it has resolved (AfterResolver).
+	runAfterResolved(ctx, q, manager, plan)
 	EmitPlanResolved(ctx, q, manager, plan, result)
 }
 
@@ -782,19 +781,16 @@ func broadcastPlanResolved(ctx context.Context, manager *hub.Manager, plan dbgen
 	})
 }
 
-// handOffFromDuel frees the festivity a resolved duel was nested in: a duel strips
-// its players, and the festivity sits paused on it until the duel resolves. It opens
-// a transaction of its own that locks the festivity (hfFestivityAfterDuel), so it
-// runs after the duel's close has committed, never inside it: the duel's
-// transaction would hold the duel's lock while taking the festivity's.
-func handOffFromDuel(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan dbgen.Plan) {
-	if plan.PlanType != model.PlanProposeDuel {
+// runAfterResolved lets a plan that has resolved finish its work elsewhere on the board
+// (AfterResolver). It runs after the close has committed, or on the queries of a close
+// that nothing locked.
+func runAfterResolved(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan dbgen.Plan) {
+	h, ok := GetHandler(plan.PlanType)
+	if !ok {
 		return
 	}
-	if err := hfFestivityAfterDuel(ctx, q, manager, plan); err != nil {
-		loggerFromContext(ctx).WarnContext(ctx,
-			"could not refresh the festivity a duel resolved inside",
-			"duel_plan_id", plan.ID, "err", err)
+	if r, resolves := h.(AfterResolver); resolves {
+		r.AfterResolved(ctx, q, manager, plan)
 	}
 }
 
@@ -875,9 +871,7 @@ func closeInTx(
 
 // storeCloseInTx is the close itself, through the move's transaction: the conditional store of the
 // result, then the plan.resolved event and the "resolved" line (with the scene's end), held until the
-// commit. A Spread Propaganda parent that spawned a counter-propaganda also posts the counter's
-// "is resolving" line here, after its own closing line (spPostCounterResolving): the counter is
-// created while the parent is open, so this is where its line can come after the parent's. The callers decide that the plan may close (closeInTx for a plan that closes itself,
+// commit. A plan with lines that must come after that one adds them here (CloseFollower). The callers decide that the plan may close (closeInTx for a plan that closes itself,
 // closeCompletedInTx for the Complete button). It returns the plan as closed, and nil when it was no
 // longer resolving.
 func storeCloseInTx(ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, resultStr string) (*dbgen.Plan, error) {
@@ -890,8 +884,12 @@ func storeCloseInTx(ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, resultS
 	*plan = *closed
 	broadcastPlanResolved(ctx, tx.Manager, *closed, resultStr)
 	EmitPlanResolved(ctx, tx.Q, tx.Manager, *closed, resultStr)
-	if err := spPostCounterResolving(ctx, tx, closed); err != nil {
-		return nil, err
+	if h, ok := GetHandler(closed.PlanType); ok {
+		if f, follows := h.(CloseFollower); follows {
+			if err := f.AfterCloseInTx(ctx, tx, closed); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return closed, nil
 }
@@ -907,7 +905,7 @@ func storeCloseInTx(ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, resultS
 // (hfNestedDuelInProgress); the next plan starts at the next row-state broadcast.
 func afterPlanClosed(ctx context.Context, deps *PlanDeps, closed *dbgen.Plan) {
 	ctx = context.WithoutCancel(ctx)
-	handOffFromDuel(ctx, deps.Q, deps.Manager, *closed)
+	runAfterResolved(ctx, deps.Q, deps.Manager, *closed)
 	broadcastRowState(ctx, deps.Q, deps.Manager, closed.GameID)
 }
 

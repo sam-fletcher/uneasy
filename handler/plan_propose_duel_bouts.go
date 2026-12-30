@@ -230,9 +230,9 @@ func pduelBoutRespondHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		// A duel nested in a festivity frees it once the duel's close has committed,
-		// in a transaction of its own (handOffFromDuel).
+		// in a transaction of its own (runAfterResolved).
 		if res.closed != nil {
-			handOffFromDuel(context.WithoutCancel(ctx), deps.Q, deps.Manager, *res.closed)
+			runAfterResolved(context.WithoutCancel(ctx), deps.Q, deps.Manager, *res.closed)
 		}
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{

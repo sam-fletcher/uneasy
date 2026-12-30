@@ -1408,3 +1408,9 @@ func spPostCounterResolving(ctx context.Context, tx *PlanDeps, parent *dbgen.Pla
 	EmitPlanResolving(ctx, tx.Q, tx.Manager, counter)
 	return nil
 }
+
+// AfterCloseInTx implements CloseFollower: a parent that spawned a counter-propaganda
+// posts the counter's "is resolving" line after its own closing line.
+func (spHandler) AfterCloseInTx(ctx context.Context, tx *PlanDeps, closed *dbgen.Plan) error {
+	return spPostCounterResolving(ctx, tx, closed)
+}

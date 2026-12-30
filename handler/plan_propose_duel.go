@@ -56,6 +56,7 @@ import (
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
+	"uneasy/hub"
 	"uneasy/model"
 )
 
@@ -914,4 +915,17 @@ func (pduelHandler) AimLocked(
 // take), so the choice is made only when the duel is done.
 func (pduelHandler) ChoiceDecided(resData *ResolutionData) bool {
 	return resData.Duel != nil && resData.Duel.Phase == duelPhaseDone
+}
+
+// AfterResolved implements AfterResolver. A festivity that spawned this duel is paused
+// on it, and a duel strips its players. It opens a transaction of its own that locks
+// the festivity (hfFestivityAfterDuel), so it runs after the duel's close has
+// committed, never inside it: the duel's transaction would hold the duel's lock while
+// taking the festivity's.
+func (pduelHandler) AfterResolved(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan dbgen.Plan) {
+	if err := hfFestivityAfterDuel(ctx, q, manager, plan); err != nil {
+		loggerFromContext(ctx).WarnContext(ctx,
+			"could not refresh the festivity a duel resolved inside",
+			"duel_plan_id", plan.ID, "err", err)
+	}
 }
