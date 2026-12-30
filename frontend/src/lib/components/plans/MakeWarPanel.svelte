@@ -83,6 +83,11 @@
 	const actionLine = new StepLine(() => warStepKey(war, ctx.currentPlayerID));
 	let ownError = $state('');
 
+	// The delay vote reads its reveal, and with no connection says what this panel's read says: only its line
+	// is drawn, beside its button (docs/style/errors.md, rule 1).
+	let delayVote = $state<ReturnType<typeof DelayReveal> | null>(null);
+	const warLine = $derived(delayVote?.speaksFor(warError) ? '' : warError);
+
 	const planMW = $derived(plan ? (parseResolutionData(plan).make_war ?? {}) : {});
 	const delayRevealID = $derived(planMW.delay_reveal_id ?? null);
 	// The war's row is created in the same step that writes its id here (OnPrepare),
@@ -355,11 +360,12 @@
 					{#snippet label()}<PlayerName {players} id={plan.preparer_id} />'s casus belli{/snippet}
 				</QuotedText>
 			{/if}
-			{#if warError}<ErrorText message={warError} variant="panel" />{/if}
+			{#if warLine}<ErrorText message={warLine} variant="panel" />{/if}
 			{#if actionLine.text}<ErrorText message={actionLine.text} variant="panel" />{/if}
 
 			{#if war && delayRevealID != null && plan.row_number == null && war.status === 'active'}
 				<DelayReveal
+					bind:this={delayVote}
 					{delayRevealID}
 					{currentPlayerID}
 					{amParticipant}

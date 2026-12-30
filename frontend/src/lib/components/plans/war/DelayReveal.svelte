@@ -32,6 +32,12 @@
 		/** Inside a watcher's copy: the seats the real viewer fills (see SimultaneousRevealInput). */
 		viewerSeats?: number[];
 	} = $props();
+
+	let reveal = $state<ReturnType<typeof SimultaneousRevealInput> | null>(null);
+	/** The reveal's answer (SimultaneousRevealInput); a viewer with no vote says nothing. */
+	export function speaksFor(words: string): boolean {
+		return reveal?.speaksFor(words) ?? false;
+	}
 </script>
 
 <div class="choices-section">
@@ -41,6 +47,7 @@
 	<DelayThresholdNote {currentRow} {endingMode} {slotSpent} {players} {preparerID} />
 	{#if amParticipant && currentPlayerID != null}
 		<SimultaneousRevealInput
+			bind:this={reveal}
 			revealID={delayRevealID}
 			{currentPlayerID}
 			{players}

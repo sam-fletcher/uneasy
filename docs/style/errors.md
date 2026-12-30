@@ -19,6 +19,10 @@ nothing. Worked examples: `loadGameState` / `toneError` in
 `routes/table/[id]/+page.svelte`, `loadError` / `actionError` in
 `PrologueView.svelte` and `ShakeUpView.svelte`.
 
+A load error is held back, not cleared, while a move is out, or while the line
+beside a move's button says the same words, so that one lost connection draws
+one line (`speaksFor`: reveals, a duel's steps and a war's delay vote).
+
 A screen that changes step under the player files an action error under the
 step it was about (`lib/plans/stepError.ts`), so the line isn't drawn over the
 next step: the plan panels do this, and `ShakeUpView`.

@@ -136,6 +136,13 @@
 	const liveSelection = $derived(takeSelectionIDs.filter((id) => loserStakeAssets.some((a) => a.id === id)));
 	const button = $derived(takeButton(rollOutcome ?? 'make', liveSelection.length, effectiveTake));
 
+	/** Whether the panel leaves its read's line `words` unsaid: the take's button is saying them, or the take is
+	 *  out (a failed one asks for the table, and a load that gets through has the duel read again). One lost
+	 *  connection, one line. */
+	export function speaksFor(words: string): boolean {
+		return takeBusy || takeError === words;
+	}
+
 	async function submit(choices: string[]) {
 		if (takeBusy) return;
 		takeBusy = true;

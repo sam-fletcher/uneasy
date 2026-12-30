@@ -160,6 +160,15 @@
 			stakeBusy = false;
 		}
 	}
+
+	/** Whether the panel leaves its read's line `words` unsaid: a button here is saying them, or a move is out
+	 *  and its answer will say what is wrong (a failed stake reads the duel again, and either failure does once a
+	 *  table load gets through). One lost connection, one line. */
+	export function speaksFor(words: string): boolean {
+		if (championBusy || stakeBusy) return true;
+		// Only a line that is drawn: the pick's closes with its picker, the stake's goes once the stake is in.
+		return (changing && championLine.text === words) || (!iCommitted && stakeError === words);
+	}
 </script>
 
 {#snippet duelerName(playerID: number | null, champID: number | null)}
