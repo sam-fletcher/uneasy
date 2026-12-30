@@ -37,7 +37,7 @@
 	</div>
 	<div class="edit-field">
 		<ComposerField
-			bind:this={() => null, edit.setField}
+			bind:this={edit.getField, edit.setField}
 			{recentIDs}
 			bind:value={ed.body}
 			bind:picks={ed.picks}

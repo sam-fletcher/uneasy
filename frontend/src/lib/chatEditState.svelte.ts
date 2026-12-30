@@ -211,7 +211,9 @@ export function useChatEdit({
 		cancel: cancelEdit,
 		save: saveEdit,
 		onKey: onEditKey,
-		/** The field on screen, for the focus as an edit opens. */
+		/** The field on screen, for the focus as an edit opens: MessageEdit binds it here, and
+		 *  the getter is what lets the bind clear it when the field goes. */
+		getField: () => editField,
 		setField: (field: { focus(toEnd?: boolean): void } | null) => {
 			editField = field;
 		},
