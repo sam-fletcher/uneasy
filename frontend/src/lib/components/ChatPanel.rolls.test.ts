@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import type { ChatPost, Plan, Player } from '#lib/api/index.js';
-import type { RollState } from '#lib/rollsSeen.svelte.js';
+import type { RollState } from '#lib/roll/rollsSeen.svelte.js';
 import ChatPanel from './ChatPanel.svelte';
 
 vi.mock('#lib/api/index.js', async (importOriginal) => ({

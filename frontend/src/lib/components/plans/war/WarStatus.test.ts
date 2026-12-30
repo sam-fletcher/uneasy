@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
-import { screenContext } from '#lib/screenPlayerContext.js';
+import { screenContext } from '#lib/plans/screenPlayerContext.js';
 import WarStatus from './WarStatus.svelte';
 import CostOfBattle from './CostOfBattle.svelte';
 import type { Plan, Player, WarStateResponse } from '#lib/api/index.js';

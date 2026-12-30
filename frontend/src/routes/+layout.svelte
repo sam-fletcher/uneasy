@@ -3,13 +3,13 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { getMe, type Account } from '#lib/api/index.js';
-	import { connectionStatus } from '#lib/connectionStatus.svelte.js';
+	import { connectionStatus } from '#lib/sync/connectionStatus.svelte.js';
 	import ConnectionNotice from '#lib/components/table/ConnectionNotice.svelte';
 	import HelpButton from '#lib/components/HelpButton.svelte';
 	import UpdateBanner from '#lib/components/UpdateBanner.svelte';
-	import { registerServiceWorker } from '#lib/push.js';
+	import { registerServiceWorker } from '#lib/notifications/push.js';
 	// Loaded here so that it is listening for Chrome's install offer before any screen is drawn.
-	import '#lib/install.js';
+	import '#lib/notifications/install.js';
 	import '../app.css';
 
 	let { children }: { children: Snippet } = $props();

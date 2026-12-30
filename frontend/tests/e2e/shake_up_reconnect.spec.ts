@@ -6,7 +6,7 @@ import { bringBack, cutSocket, failableReads, failNext, openSockets, watchSocket
 // A phone that slept through a move in the Shake-Up must show the move once the socket is back, without
 // a reload. The Shake-Up screen fetches its own snapshot (whose turn it is, the tokens, the open spend) on
 // mount and on its nine events, and the socket replays nothing after a reconnect: the page's own resync
-// reloads the page's data, so the screen has to be told (lib/ws.ts, TABLE_RESYNCED).
+// reloads the page's data, so the screen has to be told (lib/sync/ws.ts, TABLE_RESYNCED).
 
 const track = cleanupGameAfterEach();
 

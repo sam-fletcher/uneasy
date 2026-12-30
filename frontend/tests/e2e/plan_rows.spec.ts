@@ -1,7 +1,7 @@
 import { test, expect, expectFailedRequest, request as pwRequest } from './fixtures';
 import { cleanupGameAfterEach, visitTable } from './helpers';
 import { E2E } from './baseUrl';
-import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS } from '../../src/lib/planSummaries';
+import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS } from '../../src/lib/plans/planSummaries';
 
 // The preparation step is twelve disclosure rows plus a Refresh row. Refresh is the
 // only way to end a turn without preparing, so it is driven here through the UI:
@@ -135,7 +135,7 @@ test('a failed eligibility load still leaves Refresh, and Try again loads the ro
 	await ctx.close();
 });
 
-// Each plan's open row carries its own short summary (lib/planSummaries.ts; DECISIONS "Plan
+// Each plan's open row carries its own short summary (lib/plans/planSummaries.ts; DECISIONS "Plan
 // summaries"): the fiction line in view, the rest behind "About this plan". A plan the player
 // can't pick still opens on its one reason sentence alone. The words are the file's, never
 // written here.

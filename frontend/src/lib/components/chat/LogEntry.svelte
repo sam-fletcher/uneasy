@@ -2,7 +2,7 @@
 	LogEntry.svelte — a line, or a group of lines, that the app writes in the feed: a log line (a
 	roll's with "See the dice"), a Prologue claim's row and its lines, or a ranking. The dividers and
 	the spans a scene or a plan folds into are not these. It holds no state: which claims are open is
-	lib/chatFoldState's, and whose time shows is the panel's. The time's chip is chat/timeChip.css,
+	lib/chat/chatFoldState's, and whose time shows is the panel's. The time's chip is chat/timeChip.css,
 	which messages wear too. The panel finds these lines by `data-post-id`, and a row's `.time-chip`.
 -->
 <script lang="ts">
@@ -10,12 +10,12 @@
 	import '#lib/components/shared/inlineText.css';
 	import '#lib/components/chat/timeChip.css';
 	import type { Asset, ChatPost, Plan, Player } from '#lib/api/index.js';
-	import { assetTypeForLogPost, joinedPlayerID, markForCode, type FeedItem } from '#lib/chatFeed.js';
-	import { fmtFullTime, fmtTime, playerByID as playerIn } from '#lib/chatText.js';
-	import { claimLineWords, claimNoteWords, readClaim, type ClaimLine } from '#lib/prologueClaim.js';
-	import { pressSeeTheDice, rollLine } from '#lib/rollLine.js';
-	import type { RollsSeen } from '#lib/rollsSeen.svelte.js';
-	import { SEVERITY } from '#lib/severity.js';
+	import { assetTypeForLogPost, joinedPlayerID, markForCode, type FeedItem } from '#lib/chat/chatFeed.js';
+	import { fmtFullTime, fmtTime, playerByID as playerIn } from '#lib/chat/chatText.js';
+	import { claimLineWords, claimNoteWords, readClaim, type ClaimLine } from '#lib/chat/prologueClaim.js';
+	import { pressSeeTheDice, rollLine } from '#lib/roll/rollLine.js';
+	import type { RollsSeen } from '#lib/roll/rollsSeen.svelte.js';
+	import { SEVERITY } from '#lib/chat/severity.js';
 	import LogMark from '#lib/components/LogMark.svelte';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
 	import NoAssetGlyph from '#lib/components/NoAssetGlyph.svelte';
@@ -30,7 +30,7 @@
 		assets: Asset[];
 		plans: Plan[];
 		currentPlayerID: number | null;
-		/** A log body as HTML (lib/logMarkup). */
+		/** A log body as HTML (lib/chat/logMarkup). */
 		renderBody: (post: ChatPost) => string;
 		/** The one post whose time a tap has shown. */
 		revealedTimeID: number | null;
@@ -140,7 +140,7 @@
 <!--
 	One log line, the whole of an ordinary post by the app.
 
-	A roll's line (lib/rollLine) is the exception in two ways (DECISIONS "The roll's sheet"). Until
+	A roll's line (lib/roll/rollLine) is the exception in two ways (DECISIONS "The roll's sheet"). Until
 	this player has seen the dice it keeps the result back. And it has "See the dice" under it, seen or
 	not, which opens the roll's sheet; it is there before the list of seen rolls has answered, so the
 	line's height doesn't change when it does.

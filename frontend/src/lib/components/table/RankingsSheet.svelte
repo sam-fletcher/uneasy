@@ -44,7 +44,7 @@
 	import HelpMark from '#lib/components/HelpMark.svelte';
 	import type { Player, ProjectedRankings, Ranking } from '#lib/api/index.js';
 	import CornerMark from '#lib/components/shared/CornerMark.svelte';
-	import { marksOf } from '#lib/projectedRankings.js';
+	import { marksOf } from '#lib/record/projectedRankings.js';
 	import {
 		afterLabel,
 		afterWarning,
@@ -52,7 +52,7 @@
 		shownTab,
 		withBoardIDs,
 		type RankingsTab,
-	} from '#lib/rankingsSheet.js';
+	} from '#lib/record/rankingsSheet.js';
 	import type { BoardStore } from '#lib/prologue/boardStore.svelte.js';
 
 	interface Props {

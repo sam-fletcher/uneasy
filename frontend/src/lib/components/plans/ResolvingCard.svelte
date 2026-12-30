@@ -33,7 +33,7 @@
 	import LogMark from '../LogMark.svelte';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
-	import { copyGuard } from '#lib/copyGuard.js';
+	import { copyGuard } from '#lib/plans/copyGuard.js';
 	import StepCell from '#lib/components/shared/StepCell.svelte';
 
 	interface Props {

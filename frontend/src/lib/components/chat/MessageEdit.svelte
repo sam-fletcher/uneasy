@@ -1,11 +1,11 @@
 <!--
 	MessageEdit.svelte — the field a message's words become while you edit it, with Cancel and Save.
-	The edit itself is lib/chatEditState's; this draws it.
+	The edit itself is lib/chat/chatEditState's; this draws it.
 -->
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';
 	import type { Asset, Player, Scene, ScenePeerView } from '#lib/api/index.js';
-	import type { ChatEdit } from '#lib/chatEditState.svelte.js';
+	import type { ChatEdit } from '#lib/chat/chatEditState.svelte.js';
 	import ComposerField from '#lib/components/chat/ComposerField.svelte';
 	import VoiceToggle from '#lib/components/chat/VoiceToggle.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';

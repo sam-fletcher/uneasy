@@ -88,7 +88,7 @@
 	outline-offset: 2px;
 }
 
-/* A button that can't be pressed. A watcher's copy is NOT one: copyGuard (lib/copyGuard.ts) keeps its
+/* A button that can't be pressed. A watcher's copy is NOT one: copyGuard (lib/plans/copyGuard.ts) keeps its
    buttons still and marks them aria-disabled for assistive tech, but they are drawn exactly as the
    actor sees them and only the copy's fade dims them (app.css [data-watching]), so the guard's
    marker, data-copy-inert, is left out here. A button the actor's own screen also draws disabled

@@ -40,14 +40,14 @@ contents and fades stop at the group's edges. The Public Record's Events / Laws 
 column at every size, above the tab bar, and show only while that pane does. A
 sheet takes its column's width and opens over the column that launched it, leaving
 the other columns visible and usable (see `RetinueSheet.svelte` and
-`lib/sheetHost.ts`); on a phone it covers the screen.
+`lib/sheets/sheetHost.ts`); on a phone it covers the screen.
 
 Rules:
 
 - Viewport `@media` / `matchMedia` may appear **only** where the layout itself
   changes, and only with the two breakpoint literals (or their `max-width`
   complements, 743 and 1111). JS reads them from `lib/breakpoints.ts`; the table
-  page reads the layout once, through `lib/tableLayout.svelte.ts`.
+  page reads the layout once, through `lib/table/tableLayout.svelte.ts`.
   `layoutTokens.test.ts` fails anything else.
 - Components adapt with `@container` against their column, or with fluid
   CSS — never against the viewport. The play column is the named container

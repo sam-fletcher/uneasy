@@ -11,13 +11,13 @@ import {
 	syncActiveRoll,
 	type WSContext,
 } from './ws-handlers';
-import { createHandOff, type StepRead } from '#lib/handOff.js';
-import { EventTypes, type WSMessage } from '#lib/ws.js';
-import { tableTitle } from '#lib/tableTitle.js';
+import { createHandOff, type StepRead } from '#lib/sync/handOff.js';
+import { EventTypes, type WSMessage } from '#lib/sync/ws.js';
+import { tableTitle } from '#lib/table/tableTitle.js';
 import type { ToneTopic } from '#lib/api/index.js';
 import { breakableAssets } from '#lib/components/plans/shared.js';
-import { atRiskCountByPlayer } from '#lib/tableHeader.js';
-import { createLatestWins } from '#lib/projectedRankings.js';
+import { atRiskCountByPlayer } from '#lib/table/tableHeader.js';
+import { createLatestWins } from '#lib/record/projectedRankings.js';
 import { createPrologueTable } from '#lib/prologue/table.svelte.js';
 import {
 	getActiveRollForGame,
@@ -449,7 +449,7 @@ describe('single-plan refetch ordering', () => {
 	});
 });
 
-// The page's reads go to the hand-off gate (lib/handOff), which may hold one until the row state
+// The page's reads go to the hand-off gate (lib/sync/handOff), which may hold one until the row state
 // comes. Its own orders are tested there; here, that what the handlers give it cannot go backwards.
 describe('reads through the hand-off gate', () => {
 	const tick = () => new Promise((r) => setTimeout(r, 0));

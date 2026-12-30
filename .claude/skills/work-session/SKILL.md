@@ -92,15 +92,15 @@ comments at the code have the detail.
   statically; the integration harnesses also fail any request that changes the
   board and posts nothing). Anchor posts with `logRow(game)`.
 - **Who must act:** a new wait must be wired into `ComputeRowState`,
-  `ResolvingWaitees` and `frontend/src/lib/waitingOn.ts`. `ResolvingWaitees`
+  `ResolvingWaitees` and `frontend/src/lib/table/waitingOn.ts`. `ResolvingWaitees`
   *replaces* the generic "the preparer acts" case, so it must name exactly the
   players the server will let act now, and only for the step in front: the
   game waits on one step at a time.
 - **A control tapped repeatedly while its request is in flight** needs a test
   that delivers the server's own echo between two taps. Put that logic in a
-  plain `lib/*.ts` module whose inputs are the request and the echo, never the
+  plain `.ts` module in the `lib/` folder for its job, whose inputs are the request and the echo, never the
   view: component tests can only render, so a race in a view goes untested (for
-  example `lib/toneWrites.ts`, a tone tile tapped several times while its writes
+  example `lib/tones/toneWrites.ts`, a tone tile tapped several times while its writes
   are in flight).
   A race test asserts only the invariant, never which order happened: that is
   flaky on a slow runner. Pin each order with its own deterministic test.

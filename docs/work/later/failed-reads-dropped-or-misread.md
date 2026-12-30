@@ -21,7 +21,7 @@ At the leverage stage, `maybeAutoResolve` and `finalizeRoll` read and write to r
 tries again. A roll that skipped its leverage stage is the common case, not the only one.
 
 The page has a way out for a roll left like that: a "Try the roll again" button that sends Ready once more
-([rollRetry.ts](../../../frontend/src/lib/rollRetry.ts)), which the server takes and resolves the roll. Check
+([rollRetry.ts](../../../frontend/src/lib/roll/rollRetry.ts)), which the server takes and resolves the roll. Check
 what is left of this section before starting on it. The alternative, one transaction for the whole resolution,
 is larger, since `finalizeRoll` makes dice and posts of its own.
 

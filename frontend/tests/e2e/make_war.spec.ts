@@ -1901,7 +1901,7 @@ for (const wake of [false, true]) {
 		const { alice, takes } = await watchSurrender(browser, { wake, held: { first: 2200, later: 7000, fail: true } });
 		await expect(alice.getByRole('button', { name: 'Take', exact: true })).toBeVisible({ timeout: 10_000 });
 		// Past the failing read, which lands before the read sent after the surrender: were it not dropped for
-		// being older than the war on screen, nothing else would drop it (lib/handOff, `inSendOrder`).
+		// being older than the war on screen, nothing else would drop it (lib/sync/handOff, `inSendOrder`).
 		await alice.waitForTimeout(3500);
 		// Counted once, not retried: the read sent after the surrender clears an error when it lands.
 		expect(await alice.getByText('down').count(), 'the failed read’s error over a war that is drawn right').toBe(0);

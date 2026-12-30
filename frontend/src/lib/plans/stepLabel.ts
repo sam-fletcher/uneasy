@@ -1,6 +1,6 @@
 // stepLabel.ts
 // What a plan calls the step it is on, for the open step's heading: the step alone,
-// capitalised, under the who-line ("Waiting on otto" / "Your move"; see lib/stepHeading.ts).
+// capitalised, under the who-line ("Waiting on otto" / "Your move"; see lib/table/stepHeading.ts).
 //
 // The server knows only that a plan is resolving (row-state kind `plan_resolving`),
 // not which of the plan's own steps it is on. The plan's resolution data knows, so

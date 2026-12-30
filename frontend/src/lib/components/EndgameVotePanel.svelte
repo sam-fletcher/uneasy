@@ -34,8 +34,8 @@
 	import type { EndgameMode, EndingVoteEntry, Player } from '#lib/api/index.js';
 	import { castEndingVote, getEndingVote } from '#lib/api/index.js';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { refresher } from '#lib/refresher.js';
-	import { EventTypes, TABLE_RESYNCED } from '#lib/ws.js';
+	import { refresher } from '#lib/sync/refresher.js';
+	import { EventTypes, TABLE_RESYNCED } from '#lib/sync/ws.js';
 	import { ENDING_MODES, applyVoteCast, endingModeLabel, summariseEndingVote } from '#lib/endgameVote.js';
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
@@ -71,7 +71,7 @@
 	// ── The ballot ────────────────────────────────────────────────────────────
 	// Fetched on mount, after a resync and after every vote event, and patched at once by the event too.
 	// Merging is keyed by player_id because the vote is an upsert: a changed vote replaces that player's
-	// entry rather than adding a second one. Only the newest read lands (lib/refresher.ts, lib/latestOnly.ts):
+	// entry rather than adding a second one. Only the newest read lands (lib/sync/refresher.ts, lib/sync/latestOnly.ts):
 	// an event sends no read of its own, so each one asks for a new read, and a slower older answer (a resync's,
 	// held up while others voted) is dropped instead of putting the ballot back. A failed read assigns nothing
 	// and is asked once more.

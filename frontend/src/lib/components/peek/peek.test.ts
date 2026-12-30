@@ -9,7 +9,7 @@ import MentionedText from '#lib/components/chat/MentionedText.svelte';
 import Quote from '#lib/components/shared/Quote.svelte';
 import TakeNoteField from '#lib/components/phases/prologue/TakeNoteField.svelte';
 import PeerTrackPick from '#lib/components/phases/prologue/PeerTrackPick.svelte';
-import { PEEK_DATA_KEY, PEEK_LAYER_KEY } from '#lib/assetPeek.svelte.js';
+import { PEEK_DATA_KEY, PEEK_LAYER_KEY } from '#lib/peek/assetPeek.svelte.js';
 import { text } from '#lib/testing/html.js';
 import type { Asset, Marginalium, Player, Secret } from '#lib/api/index.js';
 

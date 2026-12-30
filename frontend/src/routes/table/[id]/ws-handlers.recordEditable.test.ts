@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { handleWSMessage, startEditableRead, type WSContext } from './ws-handlers';
-import { EventTypes } from '#lib/ws.js';
+import { EventTypes } from '#lib/sync/ws.js';
 import { getRecordEditable, type Truth } from '#lib/api/index.js';
-import { NOTHING_EDITABLE, type RecordEditable } from '#lib/recordEditable.js';
+import { NOTHING_EDITABLE, type RecordEditable } from '#lib/record/recordEditable.js';
 
 // What the viewer may edit on the record is theirs alone, so no broadcast can carry it: the page asks when
 // an entry is added, and drops what it holds when the row ends.

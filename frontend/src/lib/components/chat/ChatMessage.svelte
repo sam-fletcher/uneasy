@@ -8,13 +8,13 @@
 <script lang="ts">
 	import '#lib/components/chat/timeChip.css';
 	import type { Asset, ChatPost, Player, Scene, ScenePeerView } from '#lib/api/index.js';
-	import type { ChatEdit } from '#lib/chatEditState.svelte.js';
-	import { asVoice, mentionsPlayer, saysFrame } from '#lib/chatMentions.js';
-	import type { OutboxMessage } from '#lib/chatOutbox.js';
-	import { fmtFullTime, fmtTime, playerByID as playerIn, playerName as nameOf } from '#lib/chatText.js';
-	import type { UnsentRow as Row } from '#lib/chatUnsent.js';
-	import { longPress } from '#lib/longPress.js';
-	import { playerColorByID } from '#lib/playerColor.js';
+	import type { ChatEdit } from '#lib/chat/chatEditState.svelte.js';
+	import { asVoice, mentionsPlayer, saysFrame } from '#lib/chat/chatMentions.js';
+	import type { OutboxMessage } from '#lib/chat/chatOutbox.js';
+	import { fmtFullTime, fmtTime, playerByID as playerIn, playerName as nameOf } from '#lib/chat/chatText.js';
+	import type { UnsentRow as Row } from '#lib/chat/chatUnsent.js';
+	import { longPress } from '#lib/sheets/longPress.js';
+	import { playerColorByID } from '#lib/players/playerColor.js';
 	import MentionedText from '#lib/components/chat/MentionedText.svelte';
 	import MessageEdit from '#lib/components/chat/MessageEdit.svelte';
 	import UnsentRow from '#lib/components/chat/UnsentRow.svelte';

@@ -340,7 +340,7 @@ func loadGames(
 // The title fields (current_row, title_step, plan_type, outer_plan_type,
 // prologue_round, prologue_ranking_step, shake_up_category) are what the table's
 // title is built from, so the profile row can say the same words the table's
-// title bar does (frontend/src/lib/tableTitle.ts). They are plain reads of the
+// title bar does (frontend/src/lib/table/tableTitle.ts). They are plain reads of the
 // games row, except title_step, plan_type and outer_plan_type, which are the row
 // state's title (RowState.TitleStep) from the per-table computation that also
 // yields waiting_on_player_ids ("" and null outside the main event), and
@@ -492,7 +492,7 @@ func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 }
 
 // tableTitleFields are the inputs to a table's title
-// (frontend/src/lib/tableTitle.ts): the games row's own fields, plus the row's
+// (frontend/src/lib/table/tableTitle.ts): the games row's own fields, plus the row's
 // step and its plan, which the row state decided (RowState.TitleStep,
 // TitlePlanType, TitleOuterPlanType; "" and nil outside the main event), and the
 // open Prologue round (0 unless the Prologue's choosing is under way, which the

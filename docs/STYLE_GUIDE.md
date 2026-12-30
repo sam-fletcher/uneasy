@@ -151,7 +151,7 @@ It reads `<style>` blocks and style attributes: `style="…"`, `style={…}` and
   `shared/inlineText.css`. Verbs and
   everything else stay plain — importance is already carried by the row's
   tier. Both marks are emitted in `handler/system_posts.go` and parsed in
-  `lib/logMarkup.ts`; posts written before a mark existed simply render
+  `lib/chat/logMarkup.ts`; posts written before a mark existed simply render
   plain.
 - **Inline text** has three kinds, each with its own component: see ["Inline
   text"](style/inline-text.md).

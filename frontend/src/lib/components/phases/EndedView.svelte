@@ -2,7 +2,7 @@
   Ended phase: one line of thanks and the final standings.
 
   The heading ("Final standings") is the table page's, drawn with no who-line
-  because the game waits on no one (lib/stepHeading.ts, `alone`). What is left is
+  because the game waits on no one (lib/table/stepHeading.ts, `alone`). What is left is
   the closing words and then the same recap the Prologue's closing ends on
   (shared/StandingsRecap): the track board with every player at their real place,
   a row per player with their assets by type, and the Laws and Rumors rows.

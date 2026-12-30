@@ -25,8 +25,8 @@
 <script lang="ts">
 	import '#lib/components/shared/inlineText.css';
 	import type { Asset, Player } from '#lib/api/index.js';
-	import { parseMentionSegments } from '#lib/chatMentions.js';
-	import { playerColorByID } from '#lib/playerColor.js';
+	import { parseMentionSegments } from '#lib/chat/chatMentions.js';
+	import { playerColorByID } from '#lib/players/playerColor.js';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 

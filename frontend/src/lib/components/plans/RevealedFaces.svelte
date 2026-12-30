@@ -9,7 +9,7 @@
 	import type { Player } from '#lib/api/index.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import DieTile from './shared/DieTile.svelte';
-	import { playerColorByID } from '#lib/playerColor.js';
+	import { playerColorByID } from '#lib/players/playerColor.js';
 	import { playerName } from './shared';
 
 	let {

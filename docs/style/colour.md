@@ -106,7 +106,7 @@ acting](../decisions/screen-anatomy/several-players-acting.md), "Watching and ha
   `tests/e2e/helpers/fadeAudit.ts` checks a live page for the same, and that every word of a copy is
   under exactly one faded box (a `display: contents` child would take no filter and leave its words
   looking live). A new copy spec calls `expectFadeSound`.
-- **Who it is for.** `heading.watching` (`lib/stepHeading.ts`), derived from the same waitees as
+- **Who it is for.** `heading.watching` (`lib/table/stepHeading.ts`), derived from the same waitees as
   the who-line, so the fade and "Waiting on ◆ lyn" can never disagree and flip in the same render:
   the first waitee finishing, or the viewer readying. It is off for every waitee (never another
   waitee's copy). An open roll is not exempt: it is drawn above the switch, so a player done but
@@ -127,12 +127,12 @@ acting](../decisions/screen-anatomy/several-players-acting.md), "Watching and ha
   `viewerOf(ctx)`: what the viewer may not read (decide it from the viewer's own payload, never from
   the drawn-as id: a copy lists secrets by existence, not by what the actor has read) and the viewer's
   own optional move, which sits below the copy under its own sub-heading in `data-watching='off'`.
-- **Its controls do nothing.** `use:copyGuard` (`lib/copyGuard.ts`) on the switch's container swallows
+- **Its controls do nothing.** `use:copyGuard` (`lib/plans/copyGuard.ts`) on the switch's container swallows
   every press, keystroke and change on a control inside a copy, except anything that only reads (a
   disclosure, `aria-expanded`, or `data-reads`) and anything inside a `data-watching='off'` wrapper.
   The guard also marks each blocked control `aria-disabled` and `data-copy-inert`, for assistive tech;
   no stylesheet draws a look for that marker (see "A copy's buttons" below).
-- **The row above a copy: "Ping me when it's my move ›"** (`WatcherPingRow`, `lib/pingMe.ts`; the 2026-12-08
+- **The row above a copy: "Ping me when it's my move ›"** (`WatcherPingRow`, `lib/notifications/pingMe.ts`; the 2026-12-08
   ruling). A tap row led by the notifications bell and ending in the arrow, the first line of the play column, for a viewer looking at a copy on a
   device that won't get a push (push off, blocked, iPhone Safari not yet on the Home Screen, or a browser with
   no push at all; hidden when it is on). It is **the viewer's own and is never faded**: it sits in the page's
@@ -237,7 +237,7 @@ as "Resolving" or "Set aside" are plain secondary text, not chips.
 
 ## Player colours
 
-Categorical, owned by `lib/playerColor.ts` (`DEFAULT_PALETTE`, with the names in
+Categorical, owned by `lib/players/playerColor.ts` (`DEFAULT_PALETTE`, with the names in
 its comments), with a reference block in `app.css` whose agreement
 `designTokens.test.ts` enforces. In seat order: **Lavender, Peridot, Rose,
 Sapphire, Turquoise**.
@@ -253,7 +253,7 @@ Sapphire, Turquoise**.
   beside every name in the player row so the key is always on screen. The
   shape replaces the old colour dot; it doesn't join it. In seat order:
   **Lavender diamond, Peridot triangle, Rose square, Sapphire drop, Turquoise
-  gem.** `shared/PlayerShape.svelte` draws them from `lib/playerShape.ts`; a
+  gem.** `shared/PlayerShape.svelte` draws them from `lib/players/playerShape.ts`; a
   seat's colour and shape both come from `seatIndex()` in `playerColor.ts`, so
   pass the Player (or a seat) and never pick either by hand. 12px is the
   smallest size.

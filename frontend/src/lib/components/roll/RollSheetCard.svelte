@@ -3,9 +3,9 @@
   plan is about, the dice, and at its foot "See the roll", which is "Skip" while they fall, then the
   answer and what happens next. RollSheet makes one of these per roll, so everything here begins again
   with the next. A Shake-Up roll has no plan: no words, no difficulty, and tokens for its answer
-  (lib/rollShakeUp).
+  (lib/roll/rollShakeUp).
 
-  It runs the fall's clock: lib/rollSteps says when each die stops, rollLayout what that looks like.
+  It runs the fall's clock: lib/roll/rollSteps says when each die stops, rollLayout what that looks like.
   Every way the fall can end early ends the same way (`finish`): "Skip", Escape, the watchdog, a step
   that throws, the sheet leaving the page. No other tap skips, so that counting the dice can't end the
   fall by accident.
@@ -23,14 +23,14 @@
 	import DieMark from '#lib/components/shared/DieMark.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import SlotText from '#lib/components/shared/SlotText.svelte';
-	import { rollDifficulty, verdictWords } from '#lib/rollDice.js';
-	import { BACK_TO_TABLE, nextButton, nextSentence, type CurrentStep } from '#lib/rollNext.js';
-	import { shakeUpButton, shakeUpNextSentence, shakeUpTitle, shakeUpVerdict } from '#lib/rollShakeUp.js';
-	import type { createRollSheet, RollSheetState } from '#lib/rollSheet.svelte.js';
-	import { rollFall } from '#lib/rollSteps.js';
-	import { rollTitle, rollWords } from '#lib/rollWords.js';
+	import { rollDifficulty, verdictWords } from '#lib/roll/rollDice.js';
+	import { BACK_TO_TABLE, nextButton, nextSentence, type CurrentStep } from '#lib/roll/rollNext.js';
+	import { shakeUpButton, shakeUpNextSentence, shakeUpTitle, shakeUpVerdict } from '#lib/roll/rollShakeUp.js';
+	import type { createRollSheet, RollSheetState } from '#lib/roll/rollSheet.svelte.js';
+	import { rollFall } from '#lib/roll/rollSteps.js';
+	import { rollTitle, rollWords } from '#lib/roll/rollWords.js';
 	import { scrollBehavior } from '#lib/reducedMotion.js';
-	import { isTextEntryTarget } from '#lib/sheetEscape.js';
+	import { isTextEntryTarget } from '#lib/sheets/sheetEscape.js';
 	import RollDice from './RollDice.svelte';
 	import { fallTimes } from './rollLayout.js';
 	import { rollOutcomes } from './rollOutcomes.js';

@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
 	import type { Asset, Player } from '#lib/api/index.js';
-	import { destructionWarning } from '#lib/assetRisk.js';
+	import { destructionWarning } from '#lib/assets/assetRisk.js';
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import CardPicker from './CardPicker.svelte';
 

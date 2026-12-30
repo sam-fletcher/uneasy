@@ -77,7 +77,7 @@ function trackReads(page: Page): Set<Request> {
  *     so until then the row is empty. This is the proof the page has mounted at all.
  *  2. "Loading…" gone: the first load (the game, the plans, the record, the roll, the
  *     chat) has landed. A full navigation starts with no snapshot to draw from
- *     (`#lib/pageCache` holds one only for a client-side return to a table).
+ *     (`#lib/sync/pageCache` holds one only for a client-side return to a table).
  *  3. No `/api` read and no `/_app/` load (the page's own code) in flight, across two
  *     frames. The phase views read more once they mount (the Prologue's tiles, a war's
  *     cost form, the Shake-Up's leverage), after "Loading…" has gone, and a plan's panel
@@ -320,7 +320,7 @@ export async function expectWaitingOn(
 		await expect(heading).toContainText('Waiting on');
 		await expect(heading).not.toContainText('Your move');
 		// The who-line names the others the game waits on, never the viewer, as
-		// lib/stepHeading.ts words it: up to two by name, then "and others".
+		// lib/table/stepHeading.ts words it: up to two by name, then "and others".
 		if (got.length > 2) {
 			await expect(heading).toContainText('and others');
 		} else {

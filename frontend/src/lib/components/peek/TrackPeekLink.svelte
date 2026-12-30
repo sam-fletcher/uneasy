@@ -20,7 +20,7 @@
 <script lang="ts">
 	import '#lib/components/shared/inlineText.css';
 	import type { RankingCategory } from '#lib/api/index.js';
-	import { usePeekAnchor } from '#lib/peekAnchor.svelte.js';
+	import { usePeekAnchor } from '#lib/peek/peekAnchor.svelte.js';
 
 	const { track, label }: { track: RankingCategory; label: string } = $props();
 

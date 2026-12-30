@@ -20,7 +20,7 @@
 	import './planPanel.css';
 	import { onDestroy, onMount } from 'svelte';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { newestRead } from '#lib/newestRead.js';
+	import { newestRead } from '#lib/sync/newestRead.js';
 	import { getDuelState, type DuelStake, type DuelBout, type DuelStateResponse, type Asset } from '#lib/api/index.js';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
@@ -92,7 +92,7 @@
 
 	// A move asks for this read from its event, and again from the plan row when it changed one. With two
 	// duellists staking moments apart, an older answer can land last: only the newest-sent one is drawn, and a
-	// failed read is asked once more, keeping what is drawn (lib/newestRead). A bout's move brings what everyone
+	// failed read is asked once more, keeping what is drawn (lib/sync/newestRead). A bout's move brings what everyone
 	// may see in its own message (onDuelEvent), so the hand-off has nothing to hold for this read.
 	const duelRead = newestRead({
 		ask: () => getDuelState(plan!.id),

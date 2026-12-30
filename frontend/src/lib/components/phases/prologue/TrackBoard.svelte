@@ -27,8 +27,8 @@
 	import LockMark from '#lib/components/shared/LockMark.svelte';
 	import RankMark from '#lib/components/plans/RankMark.svelte';
 	import TrackPeekLink from '#lib/components/peek/TrackPeekLink.svelte';
-	import { markKey, type RankMarks } from '#lib/projectedRankings.js';
-	import { moveName } from '#lib/rankingsSheet.js';
+	import { markKey, type RankMarks } from '#lib/record/projectedRankings.js';
+	import { moveName } from '#lib/record/rankingsSheet.js';
 	import '#lib/components/shared/trackCode.css';
 	import type { Player, PrologueScore, PrologueTrack, Ranking, RankingCategory } from '#lib/api/index.js';
 	import { ANY_CODE, labelForTrack } from '#lib/prologue/choosing.js';

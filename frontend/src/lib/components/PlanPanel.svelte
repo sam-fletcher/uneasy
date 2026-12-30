@@ -46,15 +46,15 @@
 	import './plans/planPanel.css';
 	import '#lib/components/shared/subHeading.css';
 	import { PLAN_SHORT, PLAN_DELAY, TRACK_ORDER } from './plans/shared';
-	import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS } from '#lib/planSummaries.js';
+	import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS } from '#lib/plans/planSummaries.js';
 	import PlanSummaryLines from './plans/PlanSummaryLines.svelte';
-	import { delayWord, reasonParts, reasonWordFor, TRACK_LABEL } from '#lib/planRows.js';
-	import { EligibilityLoader, eligibilityInputsKey } from '#lib/planEligibility.js';
-	import { TABLE_RESYNCED } from '#lib/ws.js';
+	import { delayWord, reasonParts, reasonWordFor, TRACK_LABEL } from '#lib/plans/planRows.js';
+	import { EligibilityLoader, eligibilityInputsKey } from '#lib/plans/planEligibility.js';
+	import { TABLE_RESYNCED } from '#lib/sync/ws.js';
 	import { REGISTRY } from './plans/registry';
 	import { activeResolvingPlan } from '#lib/plans/resolutionData/host_festivity.js';
 	import LazyPlanPanel from './plans/LazyPlanPanel.svelte';
-	import { provideScreenPlayer } from '#lib/screenPlayerContext.js';
+	import { provideScreenPlayer } from '#lib/plans/screenPlayerContext.js';
 	import PlanRow from './plans/PlanRow.svelte';
 	import PrepareHelp from './plans/PrepareHelp.svelte';
 	import RankMark from './plans/RankMark.svelte';
@@ -62,7 +62,7 @@
 	import ResolvingCard from './plans/ResolvingCard.svelte';
 	import { provideStepFrame } from './plans/shared/stepFrame';
 	import { useHeadingSlot } from './plans/shared/headingSlot';
-	import type { StepHeading as StepHeadingData } from '#lib/stepHeading.js';
+	import type { StepHeading as StepHeadingData } from '#lib/table/stepHeading.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import HelpDisclosure from '#lib/components/shared/HelpDisclosure.svelte';
@@ -70,7 +70,7 @@
 	import { highlightedRow } from '#lib/highlight.js';
 	import type { PlanContext } from './plans/types';
 	import { copyContext, screenCopyOf, readsAsYou } from '#lib/plans/copyContext.js';
-	import { copyGuard } from '#lib/copyGuard.js';
+	import { copyGuard } from '#lib/plans/copyGuard.js';
 	import { provideActiveRoll } from './plans/demand/activeRollContext';
 	import { rollDrawnOn, rollOwnedBy } from '#lib/plans/rollOwnership.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
@@ -234,7 +234,7 @@
 	// focus player's. Local to the watcher; the focus player's open row stays.
 	let readerOpen = $state<Set<PlanType | 'refresh'>>(new Set());
 
-	// How the answers are fetched and when they go stale: lib/planEligibility.ts.
+	// How the answers are fetched and when they go stale: lib/plans/planEligibility.ts.
 	const loader = new EligibilityLoader(
 		() => getPlanEligibility(gameID),
 		(data) => {
@@ -518,7 +518,7 @@
 {#if resolvingPlan}
 	{@const entry = REGISTRY[resolvingPlan.plan_type]}
 	<!-- A card per plan. One plan resolving and the next starting can arrive in one frame
-	     (ADR-010, lib/handOff.ts), with no moment without a card: unkeyed, the next plan would be handed the
+	     (ADR-010, lib/sync/handOff.ts), with no moment without a card: unkeyed, the next plan would be handed the
 	     last one's panel, with its picks and busy buttons. -->
 	{#key resolvingPlan.id}
 		{#if entry}
@@ -649,7 +649,7 @@
 {/if}
 
 <!-- One plan's row. The focus player's open row carries the form; any other open
-     row (a watcher's, opened to read) carries the plan's summary (lib/planSummaries.ts). -->
+     row (a watcher's, opened to read) carries the plan's summary (lib/plans/planSummaries.ts). -->
 {#snippet planRow(pt: PlanType, track: RankingCategory)}
 	{@const cell = planCells.get(pt)}
 	{@const holders = tokenHoldersByType.get(pt) ?? []}

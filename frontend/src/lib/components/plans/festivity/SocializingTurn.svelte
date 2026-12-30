@@ -19,7 +19,7 @@
 	import FormField from '../FormField.svelte';
 	import DuelTermsFields from '../duel/DuelTermsFields.svelte';
 	import { breakableAssets } from '../shared';
-	import { destructionWarning } from '#lib/assetRisk.js';
+	import { destructionWarning } from '#lib/assets/assetRisk.js';
 	import {
 		MAKE_OPTS,
 		GUEST_MAR_OPTS,
@@ -36,7 +36,7 @@
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import { afterFailedMove, isRefusal } from '#lib/plans/stepError.js';
-	import { turnRollStatus } from '#lib/festivityDraft.svelte.js';
+	import { turnRollStatus } from '#lib/plans/festivityDraft.svelte.js';
 
 	let {
 		plan,

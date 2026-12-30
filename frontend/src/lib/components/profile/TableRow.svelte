@@ -6,7 +6,7 @@
   filled. Boxes are for controls and game pieces; a row is pressed as a
   whole, and its arrow is what says so. Two lines:
 
-    first   the table's own title (#lib/tableTitle), the same words the table
+    first   the table's own title (#lib/table/tableTitle), the same words the table
             page's title bar says, so the row tells you what you'll find when
             you open it. At its end, when chat has gone unread, the blue
             "new" dot and "N unread" in plain words. ("Unread" because away
@@ -26,7 +26,7 @@
   Once this table's reminders have ended, the bell gives way to a third line
   across the row's full width: the struck bell, "Reminders have ended" and
   "Restart reminders" (owner, 2026-12-25). While every table is muted no row
-  says that, and every bell reads "Muted" (lib/tableBell.ts). While no device
+  says that, and every bell reads "Muted" (lib/notifications/tableBell.ts). While no device
   can be reached, no row has either (`cutOff`).
 
   No join code. Who is seated is how you recognise a table, and you only need
@@ -48,9 +48,9 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import '#lib/components/shared/tapRow.css';
 	import type { MyTable } from '#lib/api/index.js';
-	import { tableTitle } from '#lib/tableTitle.js';
-	import { remindersEnded, tableBell } from '#lib/tableBell.js';
-	import { isOver } from '#lib/tableGroups.js';
+	import { tableTitle } from '#lib/table/tableTitle.js';
+	import { remindersEnded, tableBell } from '#lib/notifications/tableBell.js';
+	import { isOver } from '#lib/table/tableGroups.js';
 	import BellGlyph from '#lib/components/BellGlyph.svelte';
 	import ClockMark from '#lib/components/shared/ClockMark.svelte';
 	import NewDot from '#lib/components/shared/NewDot.svelte';

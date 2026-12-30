@@ -66,7 +66,7 @@ test('a table opened cold names the step before its second round of reads is in'
 	await expect(page.getByText('Loading…', { exact: true })).toBeVisible();
 
 	// The turn moves on while the load is still out. The socket holds the message until the load lands
-	// (lib/ws), and the live row state then wins over the one the load read.
+	// (lib/sync/ws), and the live row state then wins over the one the load read.
 	await playTurnScene(ctx.request, gameID);
 	release();
 	await expect(tableTitle(page)).toHaveText('Row 1 · Prepare');

@@ -104,7 +104,7 @@
 	/* ── Player identity colours (reference only, NOT part of the two tiers)
 	   Categorical, not ramped — five hexes in seat order, plus one grey for an
 	   unresolvable player. They don't fit the --<family>-<step> shape above and
-	   are never consumed via var(); lib/playerColor.ts owns them at runtime
+	   are never consumed via var(); lib/players/playerColor.ts owns them at runtime
 	   (DEFAULT_PALETTE indexed by seat_order + UNKNOWN_PLAYER_COLOR).
 	   Listed here only so a colour audit sees them in one place and
 	   designTokens.test.ts can assert the two files agree — component code

@@ -3,7 +3,7 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 
-import { openFromNotification, receivePush, type PushPayload } from '#lib/pushReceived.js';
+import { openFromNotification, receivePush, type PushPayload } from '#lib/notifications/pushReceived.js';
 
 // Push-only service worker (adr/NOTIFICATIONS_PLAN.md Session 4). No fetch
 // handler and no asset caching on purpose — this app is a live multiplayer
@@ -26,7 +26,7 @@ sw.addEventListener('activate', (event) => {
 	event.waitUntil(sw.clients.claim());
 });
 
-// The fields are lib/pushReceived.ts's PushPayload.
+// The fields are lib/notifications/pushReceived.ts's PushPayload.
 function parsePayload(event: PushEvent): PushPayload | null {
 	if (!event.data) return null;
 	try {

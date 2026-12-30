@@ -5,7 +5,7 @@
 
 import { apiFetch } from './client';
 import type { Account, Passkey } from './types';
-import { clearPageCache } from '#lib/pageCache.js';
+import { clearPageCache } from '#lib/sync/pageCache.js';
 import { accountChanged } from './accounts';
 
 /** A begin response, as the server sends it: binary fields are base64url. */

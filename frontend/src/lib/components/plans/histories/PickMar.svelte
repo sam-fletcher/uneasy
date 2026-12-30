@@ -5,7 +5,7 @@
 <script lang="ts">
 	import { marChoice, type Plan } from '#lib/api/index.js';
 	import { afterFailedMove } from '#lib/plans/stepError.js';
-	import { destructionWarning } from '#lib/assetRisk.js';
+	import { destructionWarning } from '#lib/assets/assetRisk.js';
 	import CardPicker from '../CardPicker.svelte';
 	import FormField from '../FormField.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';

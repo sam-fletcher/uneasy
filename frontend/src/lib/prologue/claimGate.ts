@@ -11,7 +11,7 @@
 // So the copy starts exactly once: when the claim has landed AND the turn has passed, whichever of
 // the echo and the reply arrives first.
 
-import type { StepHeading } from '#lib/stepHeading.js';
+import type { StepHeading } from '#lib/table/stepHeading.js';
 
 export interface ClaimGateInput {
 	/** The step is one that has a copy (choosing; the closing has none). */

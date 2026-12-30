@@ -12,11 +12,11 @@
 	import '#lib/components/shared/modalShell.css';
 	import '#lib/components/shared/statusText.css';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { useLandRead, useReadAhead } from '#lib/handOffContext.js';
+	import { useLandRead, useReadAhead } from '#lib/sync/handOffContext.js';
 	import { loadPanel, loadedPanel } from '#lib/components/plans/registry.js';
-	import { inSendOrder } from '#lib/handOff.js';
-	import { TABLE_RESYNCED, WAR_EVENTS } from '#lib/ws.js';
-	import { retryOnce } from '#lib/retryOnce.js';
+	import { inSendOrder } from '#lib/sync/handOff.js';
+	import { TABLE_RESYNCED, WAR_EVENTS } from '#lib/sync/ws.js';
+	import { retryOnce } from '#lib/sync/retryOnce.js';
 	import {
 		activeWarPlans,
 		dedupeWars,
@@ -26,7 +26,7 @@
 		warGatePlans,
 		warsDraw,
 		choosesElsewhere,
-	} from '#lib/warGate.js';
+	} from '#lib/war/warGate.js';
 	// Both panels go through LazyPlanPanel rather than being imported directly:
 	// they are two of the heaviest in the app and render only in narrow
 	// situations (the simultaneous delay reveal, and a war's panel), yet a
@@ -37,7 +37,7 @@
 	import WarName from '#lib/components/plans/war/WarName.svelte';
 	import type { PlanContext } from '#lib/components/plans/types.js';
 	import { copyContext } from '#lib/plans/copyContext.js';
-	import { sceneFormRow, sceneTurnKey } from '#lib/turnDraft.js';
+	import { sceneFormRow, sceneTurnKey } from '#lib/plans/turnDraft.js';
 	import {
 		activeDemandAgainst,
 		demandWinnersFromPlan,
@@ -78,11 +78,11 @@
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import EndgameVotePanel from '#lib/components/EndgameVotePanel.svelte';
-	import { mainEventWaitingOn, type WaitingOnState } from '#lib/waitingOn.js';
-	import { rollCopyOf } from '#lib/rollFooter.js';
+	import { mainEventWaitingOn, type WaitingOnState } from '#lib/table/waitingOn.js';
+	import { rollCopyOf } from '#lib/roll/rollFooter.js';
 	import { onDestroy, untrack } from 'svelte';
-	import { stepHeading } from '#lib/stepHeading.js';
-	import { copyGuard } from '#lib/copyGuard.js';
+	import { stepHeading } from '#lib/table/stepHeading.js';
+	import { copyGuard } from '#lib/plans/copyGuard.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import { provideHeadingSlot } from '#lib/components/plans/shared/headingSlot.js';
 	import { provideStepRise, riseIn } from '#lib/motion/stepRise.js';
@@ -139,7 +139,7 @@
 		 * non-focus viewers can see which card is being considered.
 		 */
 		preparePlanDraft?: PreparePlanDraft | null;
-		/** Goes up each time one step has handed over to the next (lib/handOff.ts). */
+		/** Goes up each time one step has handed over to the next (lib/sync/handOff.ts). */
 		newSteps?: number;
 		/** Called after a scene mutation so the parent can re-fetch. */
 		onSceneRefresh?: () => void;
@@ -193,11 +193,11 @@
 	// band, its sheet and the war's panel in the play area are all drawn from it.
 	let wars = $state<WarStateResponse[]>([]);
 	const warReads = inSendOrder(useLandRead());
-	// Every read of the list that fails lands nothing and is asked again once, a moment later (lib/retryOnce),
+	// Every read of the list that fails lands nothing and is asked again once, a moment later (lib/sync/retryOnce),
 	// counted from the last success or the last outside reason to read. A phone that wakes is when a read is
 	// likeliest to fail, and the band was drawn from a list that was right a moment ago: a band emptied by a
 	// failed read would also close its sheet. The same rule as the page's other lists ("a failed read assigns
-	// nothing, never []"). The retry is owed until the newest read sent has succeeded, as in lib/refresher
+	// nothing, never []"). The retry is owed until the newest read sent has succeeded, as in lib/sync/refresher
 	// (latestOnly): an older read may still land its list, but its answer neither settles the debt nor adds
 	// to it, since the newest read's outcome is the one that says whether the page has the war as it stands.
 	const retry = retryOnce(() => void refreshWars(true), 3000);
@@ -217,7 +217,7 @@
 		if (mine === readsSent) retry.succeeded();
 		const next = dedupeWars(data.wars);
 		// The list drops a war that has ended with nothing left to take: its panel goes with it,
-		// which may have to wait for the row state (lib/handOff).
+		// which may have to wait for the row state (lib/sync/handOff).
 		const gone = wars.filter((w) => !next.some((n) => n.war_id === w.war_id));
 		const holding = gone.find(
 			(w) => w.war_id === rowState?.war_id || w.open_claims.some((c) => c.id === rowState?.claim_id),
@@ -305,7 +305,7 @@
 		void refreshWars(); // catches its own errors
 	});
 
-	// Waiting-on derivation. The pure logic lives in #lib/waitingOn (unit-tested
+	// Waiting-on derivation. The pure logic lives in #lib/table/waitingOn (unit-tested
 	// there); this view just feeds it the reactive inputs and publishes the
 	// result. The server's RowState is authoritative for who must act for
 	// every kind, including scenes/post-scene and an open dice roll — there is
@@ -319,7 +319,7 @@
 			currentPlayerID,
 		});
 		// A peace vote is the same row state as a payment, so it carries the same
-		// label; say what is actually being asked (lib/warGate.ts).
+		// label; say what is actually being asked (lib/war/warGate.ts).
 		const peace = peaceVoteLabel(rowState, wars);
 		return peace ? { ...state, stepLabel: peace } : state;
 	});
@@ -360,7 +360,7 @@
 					? heading.watching
 					: true),
 	);
-	// The scene form's row, and the turn one form is mounted for (lib/turnDraft.ts).
+	// The scene form's row, and the turn one form is mounted for (lib/plans/turnDraft.ts).
 	const sceneRow = $derived(sceneFormRow(game));
 	const sceneFormKey = $derived(sceneTurnKey(game, plans));
 	// The player the setup form is drawn AS (copyContext's `currentPlayerID`): the focus player, who
@@ -457,7 +457,7 @@
 	// AFTER the war's own, when the Make War plan has long since resolved and
 	// the registry no longer renders it. Without this the player who owes the
 	// payment was shown an empty play area and left to find the header chip.
-	// The derivation is unit-tested in #lib/warGate.
+	// The derivation is unit-tested in #lib/war/warGate.
 	const warGate = $derived(warGateActive(rowState));
 	const warGateWarPlans = $derived(warGatePlans(rowState, wars, plans));
 	const warGateTakeover = $derived(warGate && warGateWarPlans.length > 0);
@@ -520,7 +520,7 @@
 	const planHeading = $derived(headingHere ? null : heading);
 
 	// The roll, as a copy for a participant who is readied with no dice left: whose screen, and why,
-	// is lib/rollFooter.ts's `rollCopyOf`. (DECISIONS, Screen anatomy, "Done, but you can still change it".)
+	// is lib/roll/rollFooter.ts's `rollCopyOf`. (DECISIONS, Screen anatomy, "Done, but you can still change it".)
 	const rollCopyOfID = $derived(
 		rollCopyOf({
 			roll: activeRoll,

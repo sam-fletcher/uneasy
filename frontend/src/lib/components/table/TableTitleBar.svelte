@@ -52,7 +52,7 @@
 	import RankingsSheet from '#lib/components/table/RankingsSheet.svelte';
 	import LedgerTurn from '#lib/components/shared/LedgerTurn.svelte';
 	import type { Game, Player, ProjectedRankings, Ranking } from '#lib/api/index.js';
-	import { podiumShown } from '#lib/rankingsSheet.js';
+	import { podiumShown } from '#lib/record/rankingsSheet.js';
 	import type { BoardStore } from '#lib/prologue/boardStore.svelte.js';
 
 	interface Props {

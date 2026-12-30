@@ -26,7 +26,7 @@
 	import './planPanel.css';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
-	import { useSecretCounts } from '#lib/secretCountsContext.js';
+	import { useSecretCounts } from '#lib/assets/secretCountsContext.js';
 
 	import type { PlanPanelProps } from './types';
 	import Buffet from './shared/Buffet.svelte';

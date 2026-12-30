@@ -146,7 +146,7 @@ func shakeUpOpenRollForRoller(
 // transaction: the dice and the result (settleRoll), then the tokens, the roll's
 // line and what comes next (applyShakeUpRoll). A server that stops, or a request
 // whose player goes away, anywhere in it leaves the roll open with no tokens
-// given, and the next ready settles it again (lib/rollRetry.ts offers the tap).
+// given, and the next ready settles it again (lib/roll/rollRetry.ts offers the tap).
 // Settled in two halves, a stop between them left the roll resolved with no
 // tokens and no next roll, and nothing ran the second half. The events wait for
 // the commit, so whoever hears roll.resolved reads what came next with it.

@@ -770,7 +770,7 @@ func postScene(ctx context.Context, q *dbgen.Queries, post dbgen.ScenePost) (*db
 // The refusals of an edit or a delete (owner, 2026-12-23), one line each however
 // the window closed (a new row, the Shake-Up, the game ending), as secrets do. A
 // message with no window (written before windows were recorded) may have seen no
-// new row at all, so it has its own. frontend/src/lib/chatEdit.ts says the same
+// new row at all, so it has its own. frontend/src/lib/chat/chatEdit.ts says the same
 // words where it doesn't offer the button.
 const (
 	editWindowClosed   = "A new row has started, so this message can no longer be changed."

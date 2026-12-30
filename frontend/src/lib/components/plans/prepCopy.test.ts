@@ -16,7 +16,7 @@ import WarPrepForm from './war/PrepForm.svelte';
 import LiaisePrepForm from './liaise/PrepForm.svelte';
 import FestivityPrepForm from './festivity/PrepForm.svelte';
 import MainCharacterNote from './shared/MainCharacterNote.svelte';
-import { screenContext } from '#lib/screenPlayerContext.js';
+import { screenContext } from '#lib/plans/screenPlayerContext.js';
 import { namesUnwrapped } from '#lib/testing/html.js';
 import { readsAsYou, screenCopyOf } from '#lib/plans/copyContext.js';
 import { viewerOf } from './types';

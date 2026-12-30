@@ -8,7 +8,7 @@ import (
 
 // playerMark is the backend half of the chat feed's player-name markup
 // (adr/CHAT_VISUAL_HIERARCHY_PLAN.md S4). Its parser lives in
-// frontend/src/lib/logMarkup.ts — logMarkup.test.ts covers the same cases
+// frontend/src/lib/chat/logMarkup.ts — logMarkup.test.ts covers the same cases
 // from the other side, so the two must be changed together.
 
 func TestPlayerMark_WrapsNameWithID(t *testing.T) {

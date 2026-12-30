@@ -13,7 +13,7 @@
   the card keeps its place and names the wait in place of its picker, as the
   host's Make picker does (HostChoosing). The picker's draft survives the wait,
   and a duel challenge that takes the card off the page: it lives in
-  lib/festivityDraft.svelte.ts, not here, because this component is unmounted
+  lib/plans/festivityDraft.svelte.ts, not here, because this component is unmounted
   whenever a duel is pending.
 
   The mar lands on the HOST. A Make Demands perform-steps winner may drive the
@@ -24,14 +24,14 @@
 	import { untrack } from 'svelte';
 	import InControl from '#lib/components/shared/InControl.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
-	import { hostMarDraft as draft } from '#lib/festivityDraft.svelte.js';
+	import { hostMarDraft as draft } from '#lib/plans/festivityDraft.svelte.js';
 	import '#lib/components/shared/actionButton.css';
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import OptionCard from '#lib/components/shared/OptionCard.svelte';
 	import { resolveHostMar, type Asset, type Plan, type Player } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import { breakableAssets } from '../shared';
-	import { destructionWarning } from '#lib/assetRisk.js';
+	import { destructionWarning } from '#lib/assets/assetRisk.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import { HOST_SLOT, HOST_MAR_OPTS } from './options';
 	import { possessiveSlot } from '#lib/slotText.js';

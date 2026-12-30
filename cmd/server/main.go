@@ -252,7 +252,7 @@ func runServer(
 	// machine stops; SIGINT for ctrl-C locally), then drain in-flight
 	// requests. Shutdown doesn't wait for hijacked connections, so open
 	// WebSockets don't block it — they die with the process, and clients
-	// auto-reconnect (see frontend/src/lib/ws.ts).
+	// auto-reconnect (see frontend/src/lib/sync/ws.ts).
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 

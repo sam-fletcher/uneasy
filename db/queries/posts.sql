@@ -232,7 +232,7 @@ SELECT EXISTS (
 -- which is a round trip per card.
 --
 -- This is the server-side mirror of isUnreadPost() in
--- frontend/src/lib/chatFeed.ts and MUST stay in step with it — newer than that
+-- frontend/src/lib/chat/chatFeed.ts and MUST stay in step with it — newer than that
 -- player's read marker, not authored by them, not deleted, and either a player message
 -- (author_id IS NOT NULL) or a system post at or above the "Hide edits"
 -- bar. Those are the only two statements of the rule, here and in the

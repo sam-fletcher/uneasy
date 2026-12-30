@@ -54,7 +54,7 @@ func addWaitingRoll(ctx context.Context, q *dbgen.Queries, answer map[string]any
 // GetRollsSeen handles GET /api/tables/{id}/seen/rolls:
 // {"unseen_roll_ids": [...], "seen_roll_ids": [...]}, each oldest first. A roll
 // resolved after the answer is in neither, so the client keeps its result back
-// until it has asked again (frontend/src/lib/rollsSeen.svelte.ts).
+// until it has asked again (frontend/src/lib/roll/rollsSeen.svelte.ts).
 func GetRollsSeen(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		gameID, player, ok := parseGamePlayer(w, r, s.Q)

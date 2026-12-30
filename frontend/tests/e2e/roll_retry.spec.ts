@@ -2,8 +2,8 @@ import { test, expect, type BrowserContext, type Page } from './fixtures';
 import { cleanupGameAfterEach } from './helpers';
 import * as sa from './helpers/seek_answers';
 
-// The button is drawn by DiceRollPanel.svelte and decided by lib/rollRetry.ts; the player with no dice left
-// keeps their own screen because lib/rollFooter.ts's rollCopyOf gives no copy once everyone is ready.
+// The button is drawn by DiceRollPanel.svelte and decided by lib/roll/rollRetry.ts; the player with no dice left
+// keeps their own screen because lib/roll/rollFooter.ts's rollCopyOf gives no copy once everyone is ready.
 //
 // A roll whose last "ready" saved and whose settling then failed is left open with everyone ready:
 // nobody is waited on, so it would sit there. Each participant's screen then offers "Try the roll

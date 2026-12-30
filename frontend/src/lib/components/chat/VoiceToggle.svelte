@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
-	import type { Voice } from '#lib/chatMentions.js';
+	import type { Voice } from '#lib/chat/chatMentions.js';
 
 	let { voice = $bindable('says') }: { voice: Voice } = $props();
 

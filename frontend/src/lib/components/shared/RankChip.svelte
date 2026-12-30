@@ -12,7 +12,7 @@
 -->
 <script lang="ts">
 	import type { Player, RankingCategory } from '#lib/api/index.js';
-	import { playerColor } from '#lib/playerColor.js';
+	import { playerColor } from '#lib/players/playerColor.js';
 	import { codeForTrack } from '#lib/prologue/choosing.js';
 	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
 

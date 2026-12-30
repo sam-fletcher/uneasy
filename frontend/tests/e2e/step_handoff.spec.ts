@@ -55,7 +55,7 @@ import {
 // before either message (the harder of the two orders: on time is not run as well).
 //
 // One test per kind of read the page makes (scene, plans, wars, vote) and per thing a player would
-// notice; when a hand-off counts as a new step is lib/handOff.test.ts's, so add cases there.
+// notice; when a hand-off counts as a new step is lib/sync/handOff.test.ts's, so add cases there.
 //
 // Set SHOTS_DIR to also write a screenshot of each seat between the two messages and either side.
 
@@ -262,7 +262,7 @@ test('a plan resolving into the next scene: the card, then the setup, at every s
 // second claimant can tap while the first one's row state, which names their own claim, is still on its way:
 // the socket lags the requests by more than a round trip, so their own read of the war answers first. The
 // panel's first read is held until the first take is in, so that the panel's war has lost the claim the row
-// state on the page still names (lib/warGate's `warOnScreen`).
+// state on the page still names (lib/war/warGate's `warOnScreen`).
 test('two claimants taking their spoils inside one socket lag: the war, then the next step', async ({ browser }) => {
 	const g = await seedWarGame(browser, PHONE);
 	track(g.gameID);
@@ -556,7 +556,7 @@ test('a tab that was away, the wars unanswered: it moves on at the cap, and the 
 	rig.back();
 	await page.clock.runFor(5000); // the reconnect's back-off
 	await expect.poll(() => asked, { timeout: 20_000 }).toBeGreaterThan(0);
-	await page.clock.runFor(3500); // lib/handOff's cap
+	await page.clock.runFor(3500); // lib/sync/handOff's cap
 	const heading = page.locator('.step-heading .step-label');
 	await expect(heading).toContainText('cost of battle');
 	wars.release();
@@ -566,7 +566,7 @@ test('a tab that was away, the wars unanswered: it moves on at the cap, and the 
 // Two resyncs out at once, finishing in the wrong order. A tab comes back to a cost of battle and its resync waits on
 // a held read; the socket drops again, both costs are paid, and the second resync lands the next step first. The
 // first, landing last, must not put "Pay the cost of battle" back over it (with no war panel: nothing there
-// drew it): the newest resync to land wins (lib/resyncOrder).
+// drew it): the newest resync to land wins (lib/sync/resyncOrder).
 test('two resyncs landing in the wrong order: the newer one’s step stays', async ({ browser }) => {
 	const rig = await resyncRig(browser);
 	const { page } = rig;
@@ -602,10 +602,10 @@ test('two resyncs landing in the wrong order: the newer one’s step stays', asy
 	await expect(page.locator('.war-area')).toHaveCount(0);
 });
 
-// The page's wiring of lib/resyncOrder, each case on a real page (the rule itself is in resyncOrder.test.ts).
+// The page's wiring of lib/sync/resyncOrder, each case on a real page (the rule itself is in resyncOrder.test.ts).
 //
 // A live row state that comes while a load waits outranks what the load read before it. A reconnect's load buffers
-// the socket's events until it lands (lib/ws), so this is the load of a phase change, which does not: it reads
+// the socket's events until it lands (lib/sync/ws), so this is the load of a phase change, which does not: it reads
 // the preparing step, its plans are slow, the turn ends and the socket says the cost of battle is here. The load,
 // landing last, must not put the preparing step back.
 test('a live row state that arrives while a phase change’s load waits is not undone when it lands', async ({

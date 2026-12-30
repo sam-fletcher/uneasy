@@ -11,14 +11,14 @@
   unasked. A read of the war list that fails changes nothing here: the page keeps
   the last list that loaded (MainEventView).
 
-  `plans` is the live wars' plans (lib/warGate.ts activeWarPlans); `wars` is the
+  `plans` is the live wars' plans (lib/war/warGate.ts activeWarPlans); `wars` is the
   game's war states, for the sheet's lede; `takeoverPlanIDs` are the wars the play
   area is settling right now. Nothing is drawn with no live war.
 -->
 <script lang="ts">
 	import type { Plan, Player, WarStateResponse } from '#lib/api/index.js';
 	import type { PlanContext } from '#lib/components/plans/types.js';
-	import { keepOpenWar } from '#lib/warGate.js';
+	import { keepOpenWar } from '#lib/war/warGate.js';
 	import WarBand from './WarBand.svelte';
 	import WarSheet from './WarSheet.svelte';
 

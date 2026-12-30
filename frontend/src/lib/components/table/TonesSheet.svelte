@@ -12,7 +12,7 @@
       scan for the few that matter, and its tiles can't be pressed any more yet
       are drawn as controls. So it lists only the topics someone set, grouped by
       position (Include first, as inspiration for scenes; Never last), with one
-      line counting the rest. The grouping is `#lib/toneGroups.js`.
+      line counting the rest. The grouping is `#lib/tones/toneGroups.js`.
 
   The page owns the data and the writes (they are shared with the live-update
   handler, which drops this client's own echoes); this owns the sheet and the
@@ -44,8 +44,8 @@
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import FloorMark from '#lib/components/shared/FloorMark.svelte';
 	import { onDestroy, tick } from 'svelte';
-	import { wearsFloorMark } from '#lib/toneWrites.js';
-	import { lockedTones, restLine } from '#lib/toneGroups.js';
+	import { wearsFloorMark } from '#lib/tones/toneWrites.js';
+	import { lockedTones, restLine } from '#lib/tones/toneGroups.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import type { ToneTopic } from '#lib/api/index.js';
 	import { useSavedText } from '#lib/savedText.svelte.js';

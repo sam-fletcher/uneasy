@@ -1,5 +1,5 @@
 {
-  "_comment": "Where a claimed title can go on one peer (Shake-Up, owner 2026-12-15). Read by handler/title_room_test.go (titleRoomOfNotes) and frontend/src/lib/shakeUpTitle.test.ts (canBearTitle, peerIsFull, plainNote). A marginalia is {position, torn, title}. free_pos is the first unused position (0 when all four are used; a torn marginalia keeps its position). plain is the positions of the intact marginalia that bear no title: the ones a full peer's title may go onto. can_bear is free_pos != 0 or plain not empty.",
+  "_comment": "Where a claimed title can go on one peer (Shake-Up, owner 2026-12-15). Read by handler/title_room_test.go (titleRoomOfNotes) and frontend/src/lib/shakeUp/shakeUpTitle.test.ts (canBearTitle, peerIsFull, plainNote). A marginalia is {position, torn, title}. free_pos is the first unused position (0 when all four are used; a torn marginalia keeps its position). plain is the positions of the intact marginalia that bear no title: the ones a full peer's title may go onto. can_bear is free_pos != 0 or plain not empty.",
   "cases": [
     {"name": "no marginalia", "notes": [], "free_pos": 1, "plain": [], "can_bear": true},
     {"name": "three plain", "notes": [{"position": 1}, {"position": 2}, {"position": 3}], "free_pos": 4, "plain": [1, 2, 3], "can_bear": true},

@@ -1,10 +1,10 @@
 <!--
   Self-contained "?" button + How to play panel. Drop in anywhere (site
   header, a page's own corner) — it owns its open state and needs no props
-  (other surfaces open it through openHelp() in #lib/helpPanel.svelte).
+  (other surfaces open it through openHelp() in #lib/sheets/helpPanel.svelte).
 
   Its sheets rise over whatever column the surrounding page provides
-  (#lib/sheetHost): on the table page that is Play (or the left column when
+  (#lib/sheets/sheetHost): on the table page that is Play (or the left column when
   there are two), so Help never darkens the chat. With no host they cover the
   viewport.
 
@@ -20,8 +20,8 @@
 	import HelpContent from './HelpContent.svelte';
 	import HelpGlyph from './HelpGlyph.svelte';
 	import FeedbackForm from './FeedbackForm.svelte';
-	import { helpPanel, answerHelpRing, type HelpTab } from '#lib/helpPanel.svelte.js';
-	import { provideSheetHost, useSheetHost, type SheetHost } from '#lib/sheetHost.js';
+	import { helpPanel, answerHelpRing, type HelpTab } from '#lib/sheets/helpPanel.svelte.js';
+	import { provideSheetHost, useSheetHost, type SheetHost } from '#lib/sheets/sheetHost.js';
 
 	// gameId/route/phase: in-game context to auto-attach to feedback sent from
 	// here. Callers outside a table (the logged-out entry screen, the global

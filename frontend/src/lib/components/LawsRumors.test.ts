@@ -7,8 +7,8 @@ import { declarations, styleOf } from './shared/cssTestKit';
 import type { Asset, Law, Plan, Player, Rumor, Treaty, Truth } from '#lib/api/index.js';
 import { text } from '#lib/testing/html.js';
 import { withDemand } from './plans/standInFixture';
-import { LAW_WORDS, LAWS_AND_RUMORS_WORDS, RUMOR_WORDS } from '#lib/lawsRumorsWords.js';
-import { NOTHING_EDITABLE, type RecordEditable } from '#lib/recordEditable.js';
+import { LAW_WORDS, LAWS_AND_RUMORS_WORDS, RUMOR_WORDS } from '#lib/record/lawsRumorsWords.js';
+import { NOTHING_EDITABLE, type RecordEditable } from '#lib/record/recordEditable.js';
 
 /*
  * The Laws and Rumors lists, rendered through svelte/server (no jsdom). Pinned:

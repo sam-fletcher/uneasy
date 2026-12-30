@@ -8,7 +8,7 @@ import { E2E } from './baseUrl';
 
 // The live chat window must end up with every post, in order, however its requests and the socket
 // fall: a catch-up that fails, a post that arrives while "Return to now" is out, and a return that
-// was already out when the connection came back. Each order is in lib/chatFeed.test.ts; here is one of
+// was already out when the connection came back. Each order is in lib/chat/chatFeed.test.ts; here is one of
 // each through the page, and the reader's place when a gap fills above them (a layout, which only a
 // browser has).
 

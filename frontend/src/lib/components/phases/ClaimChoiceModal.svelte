@@ -43,7 +43,7 @@
 	import TakeStepTitle from './prologue/TakeStepTitle.svelte';
 	import TakeNoteField from './prologue/TakeNoteField.svelte';
 	import PeekLayer from '#lib/components/peek/PeekLayer.svelte';
-	import { provideAssetPeekLayer } from '#lib/assetPeek.svelte.js';
+	import { provideAssetPeekLayer } from '#lib/peek/assetPeek.svelte.js';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/tapRow.css';
@@ -67,12 +67,12 @@
 	import NoAssetGlyph from '#lib/components/NoAssetGlyph.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import { ALL_CODE, assetTypeFor, assetTypeLabel, stealPreview, trackCode } from '#lib/prologue/choosing.js';
-	import { assetNamePlaceholder } from '#lib/assetNamePlaceholder.js';
+	import { assetNamePlaceholder } from '#lib/assets/assetNamePlaceholder.js';
 	import { ClaimSheet, cardStepKey } from '#lib/prologue/claimSheet.svelte.js';
 	import { takeQuestionTile } from '#lib/prologue/takeQuestion.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
-	import { dismissOnBack } from '#lib/dismissOnBack.svelte.js';
-	import { provideSheetHost } from '#lib/sheetHost.js';
+	import { dismissOnBack } from '#lib/sheets/dismissOnBack.svelte.js';
+	import { provideSheetHost } from '#lib/sheets/sheetHost.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	// This sheet covers the whole screen, whatever column it was opened from: a "?" in it opens

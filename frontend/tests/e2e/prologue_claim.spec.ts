@@ -18,7 +18,7 @@ const track = cleanupGameAfterEach();
 // The asset-news read (the blue dot on changed assets) is not a refetch. The
 // page asks GET /seen/assets about 300ms after an asset event, debounced so one
 // burst makes one read. The event can't say who a learned secret is news to
-// without leaking it, so the page asks; see frontend/src/lib/assetNewsState.svelte.ts
+// without leaking it, so the page asks; see frontend/src/lib/assets/assetNewsState.svelte.ts
 // and PR #304, which built it. The read is
 // counted apart. The server records no news before the Main Event, so the
 // Prologue makes none: a claim must make zero.

@@ -11,7 +11,7 @@
 
   It looks and behaves as a pressable asset name does (inlineText.css), at the label size and
   not italic, since italic means an asset. Its `aria-expanded` is what keeps it working in a
-  watcher's copy (#lib/copyGuard), and `nameMouseDown` what keeps the phone keyboard up.
+  watcher's copy (#lib/plans/copyGuard), and `nameMouseDown` what keeps the phone keyboard up.
 
   Its tap box hangs down from the text, 24px tall, without taking any room: an exception to
   the 44px rule. The text sits at the top of the box, since the field is just above.
@@ -27,7 +27,7 @@
 		togglePeek,
 		useAssetPeek,
 		useAssetPeekLayer,
-	} from '#lib/assetPeek.svelte.js';
+	} from '#lib/peek/assetPeek.svelte.js';
 
 	const data = useAssetPeek();
 	const layer = useAssetPeekLayer();

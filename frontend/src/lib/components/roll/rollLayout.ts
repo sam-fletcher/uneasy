@@ -6,7 +6,7 @@
 // difficulty alone, and dice keep the order they were added in.
 
 import type { DiceRollDie } from '#lib/api/index.js';
-import { DOWN_MS, UP_MS, repeatStepPx, type RollFall, type Stop } from '#lib/rollSteps.js';
+import { DOWN_MS, UP_MS, repeatStepPx, type RollFall, type Stop } from '#lib/roll/rollSteps.js';
 
 /** A die, the gap beside it, and a row of dice with its glyphs. */
 export const TILE_PX = 48;

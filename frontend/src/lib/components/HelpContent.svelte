@@ -37,8 +37,8 @@
 	import PlayerChipPicture from './shared/PlayerChipPicture.svelte';
 	import StarMark from './shared/StarMark.svelte';
 	import type { Asset } from '#lib/api/index.js';
-	import { LAWS_AND_RUMORS_WORDS } from '#lib/lawsRumorsWords.js';
-	import { playerColor } from '#lib/playerColor.js';
+	import { LAWS_AND_RUMORS_WORDS } from '#lib/record/lawsRumorsWords.js';
+	import { playerColor } from '#lib/players/playerColor.js';
 	import {
 		ALICE,
 		BOB,

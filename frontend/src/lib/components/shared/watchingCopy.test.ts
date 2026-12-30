@@ -6,8 +6,8 @@ import { render } from 'svelte/server';
 import type { Plan, Player, RowState } from '#lib/api/index.js';
 import ResolvingCard from '../plans/ResolvingCard.svelte';
 import { STEP_FRAME_KEY, type StepFrame } from '../plans/shared/stepFrame';
-import { stepHeading, type StepHeading } from '#lib/stepHeading.js';
-import { mainEventWaitingOn } from '#lib/waitingOn.js';
+import { stepHeading, type StepHeading } from '#lib/table/stepHeading.js';
+import { mainEventWaitingOn } from '#lib/table/waitingOn.js';
 import { compoundOnly, declarations, stripComments, styleOf, winning, type El } from './cssTestKit';
 
 /*
@@ -168,7 +168,7 @@ describe('the preparation page and scene setup read the same flag', () => {
 	it("PlanPanel switches its preparation step on the heading's watching, and always for a viewer who is not the preparer", () => {
 		// The flag is the heading's, so the grey and the who-line flip together; a viewer who is not
 		// the focus player is a copy whatever the heading says, because the form's native `disabled`
-		// is gone and a copy's controls answer only to this flag (lib/copyGuard.ts).
+		// is gone and a copy's controls answer only to this flag (lib/plans/copyGuard.ts).
 		// Pin: the case where the heading says live for a viewer who is not the preparer has no state a
 		// server render or e2e game reaches. The step's wrapper itself (data-watching, guard, readonly box)
 		// is tested in the browser, e2e prep_copy.spec.ts.
@@ -254,7 +254,7 @@ describe("the step's components are fresh when the viewer joins or leaves the wa
 		);
 	});
 
-	// Anything that only reads must stay live inside a copy (lib/copyGuard.ts), and the buffet's tabs
+	// Anything that only reads must stay live inside a copy (lib/plans/copyGuard.ts), and the buffet's tabs
 	// are a switch between two readings, not a pick.
 	it("the buffet's tabs are marked as only reading", () => {
 		expect(src('plans/shared/BuffetTabs.svelte')).toMatch(/role="tab"\s+data-reads/);

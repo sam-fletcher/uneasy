@@ -30,14 +30,14 @@
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import InstallRow from '#lib/components/shared/InstallRow.svelte';
 	import PushHelp from '#lib/components/shared/PushHelp.svelte';
-	import type { InstallRowState } from '#lib/install.js';
-	import { keepInstallFocus } from '#lib/installFocus.svelte.js';
-	import { untilDate } from '#lib/muteWords.js';
-	import type { PushState } from '#lib/push.js';
+	import type { InstallRowState } from '#lib/notifications/install.js';
+	import { keepInstallFocus } from '#lib/notifications/installFocus.svelte.js';
+	import { untilDate } from '#lib/notifications/muteWords.js';
+	import type { PushState } from '#lib/notifications/push.js';
 	import type { Snippet } from 'svelte';
 
 	interface Props {
-		/** Whether this browser is on (lib/pushDevices.ts `browserState`, the account's part with it).
+		/** Whether this browser is on (lib/notifications/pushDevices.ts `browserState`, the account's part with it).
 		 *  Null until this browser and the account have been read. */
 		pushState: PushState | null;
 		/** The server has push keys; without them no device can be turned on. */
@@ -48,14 +48,14 @@
 		deviceBusy: boolean;
 		/** The change out is "Try again", which shows its own wait: the buttons here keep their words. */
 		swapping?: boolean;
-		/** "Not getting them?", where it stands (lib/pushTest.ts `pushTestRowShows`). */
+		/** "Not getting them?", where it stands (lib/notifications/pushTest.ts `pushTestRowShows`). */
 		test?: Snippet;
 		/** The last tap on "Turn both on" left the device off: the prompt was closed without an answer. */
 		nothingChanged?: boolean;
 		deviceError?: string;
 		/** A change to the mute failed and its sheet is shut. */
 		muteError?: string;
-		/** "Play on the app", where it stands (lib/install.ts `installScreen`). */
+		/** "Play on the app", where it stands (lib/notifications/install.ts `installScreen`). */
 		install: InstallRowState;
 		/** A tap on "Install". */
 		onInstall: () => Promise<boolean>;

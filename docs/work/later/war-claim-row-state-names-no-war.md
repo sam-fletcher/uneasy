@@ -6,9 +6,9 @@ order: 341
 **Rare:** needs a take during a page load's reads, then the viewer's own take before the row state arrives.
 
 Found fixing the bare war frame after a second spoils take (`warOnScreen` in
-`lib/warGate.ts`). The row state `await_surrender_claim` carries only `claim_id`
+`lib/war/warGate.ts`). The row state `await_surrender_claim` carries only `claim_id`
 (`handler/row_state.go`, `warConflictGate`), no `war_id`, so the gate's `holds`
-test (`lib/handOff.ts`) can tie it to a war only through a claim that war's list
+test (`lib/sync/handOff.ts`) can tie it to a war only through a claim that war's list
 still holds. The fix joins the claims of the panel's war and of the page's list,
 which covers a take landing between the two reads. It does not cover the order
 where the take lands between the page's row-state read and its list read, at load:
@@ -21,9 +21,9 @@ an optional field of `RowState`, and `names()` in the gate already checks it).
 That is a payload change a tab left open across a deploy still receives, and a
 claim's row state must not then read as a cost. Checked with
 `git grep -E "(rowState|row_state|RowState)\??\.war_id" frontend/src`: the
-readers of the row state's `war_id` are `warsDraw` (`lib/warGate.ts`, for
+readers of the row state's `war_id` are `warsDraw` (`lib/war/warGate.ts`, for
 `await_battle_cost` only: a claim's row state goes through its `claim_id`), `holds`
-in `leftBy` and `names` (`lib/handOff.ts`), and `refreshWars`
+in `leftBy` and `names` (`lib/sync/handOff.ts`), and `refreshWars`
 (`MainEventView.svelte`, matching the wars the list dropped). `waitingOn.ts` and
 `peaceVoteLabel` do not read it (the label tests only the row state's `kind`; an
 earlier version of this item named both, wrongly). `warsDraw` is the one to

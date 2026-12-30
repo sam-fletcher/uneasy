@@ -37,7 +37,7 @@
 	import ReAimPlanCard from './ReAimPlanCard.svelte';
 	import { PLAN_SHORT, parseResolutionData } from './shared';
 	import { isRefusal } from '#lib/plans/stepError.js';
-	import { refresher } from '#lib/refresher.js';
+	import { refresher } from '#lib/sync/refresher.js';
 
 	interface Props {
 		plan: Plan;

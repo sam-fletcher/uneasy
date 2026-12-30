@@ -9,7 +9,7 @@ import (
 // peeks"). The body itself stays `**name**`: a mark with an id in it would show as text in a
 // tab still running old code across a redeploy. The ids ride in the post's system_data as
 // "asset_refs", one entry per marked name in the order the body has them
-// (frontend/src/lib/logMarkup.ts reads them: keep the two in step).
+// (frontend/src/lib/chat/logMarkup.ts reads them: keep the two in step).
 //
 // assetMark tags each name with its id between two invisible characters, and normalizeLogBody,
 // the one path every log body takes, lifts the tags out again. So a call site only has to say

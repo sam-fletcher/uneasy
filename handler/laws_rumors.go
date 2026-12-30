@@ -12,7 +12,7 @@ package handler
 // above their marker; chat does the same with scene_posts.id and
 // players.last_read_post_id. The list endpoints and GET /state return the
 // viewer's markers, PUT /tables/{id}/seen/{laws,rumors} moves them, and
-// frontend/src/lib/lawsRumorsSeen.ts is the one place the comparison is made.
+// frontend/src/lib/record/lawsRumorsSeen.ts is the one place the comparison is made.
 //
 // Treaties (migration 061). The Laws tab also lists the table's agreed peace
 // terms, and they count toward its "new" dot: an accepted war_peace_proposals

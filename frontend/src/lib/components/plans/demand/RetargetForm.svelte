@@ -9,7 +9,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { demandRetarget, type Plan, type Player, type Asset } from '#lib/api/index.js';
-	import { useReader } from '#lib/screenPlayerContext.js';
+	import { useReader } from '#lib/plans/screenPlayerContext.js';
 	import { parseLiaiseData } from '#lib/plans/resolutionData/liaise.js';
 	import { liaisePeersOf, DEMAND_FORM_LABELS } from '../shared';
 	import { retargetAssetLabel } from './retargetLabel';

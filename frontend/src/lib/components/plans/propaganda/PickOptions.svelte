@@ -15,7 +15,7 @@
 	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { counterPropLine } from '#lib/plans/interference.js';
 	import { plainSlots, playerSlot, possessiveSlot } from '#lib/slotText.js';
-	import { useReader } from '#lib/screenPlayerContext.js';
+	import { useReader } from '#lib/plans/screenPlayerContext.js';
 	import Stepper from '../shared/Stepper.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import { MAR_OPTIONS } from '../shared';

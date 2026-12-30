@@ -1,6 +1,6 @@
 // api/push.ts — client for POST/DELETE /api/push-subscriptions
 // (adr/NOTIFICATIONS_PLAN.md Session 4). Registers/removes the browser
-// PushSubscription objects lib/push.ts creates via pushManager.subscribe.
+// PushSubscription objects lib/notifications/push.ts creates via pushManager.subscribe.
 
 import { apiFetch } from './client';
 

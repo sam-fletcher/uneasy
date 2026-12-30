@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import MainEventView from './MainEventView.svelte';
-import { rollDraft } from '#lib/rollDraft.svelte.js';
+import { rollDraft } from '#lib/roll/rollDraft.svelte.js';
 import type { Asset, BankedDie, DiceRoll, Game, Player, RollParticipant, RowState } from '#lib/api/index.js';
 import { text as words } from '#lib/testing/html.js';
 

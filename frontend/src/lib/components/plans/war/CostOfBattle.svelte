@@ -11,10 +11,10 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import BattleCostForm, { type BattleSubmission } from './BattleCostForm.svelte';
 	import { assetsWithIntactMarginalia, ownerUnleveragedAssets, playerName } from '../shared';
-	import { useReader } from '#lib/screenPlayerContext.js';
+	import { useReader } from '#lib/plans/screenPlayerContext.js';
 	import { useSavedText, useSavedTextOwner } from '#lib/savedText.svelte.js';
 	import { afterFailedMove } from '#lib/plans/stepError.js';
-	import { draftIsOnTheTable } from '#lib/warText.js';
+	import { draftIsOnTheTable } from '#lib/war/warText.js';
 
 	let {
 		war,

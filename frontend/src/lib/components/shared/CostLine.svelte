@@ -5,7 +5,7 @@
   EXTRA the spender still has to pay, so a fresh spend's centre reads 0 and a counteract runs to
   the negative numbers on the left.
 
-  Three kinds, one drawing (what the lib/shakeUpReact.ts LineModel says):
+  Three kinds, one drawing (what the lib/shakeUp/shakeUpReact.ts LineModel says):
     round  the live round: centred on the extra where it started, the same number of stops either
            side, as far as your tokens reach. The spender's pips sit over each stop she'd pay to
            reach; the first she can't pay is an empty pip under CAN'T AFFORD on two lines. Your
@@ -24,7 +24,7 @@
 -->
 <script lang="ts">
 	import PieceNumber from './PieceNumber.svelte';
-	import type { LineModel } from '#lib/shakeUpReact.js';
+	import type { LineModel } from '#lib/shakeUp/shakeUpReact.js';
 
 	let {
 		model,

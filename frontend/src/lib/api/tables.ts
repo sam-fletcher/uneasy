@@ -1,4 +1,4 @@
-import type { RecordEditable } from '#lib/recordEditable.js';
+import type { RecordEditable } from '#lib/record/recordEditable.js';
 import { apiFetch, keyedPost } from './client';
 import type {
 	Game,
@@ -120,7 +120,7 @@ export interface RowState {
 	demanded_from_id?: number | null;
 	/** Which step of the row the table's title names ("Row 6 · Scene", "Row 6 · Prepare").
 	 *  Set on every main-event state. Decided server-side (setRowTitle), so the profile
-	 *  list's `title_step` and the title bar cannot disagree. See #lib/tableTitle. */
+	 *  list's `title_step` and the title bar cannot disagree. See #lib/table/tableTitle. */
 	title_step?: TitleStep;
 	/** The plan the title names, with the step `plan` only. */
 	title_plan_type?: PlanType | null;
@@ -145,7 +145,7 @@ export function getGameState(id: string | number): Promise<{
 	treaties?: Treaty[];
 	truths?: Truth[];
 	rumors?: Rumor[];
-	/** What this player may edit on the record now (#lib/recordEditable). Best-effort
+	/** What this player may edit on the record now (#lib/record/recordEditable). Best-effort
 	 *  server-side: absent means keep what you had. */
 	record_editable?: RecordEditable;
 	/** The viewer's own markers for the "new" dots on Laws and Rumors. Best-effort

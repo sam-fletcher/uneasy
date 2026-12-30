@@ -12,7 +12,7 @@
 <script lang="ts">
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { type Plan, type Player } from '#lib/api/index.js';
-	import { useReader } from '#lib/screenPlayerContext.js';
+	import { useReader } from '#lib/plans/screenPlayerContext.js';
 	import { MAKE_PHRASE, MAR_PHRASE, earnedHostMakes, type FestRes } from './options';
 
 	let {

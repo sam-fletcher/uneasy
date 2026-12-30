@@ -38,7 +38,7 @@
   (`ownPicked`; R21-155): their pick is sealed, undoing it tells nobody anything, and it stays
   undoable until the last pick lands and the round resolves. After a pick or a take-back the server
   accepted, the controls stay shut until a read says what is there now; only a failed read draws the
-  answer instead (lib/shakeUpPick.ts). The spender and anyone holding no
+  answer instead (lib/shakeUp/shakeUpPick.ts). The spender and anyone holding no
   tokens watch a grey copy of the first waiting reactor's screen, nothing picked. Once the window
   has closed the cost is fixed: the spender pays or abandons, and everyone else watches a copy of that.
   The copy never draws anybody's open pick: only `my_pick`, the viewer's own, is ever sent, and a
@@ -82,7 +82,7 @@
 	import CardPicker from '../plans/CardPicker.svelte';
 	import FormField from '../plans/FormField.svelte';
 	import BuffetTabs, { type BuffetTab } from '../plans/shared/BuffetTabs.svelte';
-	import { isBlankAsset } from '#lib/assetRisk.js';
+	import { isBlankAsset } from '#lib/assets/assetRisk.js';
 	import {
 		canBearTitle,
 		charactersOver,
@@ -92,8 +92,8 @@
 		peerIsFull,
 		plainNote,
 		titleNoteWait,
-	} from '#lib/shakeUpTitle.js';
-	import { onStep, stepKey, type OfStep, shakeUpBody } from '#lib/shakeUpStep.js';
+	} from '#lib/shakeUp/shakeUpTitle.js';
+	import { onStep, stepKey, type OfStep, shakeUpBody } from '#lib/shakeUp/shakeUpStep.js';
 	import {
 		afterFailedRead,
 		isHeld,
@@ -101,15 +101,15 @@
 		type AcceptedPick,
 		type OpenSpend,
 		type PickTap,
-	} from '#lib/shakeUpPick.js';
+	} from '#lib/shakeUp/shakeUpPick.js';
 	import { isRefusal, noError, shownError, type StepError } from '#lib/plans/stepError.js';
-	import { playerColor, playerColorByID } from '#lib/playerColor.js';
-	import { shakeUpWaitingOn, type WaitingOnState } from '#lib/waitingOn.js';
-	import { stepHeading } from '#lib/stepHeading.js';
+	import { playerColor, playerColorByID } from '#lib/players/playerColor.js';
+	import { shakeUpWaitingOn, type WaitingOnState } from '#lib/table/waitingOn.js';
+	import { stepHeading } from '#lib/table/stepHeading.js';
 	import StepCell from '#lib/components/shared/StepCell.svelte';
-	import { refresher } from '#lib/refresher.js';
+	import { refresher } from '#lib/sync/refresher.js';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { SHAKE_UP_EVENTS, TABLE_RESYNCED } from '#lib/ws.js';
+	import { SHAKE_UP_EVENTS, TABLE_RESYNCED } from '#lib/sync/ws.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import HelpDisclosure from '#lib/components/shared/HelpDisclosure.svelte';
@@ -131,7 +131,7 @@
 		settledPips,
 		spentIn,
 		splitMove,
-	} from '#lib/shakeUpReact.js';
+	} from '#lib/shakeUp/shakeUpReact.js';
 	import { useSavedText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 
@@ -187,7 +187,7 @@
 	let failed = $state<StepError & { lost?: PickTap }>(noError);
 	let busy = $state(false);
 	// The server's answer to an accepted pick or take-back, not drawn: the next read replaces it, and a
-	// failed one draws it (lib/shakeUpPick.ts).
+	// failed one draws it (lib/shakeUp/shakeUpPick.ts).
 	let held = $state<AcceptedPick | null>(null);
 	const holding = $derived(isHeld(openSpend, held));
 	// False until the first snapshot arrives (fetched or passed in): before that, "nobody has
@@ -205,7 +205,7 @@
 		currentRollerID = data.current_roller_id ?? null;
 		act = data.shake_up_category ?? null;
 	}
-	// The step the snapshot shows (lib/shakeUpStep.ts). A refusal, an accepted answer and a half-made
+	// The step the snapshot shows (lib/shakeUp/shakeUpStep.ts). A refusal, an accepted answer and a half-made
 	// pick are each filed under the step they were made on, and count only while it is still this one.
 	const stepNow = $derived(
 		stepKey({
@@ -229,10 +229,10 @@
 		if (snapshot) apply(snapshot);
 	});
 
-	// Only the newest refresh may land (lib/latestOnly.ts): a pick's own refresh and a WebSocket
+	// Only the newest refresh may land (lib/sync/latestOnly.ts): a pick's own refresh and a WebSocket
 	// event's can be in flight together, and an older GET answering last would put the previous
 	// round's snapshot back over the newer one. A failed one assigns nothing (the last snapshot stays).
-	// A failed read is asked again once, a moment later (lib/refresher, lib/retryOnce): a spender left on a
+	// A failed read is asked again once, a moment later (lib/sync/refresher, lib/sync/retryOnce): a spender left on a
 	// frozen screen has the next event or resync to read it anyway, but nothing says one is coming.
 	const reads = refresher(
 		() => getShakeUp(gameID),
@@ -260,7 +260,7 @@
 
 	// ── Waiting-on derivation ────────────────────────────────────────────────
 	// Both steps are strictly sequential turn order, so the pure function
-	// (lib/waitingOn.ts) always names exactly one party (or, mid-reaction-
+	// (lib/table/waitingOn.ts) always names exactly one party (or, mid-reaction-
 	// window, the set of pending reactors) — see its vitest coverage.
 	const computedWaitingOn = $derived(
 		shakeUpWaitingOn({
@@ -530,7 +530,7 @@
 		move = Math.max(-screenTokens, Math.min(screenTokens, move + delta));
 	}
 
-	// A pick or a take-back. The server's acceptance is held (lib/shakeUpPick.ts) and a refusal or a lost
+	// A pick or a take-back. The server's acceptance is held (lib/shakeUp/shakeUpPick.ts) and a refusal or a lost
 	// answer says so; either way the screen then reads again, after a 409 too (the round resolved, or a
 	// pick from another tab landed first), so it never keeps drawing what the server refused. The read is
 	// not awaited: `busy` is every control's, so a read that hangs would hold the next round's too. It is
@@ -760,7 +760,7 @@
 		bearsSpendTitle(m) && pickedBeforeLanding?.id === m.id ? pickedBeforeLanding.text : m.text;
 	// The spender's own pick; a copy draws none (it is drawn as the spender, who has picked nothing yet).
 	let pickedNoteID = $state<number | ''>('');
-	// What is picked belongs to the step it was picked on (lib/shakeUpStep.ts): a new spend starts with
+	// What is picked belongs to the step it was picked on (lib/shakeUp/shakeUpStep.ts): a new spend starts with
 	// nothing, and so does a later turn or act, whichever device or player moved the table on.
 	let draftStep = '';
 	$effect(() => {
@@ -901,7 +901,7 @@
 	</div>
 
 	<!-- The open step: the player's own live screen, or an inert, faded copy of the first waiting
-	     player's (app.css [data-watching], lib/copyGuard.ts). The switch adds no box. The frame
+	     player's (app.css [data-watching], lib/plans/copyGuard.ts). The switch adds no box. The frame
 	     above has its own switch, without the guard. -->
 	<StepCell watching={copy} step={drawnBody} releaseScroll>
 		{#if game.shake_up_step === 1}

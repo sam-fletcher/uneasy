@@ -9,7 +9,7 @@ all on `/dev/styleguide` under "Play steps":
 | piece | what it is |
 |---|---|
 | `shared/StepHeading.svelte` | the open step's heading, in two lines: the **step alone**, capitalised, in deep gold at heading size, under a **who-line** at 14px. The one place the ask is stated in words |
-| `lib/stepHeading.ts` | the wording, pure and tested. It reads the same derivation as the clocks on the player row (`lib/waitingOn.ts`), so the two can't disagree |
+| `lib/table/stepHeading.ts` | the wording, pure and tested. It reads the same derivation as the clocks on the player row (`lib/table/waitingOn.ts`), so the two can't disagree |
 | `plans/shared/SetPiece.svelte`, `plans/shared/QuotedText.svelte` | the two centred pieces of an open step: the set piece (two named pieces face to face) and the player-written text the step is about. Both are described below |
 | `lib/plans/stepLabel.ts`, `lib/plans/stepLabels/*` | what each plan calls the step it is on: one pure function per plan, registered in `plans/registry.ts` and read by `waitingOn.ts` through the row state's `plan_id`. The server knows only that a plan is resolving; the plan's own data says which step. A plan that can't tell says "the next step" |
 | `plans/shared/FinishedStep.svelte` | a step that is over, **always as one line** with its mark; it never wraps. A line that does not fit is cut with an ellipsis and opens on tap, in place, to the whole text (the row stops cutting and wraps; then its `detail` opens beneath, if any); one that fits and has nothing more to say presses nothing. One whose words hold a line break (`breaks`, the preparer's note) counts as cut however short, since one line runs the break together. A pressable line is a disclosure row: the caret flips and the closing line moves under what opened. Whether it is cut is measured where it renders, so a line can be a button on a phone and plain on a desktop |
@@ -19,8 +19,8 @@ all on `/dev/styleguide` under "Play steps":
 | `plans/shared/stepFrame.ts` | the context `PlanPanel` gives the plan's card, so the roll slots in between the finished steps and the open one |
 | `plans/shared/CompleteButton.svelte` | **the** press that completes a plan (the preparer's Complete, or a Chronicle Histories actor's `Wrap the scene`): one busy flag (the label reads `…` while the call is out), and a failure lands in the panel's error line. Takes `label` and `disabled`; nothing else copies the busy-and-error wrapper |
 | `plans/shared/headingSlot.ts` | who draws the heading. The page draws it at the top by default, so no state is left without one; a card, the preparation step or an open roll **claims** it while it draws it in its own open step |
-| `roll/RollSheet.svelte`, `roll/RollSheetCard.svelte`, `roll/RollDice.svelte` | the roll's sheet: a resolved plan roll's dice fall over Play, once for each player ([The roll's sheet](../../decisions/screen-anatomy/the-rolls-sheet.md)). `lib/rollSheet.svelte.ts` decides which roll it holds and when it shows |
-| `lib/rollDraft.svelte.ts` | the side and the dice a player has picked on the open roll but not sent, keyed by roll, so they survive the roll moving between the page and a plan's card |
+| `roll/RollSheet.svelte`, `roll/RollSheetCard.svelte`, `roll/RollDice.svelte` | the roll's sheet: a resolved plan roll's dice fall over Play, once for each player ([The roll's sheet](../../decisions/screen-anatomy/the-rolls-sheet.md)). `lib/roll/rollSheet.svelte.ts` decides which roll it holds and when it shows |
+| `lib/roll/rollDraft.svelte.ts` | the side and the dice a player has picked on the open roll but not sent, keyed by roll, so they survive the roll moving between the page and a plan's card |
 | `plans/ResolvingCard.svelte` | the plan's frame. All twelve panels wrap their body in it |
 
 **Play is covered while a roll's dice haven't fallen**: the column is `inert` and not painted
@@ -152,7 +152,7 @@ chip with no meaning colour. The one main button names what it commits ("Commit 
 is "Roll").
 
 **A watcher's copy is muted as a whole, by one switch.** See ["A watcher's copy"](../colour.md#a-watchers-copy) under
-Text. The copy draws the actor's own controls, and `copyGuard` (`lib/copyGuard.ts`) makes
+Text. The copy draws the actor's own controls, and `copyGuard` (`lib/plans/copyGuard.ts`) makes
 them do nothing for the viewer; the mute (30% grey, 80% opacity) comes from the switch on the
 step's container, never from a panel's own styles.
 

@@ -1,12 +1,17 @@
 import { test, expect, type Browser, type Page } from './fixtures';
 import { deleteGame, visitTable } from './helpers';
 import { E2E } from './baseUrl';
-import { ANDROID_CHROME, IPHONE_FIREFOX, IPHONE_SAFARI_26, MAC_CHROME } from '../../src/lib/userAgentFixture';
-import type { Device } from '../../src/lib/push';
+import {
+	ANDROID_CHROME,
+	IPHONE_FIREFOX,
+	IPHONE_SAFARI_26,
+	MAC_CHROME,
+} from '../../src/lib/notifications/userAgentFixture';
+import type { Device } from '../../src/lib/notifications/push';
 
 // What the Profile's Notifications section and the lobby's row say about this device (DECISIONS,
 // "Notification help"), at the phone size. A browser is faked by its user agent and by the things
-// lib/push.ts reads: no test browser is a Safari, so this cannot show what a real one does.
+// lib/notifications/push.ts reads: no test browser is a Safari, so this cannot show what a real one does.
 
 const PHONE = { width: 375, height: 812 };
 // Where the top of Safari's share sheet comes on a 375×812 iPhone, in CSS px (read off a screenshot

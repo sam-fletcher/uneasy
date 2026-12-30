@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import PlanCard from './PlanCard.svelte';
 import HelpContent from '#lib/components/HelpContent.svelte';
-import { PEEK_LAYER_KEY } from '#lib/assetPeek.svelte.js';
+import { PEEK_LAYER_KEY } from '#lib/peek/assetPeek.svelte.js';
 import { PLAN_DELAY, PLAN_SHORT, TRACK_ORDER } from '#lib/components/plans/shared.js';
-import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS as L } from '#lib/planSummaries.js';
+import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS as L } from '#lib/plans/planSummaries.js';
 import { text } from '#lib/testing/html.js';
 
 /*
  * A plan's name in Help's Plans tab and the card of its summary (DECISIONS "Plan summaries",
- * 2026-12-15). Every expected word is read from lib/planSummaries.ts, so an edit there breaks
+ * 2026-12-15). Every expected word is read from lib/plans/planSummaries.ts, so an edit there breaks
  * nothing here. Rendered through svelte/server (no DOM): pressing a name is e2e (help_marks.spec.ts).
  */
 

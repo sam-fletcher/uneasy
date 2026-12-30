@@ -23,7 +23,7 @@ it. Change the recipe in `tapRow.css` or `RowMark`, which every row uses.
 
 The lobby does not inline the whole-game help: its "Skim the basic rules" row is
 a `ChecklistRow` with `action="navigate"` that opens the same sheet as the header
-"?" (`openHelp()` in `#lib/helpPanel.svelte`), its subtitle saying where Help
+"?" (`openHelp()` in `#lib/sheets/helpPanel.svelte`), its subtitle saying where Help
 lives. An arrow, because it opens a panel elsewhere.
 
 - **Give it a unique `id`.** It's the `aria-controls` target and two

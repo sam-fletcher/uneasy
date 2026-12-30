@@ -42,13 +42,13 @@
 		type Account,
 		getRoll,
 	} from '#lib/api/index.js';
-	import { announceResync, createConnection, type LoadOutcome, type WSMessage } from '#lib/ws.js';
+	import { announceResync, createConnection, type LoadOutcome, type WSMessage } from '#lib/sync/ws.js';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { clearConnection, publishConnection, setConnectionDown } from '#lib/connectionStatus.svelte.js';
-	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '#lib/pageCache.js';
+	import { clearConnection, publishConnection, setConnectionDown } from '#lib/sync/connectionStatus.svelte.js';
+	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '#lib/sync/pageCache.js';
 	import { provideSavedTextOwner, pruneSaved, type TableProgress } from '#lib/savedText.svelte.js';
-	import { createResyncOrder } from '#lib/resyncOrder.js';
-	import { NOTHING_EDITABLE, type RecordEditable } from '#lib/recordEditable.js';
+	import { createResyncOrder } from '#lib/sync/resyncOrder.js';
+	import { NOTHING_EDITABLE, type RecordEditable } from '#lib/record/recordEditable.js';
 	import { logBoundaryError } from '#lib/boundaryError.js';
 	import { reportRenderCrash } from '#lib/renderCrash.js';
 	import {
@@ -69,9 +69,15 @@
 		refetchSecrets,
 		type WSContext,
 	} from './ws-handlers';
-	import { reconnectResync, stopCatchUp, countUnread, hasUnreadMention, type ChatFeedContext } from '#lib/chatFeed.js';
-	import { useChatOutbox } from '#lib/chatOutboxState.svelte.js';
-	import { chatWindowOf } from '#lib/chatEdit.js';
+	import {
+		reconnectResync,
+		stopCatchUp,
+		countUnread,
+		hasUnreadMention,
+		type ChatFeedContext,
+	} from '#lib/chat/chatFeed.js';
+	import { useChatOutbox } from '#lib/chat/chatOutboxState.svelte.js';
+	import { chatWindowOf } from '#lib/chat/chatEdit.js';
 	import {
 		applyToneView,
 		cycleToneStatus,
@@ -80,7 +86,7 @@
 		refreshToneTopic,
 		type ToneWrite,
 		type ToneWriteContext,
-	} from '#lib/toneWrites.js';
+	} from '#lib/tones/toneWrites.js';
 	import type {
 		Game,
 		Player,
@@ -108,14 +114,14 @@
 	} from '#lib/api/index.js';
 	import MainEventView from '#lib/components/phases/MainEventView.svelte';
 	import RollSheet from '#lib/components/roll/RollSheet.svelte';
-	import { createRollSheet } from '#lib/rollSheet.svelte.js';
-	import { closeListedSheets, sheetOver } from '#lib/sheetList.svelte.js';
-	import { createTypingInPlay } from '#lib/typingInPlay.svelte.js';
-	import { closePeek } from '#lib/assetPeek.svelte.js';
+	import { createRollSheet } from '#lib/roll/rollSheet.svelte.js';
+	import { closeListedSheets, sheetOver } from '#lib/sheets/sheetList.svelte.js';
+	import { createTypingInPlay } from '#lib/roll/typingInPlay.svelte.js';
+	import { closePeek } from '#lib/peek/assetPeek.svelte.js';
 	import PublicRecord from '#lib/components/PublicRecord.svelte';
 	import TableTitleBar from '#lib/components/table/TableTitleBar.svelte';
 	import PlayerRow from '#lib/components/table/PlayerRow.svelte';
-	import { createMuteMarks } from '#lib/muteMarks.js';
+	import { createMuteMarks } from '#lib/notifications/muteMarks.js';
 	import ShellColumn from '#lib/components/table/ShellColumn.svelte';
 	import PaneName from '#lib/components/table/PaneName.svelte';
 	import PaneTabs from '#lib/components/table/PaneTabs.svelte';
@@ -134,33 +140,33 @@
 	import PrologueView from '#lib/components/phases/PrologueView.svelte';
 	import ShakeUpView from '#lib/components/phases/ShakeUpView.svelte';
 	import WatcherPingRow from '#lib/components/shared/WatcherPingRow.svelte';
-	import { copyPresence, pingRowVisible, type CopyPresence } from '#lib/pingMe.js';
-	import { trackPushState } from '#lib/pushState.svelte.js';
-	import { pushDevices } from '#lib/pushDevices.js';
+	import { copyPresence, pingRowVisible, type CopyPresence } from '#lib/notifications/pingMe.js';
+	import { trackPushState } from '#lib/notifications/pushState.svelte.js';
+	import { pushDevices } from '#lib/notifications/pushDevices.js';
 	import EndedView from '#lib/components/phases/EndedView.svelte';
 	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
 	import LawsRumors from '#lib/components/LawsRumors.svelte';
 	import RetinueView from '#lib/components/RetinueView.svelte';
 	import ChatPanel from '#lib/components/ChatPanel.svelte';
-	import { createRollsSeen } from '#lib/rollsSeen.svelte.js';
-	import { openHelp } from '#lib/helpPanel.svelte.js';
-	import type { WaitingOnState } from '#lib/waitingOn.js';
-	import { stepHeading } from '#lib/stepHeading.js';
+	import { createRollsSeen } from '#lib/roll/rollsSeen.svelte.js';
+	import { openHelp } from '#lib/sheets/helpPanel.svelte.js';
+	import type { WaitingOnState } from '#lib/table/waitingOn.js';
+	import { stepHeading } from '#lib/table/stepHeading.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
-	import { tableTitle } from '#lib/tableTitle.js';
+	import { tableTitle } from '#lib/table/tableTitle.js';
 	import { createPrologueTable } from '#lib/prologue/table.svelte.js';
-	import { adoptProjected, createLatestWins } from '#lib/projectedRankings.js';
-	import { tableLayout } from '#lib/tableLayout.svelte.js';
-	import { provideSheetHost } from '#lib/sheetHost.js';
+	import { adoptProjected, createLatestWins } from '#lib/record/projectedRankings.js';
+	import { tableLayout } from '#lib/table/tableLayout.svelte.js';
+	import { provideSheetHost } from '#lib/sheets/sheetHost.js';
 	import { createTableMotion, provideTableMotion } from '#lib/motion/tableMotion.js';
 	import { ownMove } from '#lib/motion/ownMove.js';
 	import { copyDim } from '#lib/motion/copyDim.js';
-	import { provideLandRead, provideReadAhead } from '#lib/handOffContext.js';
-	import { createHandOff, HAND_OFF_MAX_MS, within } from '#lib/handOff.js';
-	import type { OfStep } from '#lib/shakeUpStep.js';
-	import { draftToDraw } from '#lib/turnDraft.js';
+	import { provideLandRead, provideReadAhead } from '#lib/sync/handOffContext.js';
+	import { createHandOff, HAND_OFF_MAX_MS, within } from '#lib/sync/handOff.js';
+	import type { OfStep } from '#lib/shakeUp/shakeUpStep.js';
+	import { draftToDraw } from '#lib/plans/turnDraft.js';
 	import type { LoadReason } from '#lib/motion/watchGate.js';
-	import { hasNewEntries, seenThrough, type Revisioned } from '#lib/lawsRumorsSeen.js';
+	import { hasNewEntries, seenThrough, type Revisioned } from '#lib/record/lawsRumorsSeen.js';
 	import {
 		advanceRankingsMarker,
 		advanceTonesMarker,
@@ -168,21 +174,27 @@
 		rereadCouldClearADot,
 		dividerMarkerAfterReread,
 		chatOnScreenForDivider,
-	} from '#lib/seenMarkers.js';
-	import { latestRankingUpdate, rankingsDot } from '#lib/rankingsSheet.js';
-	import { tonesDot, tonesSeenThrough, ownWriteMovesMarker, withToneRev, dotBeforeOwnWrite } from '#lib/tonesSeen.js';
-	import { chipDots } from '#lib/assetNews.js';
-	import { closedRolls } from '#lib/pageCache.js';
-	import { AssetNewsState, ASSET_NEWS_EVENTS } from '#lib/assetNewsState.svelte.js';
-	import { provideSecretCounts } from '#lib/secretCountsContext.js';
-	import { provideAssetPeek, provideAssetPeekLayer } from '#lib/assetPeek.svelte.js';
+	} from '#lib/table/seenMarkers.js';
+	import { latestRankingUpdate, rankingsDot } from '#lib/record/rankingsSheet.js';
+	import {
+		tonesDot,
+		tonesSeenThrough,
+		ownWriteMovesMarker,
+		withToneRev,
+		dotBeforeOwnWrite,
+	} from '#lib/tones/tonesSeen.js';
+	import { chipDots } from '#lib/assets/assetNews.js';
+	import { closedRolls } from '#lib/sync/pageCache.js';
+	import { AssetNewsState, ASSET_NEWS_EVENTS } from '#lib/assets/assetNewsState.svelte.js';
+	import { provideSecretCounts } from '#lib/assets/secretCountsContext.js';
+	import { provideAssetPeek, provideAssetPeekLayer } from '#lib/peek/assetPeek.svelte.js';
 	import PeekLayer from '#lib/components/peek/PeekLayer.svelte';
-	import { provideSuccession } from '#lib/successionContext.js';
+	import { provideSuccession } from '#lib/assets/successionContext.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
-	import { RecordJump } from '#lib/recordJump.svelte.js';
-	import { atRiskForPhase, typingIndicatorLabel, typingNames, type TypingWho } from '#lib/tableHeader.js';
-	import { trackTableUse, type TableUse } from '#lib/tableUse.js';
-	import { scenePeerAssets } from '#lib/chatMentions.js';
+	import { RecordJump } from '#lib/record/recordJump.svelte.js';
+	import { atRiskForPhase, typingIndicatorLabel, typingNames, type TypingWho } from '#lib/table/tableHeader.js';
+	import { trackTableUse, type TableUse } from '#lib/table/tableUse.js';
+	import { scenePeerAssets } from '#lib/chat/chatMentions.js';
 
 	const gameID = $derived(page.params.id as string);
 
@@ -199,7 +211,7 @@
 	// The Rankings sheet's After board: the next ranking update run on the plans
 	// already prepared, the same for every seat. Null while none is ahead (before
 	// the main event, from row 13). Kept on the server's latest by the
-	// guard below, which the WS handlers share: see #lib/projectedRankings.
+	// guard below, which the WS handlers share: see #lib/record/projectedRankings.
 	let projectedRankings = $state<ProjectedRankings | null>(null);
 	const projectedGuard = createLatestWins();
 	let assets = $state<Asset[]>([]);
@@ -208,7 +220,7 @@
 	let treaties = $state<Treaty[]>([]);
 	let rumors = $state<Rumor[]>([]);
 	let truths = $state<Truth[]>([]);
-	// Which of the four lists' entries the viewer may edit now (#lib/recordEditable).
+	// Which of the four lists' entries the viewer may edit now (#lib/record/recordEditable).
 	let recordEditable = $state<RecordEditable>(NOTHING_EDITABLE);
 	let members = $state<PresenceMember[]>([]);
 	// Durable per-seat presence ("last here 3h ago") and reminder reachability.
@@ -263,7 +275,7 @@
 
 	// Chat Overhaul Phase 2: the feed's state lives here (owned by the page,
 	// like every other piece of table state), wired into a ChatFeedContext
-	// (see #lib/chatFeed) whose fields are get/set accessors over these runes
+	// (see #lib/chat/chatFeed) whose fields are get/set accessors over these runes
 	// — the same pattern ws-handlers.ts uses for the rest of WSContext. Pass
 	// `chatFeed` itself down to ChatPanel and into wsCtx rather than threading
 	// each field as a separate prop.
@@ -276,7 +288,7 @@
 	// The server's clock at the last fetch of the window from "now" (see
 	// ChatFeedContext.syncedAt). Plain `let`: nothing renders from it.
 	let chatSyncedAt: string | null = null;
-	// The newest post a chat list has answered with (lib/chatFeed, ChatFeedContext.syncedTo).
+	// The newest post a chat list has answered with (lib/chat/chatFeed, ChatFeedContext.syncedTo).
 	let chatSyncedTo: number | null = null;
 	// True once the window has been hidden since the last re-read
 	// (rereadSeenMarkers clears it). A hidden window has nobody reading at the
@@ -289,9 +301,9 @@
 	// marker it compares against must be the one from before the window went away.
 	let chatReadWhenHidden = 0;
 	let chatLoadingOlder = $state(false);
-	// The poster's own posts, drawn beside the list until it holds them (lib/chatFeed `holdOwnPost`).
+	// The poster's own posts, drawn beside the list until it holds them (lib/chat/chatFeed `holdOwnPost`).
 	let chatOwnPosts = $state.raw<ChatPost[]>([]);
-	// Which rolls' results the chat may say, and the sheet's opening state (#lib/rollsSeen).
+	// Which rolls' results the chat may say, and the sheet's opening state (#lib/roll/rollsSeen).
 	const rollsSeen = createRollsSeen(() => gameID);
 	const chatFeed: ChatFeedContext = {
 		get gameID() {
@@ -399,7 +411,7 @@
 	let preparePlanDraft = $state<OfStep<PreparePlanDraft> | null>(null);
 
 	// Each is drawn only on the turn it was made on: a phone that slept through a turn change
-	// still holds it (#lib/turnDraft).
+	// still holds it (#lib/plans/turnDraft).
 	const shownSceneDraft = $derived(draftToDraw(sceneSetupDraft, game, recordRows));
 	const shownPlanDraft = $derived(draftToDraw(preparePlanDraft, game, recordRows));
 
@@ -424,7 +436,7 @@
 	// ── Retinue sheet ─────────────────────────────────────────────────────────
 	let retinueOpenForPlayer = $state<number | null>(null);
 
-	// ── The blue dot on changed assets (#lib/assetNews) ───────────────────────
+	// ── The blue dot on changed assets (#lib/assets/assetNews) ───────────────────────
 	// The viewer's unseen asset changes, read from the server on every
 	// (re)connect, on return to the window, and shortly after any event that
 	// changes an asset. They light a retinue's chip (here), and its shut cards'
@@ -449,7 +461,7 @@
 
 	// ── Lobby push soft-ask ──────────────────────────────────────────────────
 	// Whether this device is on waits for the server's own answer, not one from an earlier screen
-	// (lib/pushDevices.ts).
+	// (lib/notifications/pushDevices.ts).
 	pushDevices.screenOpened();
 	// vapidPublicKey is fetched once here (from getMe, alongside the rest of
 	// onMount's auth check) and handed to LobbyView, which owns the rest of
@@ -480,7 +492,7 @@
 	);
 	// The same for the Shake-Up: false for a reactor who has picked, who keeps their own live screen.
 	let shakeUpCopy = $state(false);
-	// Whether the play column draws any watcher's copy, in any phase (lib/pingMe.ts `copyPresence`
+	// Whether the play column draws any watcher's copy, in any phase (lib/notifications/pingMe.ts `copyPresence`
 	// reads the fade's own switch, and holds a copy that has just left across a hand-off's gap).
 	// Only the "Ping me when it's my move" row reads it.
 	let copy = $state<CopyPresence>('off');
@@ -505,7 +517,7 @@
 		};
 	});
 	// The end waits on no one, so it has no who-line: the heading names what the
-	// screen shows (`alone`, lib/stepHeading.ts).
+	// screen shows (`alone`, lib/table/stepHeading.ts).
 	$effect(() => {
 		if (game?.phase === 'lobby') waitingOn = lobbyWaitingOn;
 		else if (game?.phase === 'ended') waitingOn = { waitees: [], stepLabel: 'final standings', alone: true };
@@ -528,11 +540,11 @@
 		return new Set(ws.flatMap((w) => (w.kind === 'player' ? [w.playerID] : [])));
 	});
 	// Who the chips and Play's dot named as a roll's dice began to fall, kept until they land: the
-	// list as it is now would tell the answer first (#lib/rollSheet). null the rest of the time.
+	// list as it is now would tell the answer first (#lib/roll/rollSheet). null the rest of the time.
 	let heldWaiting = $state.raw<Set<number> | null>(null);
 	const shownWaiting = $derived(heldWaiting ?? waitingPlayerIDs);
 	// Who has muted the table, or every table. It comes with a full load only, so a player who
-	// stops being waited on has their mark dropped here (lib/muteMarks.ts).
+	// stops being waited on has their mark dropped here (lib/notifications/muteMarks.ts).
 	const muteMarks = createMuteMarks();
 	$effect(() => {
 		const ids = shownWaiting;
@@ -547,7 +559,7 @@
 	const tonesSetCount = $derived(toneTopics.filter((t) => t.status !== 'default').length);
 	// ── Panes ─────────────────────────────────────────────────────────────────
 	// The table's three panes show as one, two or three columns, by viewport
-	// width (lib/tableLayout). Below two columns a pane is a tab and `activePane`
+	// width (lib/table/tableLayout). Below two columns a pane is a tab and `activePane`
 	// is the one on screen. At two, Chat is docked and the left column shows
 	// Public Record or Play. At three they all show. The table opens on Play, the
 	// pane people return for, and the pane you pick is remembered only for this
@@ -584,7 +596,7 @@
 		recordTab = tab;
 	}
 
-	// The columns, for sheets to cover (lib/sheetHost). Header sheets (Help, a
+	// The columns, for sheets to cover (lib/sheets/sheetHost). Header sheets (Help, a
 	// player's retinue) cover Play, or the left column when there are two; on a
 	// phone there is one column, so the answer is "the screen".
 	let recordColumn = $state<HTMLElement | null>(null);
@@ -617,7 +629,7 @@
 
 	// ── Laws and Rumors: what is new to me ────────────────────────────────────
 	// The server keeps the highest `rev` of each list this player has seen
-	// (lib/lawsRumorsSeen). null until the first load says, so nothing lights up
+	// (lib/record/lawsRumorsSeen). null until the first load says, so nothing lights up
 	// for a marker nobody has read yet. Not snapshotted: a table painted from
 	// the cache shows no dots until the load below has landed.
 	let lawsSeenRev = $state<number | null>(null);
@@ -643,7 +655,7 @@
 
 	// ── The roll's sheet ──────────────────────────────────────────────────────
 	// Which roll's dice the player is owed, shown over Play, which is covered until they have fallen
-	// (#lib/rollSheet; DECISIONS "The roll's sheet").
+	// (#lib/roll/rollSheet; DECISIONS "The roll's sheet").
 	const typing = createTypingInPlay(() => playColumn);
 	const rollSheet = createRollSheet({
 		seen: rollsSeen,
@@ -975,7 +987,7 @@
 	// which scrolls there (on a phone, jumpTo switches to the Chat tab first). If the
 	// anchor wasn't already loaded, this also switches the feed into history
 	// mode via an around-fetch — ChatPanel's "Return to now" button gets the
-	// player back to the live tail afterward. #lib/recordJump makes the jump,
+	// player back to the live tail afterward. #lib/record/recordJump makes the jump,
 	// and holds what to say in the record when it fails.
 	let chatJumpRequest = $state<{ postID: number; key: number } | null>(null);
 	let jumpKey = 0;
@@ -1029,7 +1041,7 @@
 
 	// Whether the connection is down is not drawn here: the strip lives at the
 	// very top of the screen, in +layout.svelte, and reads it from
-	// #lib/connectionStatus. This page publishes into it (onStatus and the retry,
+	// #lib/sync/connectionStatus. This page publishes into it (onStatus and the retry,
 	// in onMount) and clears it in onDestroy.
 
 	// Reactive context handed to the extracted WS dispatcher (ws-handlers.ts).
@@ -1037,9 +1049,9 @@
 	// assignments stay reactive here. typingMap/typingTimeouts are shared by
 	// reference (mutated in place).
 	// Which of two resyncs out at once may write what: the newest to have landed wins, and a live row state
-	// outranks a resync sent before it (#lib/resyncOrder).
+	// outranks a resync sent before it (#lib/sync/resyncOrder).
 	const resyncOrder = createResyncOrder();
-	// Asks the connection for a load of the table, which it asks again until one lands (#lib/ws). Set
+	// Asks the connection for a load of the table, which it asks again until one lands (#lib/sync/ws). Set
 	// with the connection; before then its first load is still to come.
 	let resync: (why?: LoadReason) => void = () => {};
 	const wsCtx: WSContext = {
@@ -1158,7 +1170,7 @@
 			return rowState;
 		},
 		set rowState(v) {
-			// The socket's own write: a resync still out read the row state before it (#lib/resyncOrder).
+			// The socket's own write: a resync still out read the row state before it (#lib/sync/resyncOrder).
 			resyncOrder.rowWritten();
 			rowState = v;
 		},
@@ -1240,7 +1252,7 @@
 			typingWho = v;
 		},
 	};
-	// The socket's writes to these lists say so to their reads; a read's own assignment does not (#lib/listReads).
+	// The socket's writes to these lists say so to their reads; a read's own assignment does not (#lib/sync/listReads).
 	markWrites(wsCtx, ['assets', 'recordRows']);
 
 	function applyWSMessage(msg: WSMessage) {
@@ -1254,7 +1266,7 @@
 	// Every frame from the socket goes through here (a move's messages arrive as one, ADR-010, and are applied
 	// in one run), and every read of the plans, the scene or the wars: a read that would take the step on
 	// screen away waits for the row state that brings the next, so the two are drawn in one frame
-	// (#lib/handOff).
+	// (#lib/sync/handOff).
 	const handOffTimer = (ms: number, fn: () => void) => {
 		const timer = setTimeout(fn, ms);
 		return () => clearTimeout(timer);
@@ -1450,10 +1462,10 @@
 			// is nothing visible.
 			// Take a number before the read, so a WS refetch asked for while this is
 			// out (a plan prepared, an update landing) outranks it: see
-			// #lib/projectedRankings.
+			// #lib/record/projectedRankings.
 			const projectedSeq = projectedGuard.next();
 			// Each list a read replaces whole takes a ticket as its read goes out, and lands it where it
-			// assigns, so what changed the list since is not undone (#lib/listReads).
+			// assigns, so what changed the list since is not undone (#lib/sync/listReads).
 			const landAssets = startListRead(wsCtx, 'assets');
 			const landSecrets = startListRead(wsCtx, 'secrets');
 			const landEditable = startEditableRead(wsCtx);
@@ -1480,7 +1492,7 @@
 			// Two loads can finish in the wrong order. One whose first answers come after a newer one's have
 			// landed stands down here: the older would put its game, roster and laws back, and its second round
 			// below takes the plans, the scene and the roll from any load still out, so one that then failed
-			// would drop the newer one's (#lib/resyncOrder). Judged against the newest that landed, so a newer
+			// would drop the newer one's (#lib/sync/resyncOrder). Judged against the newest that landed, so a newer
 			// one that fails its first round changes nothing.
 			if (!resyncOrder.landRound(ticket)) return null;
 			game = data.game;
@@ -1488,7 +1500,7 @@
 			secretRevisableUntil = data.secret_revisable_until ?? null;
 			// Newer by claims_made than what a turn event already told us, or the first we hold.
 			if (data.prologue_round_state) prologue.rounds.apply(data.prologue_round_state);
-			// The asset dots (#lib/assetNewsState). Read once the phase is known, so
+			// The asset dots (#lib/assets/assetNewsState). Read once the phase is known, so
 			// a load or a PhaseChanged into the Main Event asks, and the Prologue
 			// does not. Best effort and never rejects, so it is not awaited.
 			void assetNews.refresh();
@@ -1562,7 +1574,7 @@
 				// land on top of what they say.
 				const landResync = startResync(wsCtx, handOff.flush);
 				// A war's hold needs the wars read as well (a tab that was away comes back to one): they are
-				// put on the page with the row state, so it opens drawn whole (lib/handOff.ts, `readAhead`).
+				// put on the page with the row state, so it opens drawn whole (lib/sync/handOff.ts, `readAhead`).
 				// Waited for no longer than a hand-off waits: the other reads here must not be held up by it.
 				const warsRead = data.row_state && readAhead.current?.(data.row_state);
 				const warsAhead = warsRead ? within(warsRead, HAND_OFF_MAX_MS, handOffTimer) : null;
@@ -1581,11 +1593,11 @@
 					warsAhead,
 				]);
 				landRecord(recordData.rows);
-				// A failed read of either assigns nothing: it must not wipe the list (#lib/listReads).
+				// A failed read of either assigns nothing: it must not wipe the list (#lib/sync/listReads).
 				landTokens(tokensData?.tokens ?? null);
 				writeWars?.();
 				// Not over a newer resync's, nor over a live row state that came after this read went out
-				// (#lib/resyncOrder): the wait for the wars above is what lets them overtake it.
+				// (#lib/sync/resyncOrder): the wait for the wars above is what lets them overtake it.
 				if (resyncOrder.landRow(ticket)) rowState = data.row_state ?? null;
 				landBanked(bankedData?.dice ?? null);
 				// Last: it writes the plans and the scene, then lets go of anything still waiting.
@@ -1696,7 +1708,7 @@
 		return () => document.removeEventListener('visibilitychange', onVisible);
 	});
 
-	// What someone typing on Play is read from (#lib/typingInPlay).
+	// What someone typing on Play is read from (#lib/roll/typingInPlay).
 	onMount(() => typing.listen());
 
 	// Remember that the window was hidden, for chat's divider (see
@@ -1737,7 +1749,7 @@
 			// — so they run concurrently, saving one ~390ms round trip off the
 			// front of every table load.
 			const asked = askAccount();
-			// A move's messages arrive as one frame and are applied together (lib/handOff.ts).
+			// A move's messages arrive as one frame and are applied together (lib/sync/handOff.ts).
 			const conn = createConnection(gameID, (msg) => handOff.receive([msg]), loadGameState, {
 				onBatch: handOff.receive,
 				onOpen: (send) => tableUse?.connected(send),
@@ -1838,7 +1850,7 @@
 			// the change even if the socket is momentarily down — plans alone left
 			// it stale until a reload.
 			// The assets come on their own: the plans don't wait for them, and the answer is judged in the
-			// tick that assigns it (#lib/listReads). The tokens come with the plans, so the prepare
+			// tick that assigns it (#lib/sync/listReads). The tokens come with the plans, so the prepare
 			// screen's eligibility key changes once, not twice. A failed read assigns nothing.
 			const landAssets = startListRead(wsCtx, 'assets');
 			void listAssets(gameID)
@@ -1848,7 +1860,7 @@
 			const [landPlans, tokensData] = await Promise.all([readPlans(wsCtx), listPlanTokens(gameID).catch(() => null)]);
 			landTokens(tokensData?.tokens ?? null);
 			// Last, and by the gate: the list may have to wait for the row state, and the
-			// tokens don't (#lib/handOff).
+			// tokens don't (#lib/sync/handOff).
 			landPlans();
 		} catch {
 			reload();
@@ -1871,11 +1883,11 @@
 		tonesOpen = true;
 	}
 
-	/** In-flight tone writes, keyed by topic — owned by #lib/toneWrites and
+	/** In-flight tone writes, keyed by topic — owned by #lib/tones/toneWrites and
 	 *  also read by ws-handlers to drop this client's own echoes. */
 	const toneWrites = new Map<number, ToneWrite>();
 
-	/** The refetch rules' counters (#lib/toneWrites): taps that began a write, and
+	/** The refetch rules' counters (#lib/tones/toneWrites): taps that began a write, and
 	 *  fetches sent, per topic. */
 	const toneCounters = newToneCounters();
 
@@ -1974,7 +1986,7 @@
 		them as columns and narrow ones swap them with tabs, but all three stay
 		mounted either way (a pane that isn't showing is only hidden), so the chat
 		keeps its place in the feed while you are on Play. `data-layout` is how the
-		stylesheet below knows which; it comes from lib/tableLayout, the one place
+		stylesheet below knows which; it comes from lib/table/tableLayout, the one place
 		the breakpoints are read.
 	-->
 	<div class="panes" data-layout={layoutMode}>

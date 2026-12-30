@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import TrackCard from './TrackCard.svelte';
 import TrackBoard from '#lib/components/phases/prologue/TrackBoard.svelte';
-import { PEEK_LAYER_KEY } from '#lib/assetPeek.svelte.js';
+import { PEEK_LAYER_KEY } from '#lib/peek/assetPeek.svelte.js';
 import { text } from '#lib/testing/html.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

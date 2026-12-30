@@ -3,11 +3,11 @@ import type { Account, MyTable } from './types';
 import type { MuteChange } from './tables';
 // Value import, but pageCache imports only *types* back from #lib/api, and
 // type imports are erased — so this does not create a runtime cycle.
-import { clearPageCache } from '#lib/pageCache.js';
+import { clearPageCache } from '#lib/sync/pageCache.js';
 import { clearAllSaved } from '#lib/savedText.svelte.js';
-import { stopChatOutboxes } from '#lib/chatOutbox.js';
+import { stopChatOutboxes } from '#lib/chat/chatOutbox.js';
 
-/** Told of each read of the account as it is sent, and of a sign-in or -out (lib/pushDevices.ts). */
+/** Told of each read of the account as it is sent, and of a sign-in or -out (lib/notifications/pushDevices.ts). */
 export interface AccountReads {
 	send: () => { answered: (account: Account | null) => void; failed: () => void };
 	signedInOrOut: () => void;

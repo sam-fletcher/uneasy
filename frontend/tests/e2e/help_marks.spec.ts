@@ -3,7 +3,7 @@ import { E2E } from './baseUrl';
 import { cleanupGameAfterEach, visitTable } from './helpers';
 import { openSeededChoosing, seatPlayers, seedPrologueChoosing } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
-import { PLAN_SUMMARIES } from '../../src/lib/planSummaries';
+import { PLAN_SUMMARIES } from '../../src/lib/plans/planSummaries';
 
 // The small "?" marks that open Help at the tab that explains the idea, in a real browser: where each
 // one is, how big its tap box is and what it overlaps (the unit suite, helpMarks.test.ts, cannot measure),
@@ -485,7 +485,7 @@ test('the lobby\'s "Skim the basic rules" row opens Help on its first tab, not a
 
 // ── Help's plan names ─────────────────────────────────────────────────────────
 // Each name in the Plans tab opens its plan's summary (DECISIONS "Plan summaries"). The card is
-// a peek over the Help sheet, so it closes alone. The words are lib/planSummaries.ts's.
+// a peek over the Help sheet, so it closes alone. The words are lib/plans/planSummaries.ts's.
 
 /** The plan types with the names Help prints, in the words file's order (the grid's columns). */
 const PLAN_NAMES: [keyof typeof PLAN_SUMMARIES, string][] = [

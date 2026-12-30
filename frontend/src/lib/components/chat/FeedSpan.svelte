@@ -2,7 +2,7 @@
 	FeedSpan.svelte — the container a scene, or a plan's resolution, folds into: its header, the lines
 	it draws around its entries, and the plan's outcome line. The entries themselves are the panel's
 	(`feedEntry`), which calls itself through here for the ones inside. It holds no state: what is
-	folded is lib/chatFoldState's. The panel's scrolling finds entries here by `data-post-id`.
+	folded is lib/chat/chatFoldState's. The panel's scrolling finds entries here by `data-post-id`.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -13,10 +13,10 @@
 		type FeedItem,
 		type PlanGroupItem,
 		type SceneGroupItem,
-	} from '#lib/chatFeed.js';
-	import { fmtFullTime } from '#lib/chatText.js';
-	import { planHeaderName, planMarkFamily, resolutionStatus } from '#lib/chatView.js';
-	import { playerColorByID } from '#lib/playerColor.js';
+	} from '#lib/chat/chatFeed.js';
+	import { fmtFullTime } from '#lib/chat/chatText.js';
+	import { planHeaderName, planMarkFamily, resolutionStatus } from '#lib/chat/chatView.js';
+	import { playerColorByID } from '#lib/players/playerColor.js';
 	import LogMark from '#lib/components/LogMark.svelte';
 	import SpanHeader from '#lib/components/chat/SpanHeader.svelte';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
@@ -32,7 +32,7 @@
 		planInfo: { planType: PlanType | null; preparer: Player | null };
 		onToggle: () => void;
 		players: Player[];
-		/** A log body as HTML (lib/logMarkup). */
+		/** A log body as HTML (lib/chat/logMarkup). */
 		renderBody: (post: ChatPost) => string;
 		feedEntry: Snippet<[FeedItem, boolean]>;
 	}

@@ -16,7 +16,7 @@
 -->
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
-	import { copyGuard } from '#lib/copyGuard.js';
+	import { copyGuard } from '#lib/plans/copyGuard.js';
 	import { ownMove } from '#lib/motion/ownMove.js';
 	import { useTableMotion } from '#lib/motion/tableMotion.js';
 	import { leavingCopy, settles } from '#lib/motion/stepSettle.js';

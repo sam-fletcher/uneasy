@@ -10,14 +10,14 @@
   a heading), or faint "Waiting on" followed by each owed player's shape and name
   in their colour: at most two, then "and others". When you are one of several
   owed it names one other, then "and others" ("Your move · also ◆ alice and
-  others"; the cap is lib/stepHeading.ts's MAX_NAMED_WITH_YOURS). The clock on a
+  others"; the cap is lib/table/stepHeading.ts's MAX_NAMED_WITH_YOURS). The clock on a
   player's chip points at the same fact through a mark.
 
   Each name is wrapped with the comma or "and" that follows it (`.who-item`,
   nowrap), so a wrapped line can never start with a comma or a stray "and".
 
   One <h2> holds both lines so a screen reader gets one heading: "Waiting on alice
-  and bob. The delay reveal". The wording comes from lib/stepHeading.ts, which is
+  and bob. The delay reveal". The wording comes from lib/table/stepHeading.ts, which is
   fed by the same derivation as the clocks, so they can't disagree.
 
   The who-line is the viewer's own reading of who the game waits on, so it carries `data-own`: inside
@@ -25,7 +25,7 @@
   who-line does not. Hence the h2 itself is never faded, only the label.
 
   Below a watcher's copy a viewer's own optional move opens with the same two lines, the who-line
-  reading "While you wait" (`whileYouWait`, lib/stepHeading.ts): nobody waits on that move, so the
+  reading "While you wait" (`whileYouWait`, lib/table/stepHeading.ts): nobody waits on that move, so the
   line must not say "Your move".
 
   The scene's ending has its own words on that line (`whenSatisfied`): "When you're satisfied" for
@@ -47,7 +47,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { headingName, type DemandedFrom, type StepHeading } from '#lib/stepHeading.js';
+	import { headingName, type DemandedFrom, type StepHeading } from '#lib/table/stepHeading.js';
 	import DemandHandMark from '#lib/components/shared/DemandHandMark.svelte';
 	import DemandHandButton from '#lib/components/shared/DemandHandButton.svelte';
 	import AssetName from '#lib/components/shared/AssetName.svelte';

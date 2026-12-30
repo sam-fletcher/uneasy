@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlayerCardRow, Player, PrologueSheet, PrologueSheetType } from '#lib/api/index.js';
 import type { PrologueClaimOutcome } from './claimApply.js';
 import { ClaimSheet, HAILING_FROM_OPENING, tileStepTitle, type ClaimBody } from './claimSheet.svelte';
-import { LAW_WORDS, RUMOR_WORDS } from '#lib/lawsRumorsWords.js';
+import { LAW_WORDS, RUMOR_WORDS } from '#lib/record/lawsRumorsWords.js';
 
 // What each claim sheet's steps are called, which comes first, which opens, and the sentence it opens
 // with (DECISIONS, Screen anatomy, "Laws and rumors explained", 2026-12-15). The titles are drawn only

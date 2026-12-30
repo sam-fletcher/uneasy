@@ -8,13 +8,13 @@
   warning mark and no orange. The bell is decorative: the words name the row. It opens the Profile's Notifications section, which
   handles every state, and never asks the browser for permission.
 
-  The table page decides when to draw it (lib/pingMe.ts `pingRowVisible`: a copy is on screen and this
+  The table page decides when to draw it (lib/notifications/pingMe.ts `pingRowVisible`: a copy is on screen and this
   device's push state, which the page keeps in `trackPushState`), so it appears in the same frame as
   the copy, and stays put while one step's copy hands over to the next. It lives outside every `data-watching` box and is never faded; no fade selector can reach
   it, so it carries no `data-own`.
 
   Its sides are the screen gutter, so the bell sits level with the heading and step below it; the
-  space under it depends on the phase (`inset`, from `lib/pingMe.ts`).
+  space under it depends on the phase (`inset`, from `lib/notifications/pingMe.ts`).
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';

@@ -6,7 +6,7 @@ import { failableReads, failNext, holdReads, mutableSocket, type Mute } from './
 
 // A reactor's sealed pick in a Shake-Up spend, when the read after it is slow, fails, hangs or answers
 // late. The controls stay shut until a read lands; only a failed one draws what the server accepted
-// (lib/shakeUpPick.ts).
+// (lib/shakeUp/shakeUpPick.ts).
 
 const track = cleanupGameAfterEach();
 

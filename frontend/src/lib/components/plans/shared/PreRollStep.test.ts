@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import PreRollStep from './PreRollStep.svelte';
-import { screenContext } from '#lib/screenPlayerContext.js';
+import { screenContext } from '#lib/plans/screenPlayerContext.js';
 import { text } from '#lib/testing/html.js';
 import type { Player } from '#lib/api/index.js';
 

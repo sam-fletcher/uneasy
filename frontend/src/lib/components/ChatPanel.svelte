@@ -16,7 +16,7 @@
 	  scene.started and plan.prepared are SEVERITY.IMPORTANT (75).
 	  Severity only drives the "Hide edits" filter threshold.
 
-	The parent owns the feed window (via `feed`, a #lib/chatFeed.ChatFeedContext
+	The parent owns the feed window (via `feed`, a #lib/chat/chatFeed.ChatFeedContext
 	— see adr/CHAT_OVERHAUL_PLAN.md Phase 2) and keeps it in sync over WS; this
 	component renders it and drives pagination/read-marker/history-mode against it.
 
@@ -24,8 +24,8 @@
 	player's message and its edit, the spans, the speaker list, the box, a
 	message's sheet). What must outlive a row being drawn again (the edit, the
 	words in the box, what is folded, the unsent messages) is in
-	lib/chat*State.svelte.ts, made here. A new message is posted by the queue of
-	unsent ones (lib/chatOutbox), which the box's send hands it to.
+	lib/chat/chat*State.svelte.ts, made here. A new message is posted by the queue of
+	unsent ones (lib/chat/chatOutbox), which the box's send hands it to.
 -->
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';
@@ -35,12 +35,12 @@
 	import '#lib/components/shared/inlineText.css';
 	import { onMount, onDestroy, tick, untrack, type ComponentProps } from 'svelte';
 	import type { Asset, ChatPost, Plan, PlanType, Player, Scene, ScenePeerView } from '#lib/api/index.js';
-	import { Attempt } from '#lib/attempt.svelte.js';
-	import { parseAssetRefs, renderLogBody } from '#lib/logMarkup.js';
-	import { useAssetPeekLayer } from '#lib/assetPeek.svelte.js';
-	import { logPeek } from '#lib/logPeek.svelte.js';
+	import { Attempt } from '#lib/sync/attempt.svelte.js';
+	import { parseAssetRefs, renderLogBody } from '#lib/chat/logMarkup.js';
+	import { useAssetPeekLayer } from '#lib/peek/assetPeek.svelte.js';
+	import { logPeek } from '#lib/peek/logPeek.svelte.js';
 	import { scrollBehavior } from '#lib/reducedMotion.js';
-	import { SEVERITY } from '#lib/severity.js';
+	import { SEVERITY } from '#lib/chat/severity.js';
 	import {
 		type ChatFeedContext,
 		type FeedItem,
@@ -56,16 +56,16 @@
 		returnToNow,
 		rewindMarkerTo,
 		rowPostID,
-	} from '#lib/chatFeed.js';
-	import { rollLine } from '#lib/rollLine.js';
-	import type { RollsSeen } from '#lib/rollsSeen.svelte.js';
-	import { orphanClaimLines } from '#lib/prologueClaim.js';
-	import { useChatUnsent } from '#lib/chatUnsentState.svelte.js';
-	import { useChatFolds } from '#lib/chatFoldState.svelte.js';
-	import { useChatEdit } from '#lib/chatEditState.svelte.js';
-	import { unreadDividerAria, unreadDividerLabel } from '#lib/chatView.js';
-	import { recentlyNamed } from '#lib/chatMentions.js';
-	import { useChatBox } from '#lib/chatBoxState.svelte.js';
+	} from '#lib/chat/chatFeed.js';
+	import { rollLine } from '#lib/roll/rollLine.js';
+	import type { RollsSeen } from '#lib/roll/rollsSeen.svelte.js';
+	import { orphanClaimLines } from '#lib/chat/prologueClaim.js';
+	import { useChatUnsent } from '#lib/chat/chatUnsentState.svelte.js';
+	import { useChatFolds } from '#lib/chat/chatFoldState.svelte.js';
+	import { useChatEdit } from '#lib/chat/chatEditState.svelte.js';
+	import { unreadDividerAria, unreadDividerLabel } from '#lib/chat/chatView.js';
+	import { recentlyNamed } from '#lib/chat/chatMentions.js';
+	import { useChatBox } from '#lib/chat/chatBoxState.svelte.js';
 	import FeedDivider from '#lib/components/chat/FeedDivider.svelte';
 	import Composer from '#lib/components/chat/Composer.svelte';
 	import SpeakerPicker from '#lib/components/chat/SpeakerPicker.svelte';
@@ -79,7 +79,7 @@
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	// System-log bodies carry a tiny server-written markup subset — **asset
-	// names** and @@id|player names@@ — parsed in #lib/logMarkup (which also
+	// names** and @@id|player names@@ — parsed in #lib/chat/logMarkup (which also
 	// documents the escaping order and why each delimiter is doubled). Player
 	// chat messages do NOT pass through it; their asterisks show verbatim.
 	// Bound here to the roster so the template can call it with the post,
@@ -96,12 +96,12 @@
 	interface Props {
 		gameID: string | number;
 		/** Owns the post window, live/history mode, and cursors — see
-		 *  #lib/chatFeed. A stable object; its fields are reactive getters
+		 *  #lib/chat/chatFeed. A stable object; its fields are reactive getters
 		 *  backed by the page's own $state. */
 		feed: ChatFeedContext;
 		players: Player[];
 		currentPlayerID: number | null;
-		/** The window the game is in now (#lib/chatEdit `chatWindowOf`): a message written in it can
+		/** The window the game is in now (#lib/chat/chatEdit `chatWindowOf`): a message written in it can
 		 *  still be edited or deleted. */
 		chatWindow: number;
 		typingLabel: string;
@@ -121,7 +121,7 @@
 		 * its status, from the posts.
 		 */
 		plans?: Plan[];
-		/** Which rolls' dice this player has seen (#lib/rollsSeen): a roll's line keeps its result back
+		/** Which rolls' dice this player has seen (#lib/roll/rollsSeen): a roll's line keeps its result back
 		 *  until then. Without it, a roll's line is drawn as any other. */
 		rollsSeen?: Pick<RollsSeen, 'state' | 'ask'>;
 		/** Opens a roll's sheet. */
@@ -188,7 +188,7 @@
 		onOpenTones = () => {},
 	}: Props = $props();
 
-	// While a roll's dice fall on this page, the lines after its own wait (lib/rollSheet `chatAfter`).
+	// While a roll's dice fall on this page, the lines after its own wait (lib/roll/rollSheet `chatAfter`).
 	// This decides it for the whole panel: folds, dividers, counts and what is read all go by these two.
 	// A history window is left as it is.
 	const heldAfter = $derived(feed.mode === 'live' ? holdAfter : null);
@@ -201,7 +201,7 @@
 	const assetIDs = $derived(new Set(assetIDList.split(',').map(Number)));
 
 	// ── The box and who speaks ───────────────────────────────────────────────
-	// What is in the message box and who says it are lib/chatBoxState's. chat/SpeakerPicker and
+	// What is in the message box and who says it are lib/chat/chatBoxState's. chat/SpeakerPicker and
 	// chat/Composer draw it; the rest here that changes the words calls it.
 	let error = $state('');
 	const box = useChatBox({
@@ -300,7 +300,7 @@
 	}
 
 	// ── Your unsent messages (DECISIONS "Your own chat message, from the tap") ──
-	// lib/chatUnsentState holds them, their sheet and what it does; the panel draws them.
+	// lib/chat/chatUnsentState holds them, their sheet and what it does; the panel draws them.
 	const unsent = useChatUnsent({
 		gameID: () => gameID,
 		currentPlayerID: () => currentPlayerID,
@@ -367,7 +367,7 @@
 	// as for a new post, and one scrolled up is held in place, as for posts filled in above them.
 	const rollShape = $derived(drawnRolls.map((id) => `${id}:${rollsSeen?.state(id)}`).join());
 
-	// What is folded and open: scene and plan spans, and Prologue claims (lib/chatFoldState).
+	// What is folded and open: scene and plan spans, and Prologue claims (lib/chat/chatFoldState).
 	const {
 		isSceneLive,
 		isSceneExpanded,
@@ -614,7 +614,7 @@
 		});
 	});
 
-	// Posts filled in among the ones drawn (a catch-up reaching a gap, lib/chatFeed `filledIn`), or a
+	// Posts filled in among the ones drawn (a catch-up reaching a gap, lib/chat/chatFeed `filledIn`), or a
 	// roll's line changing height, would move what a scrolled-up reader is on, since the feed turns the
 	// browser's own anchoring off: the post at the top of their view is held where it was. By its foot,
 	// which stays put if the post filled in above takes its byline. And where that post is the roll's line
@@ -713,7 +713,7 @@
 	// screen (`seenUpTo`), which near the bottom is not always the newest post:
 	// one can wait below the fold. Conservative by design: reading halfway
 	// through a long unread run then leaving keeps the marker at the old
-	// position (see #lib/chatFeed's reportReadMarker for the history-mode
+	// position (see #lib/chat/chatFeed's reportReadMarker for the history-mode
 	// guard — this never advances the marker while browsing a jumped-to
 	// window that may be discontiguous with the true unread span).
 	//
@@ -861,7 +861,7 @@
 	}
 
 	// ── Editing a message ─────────────────────────────────────────────────────
-	// The edit is lib/chatEditState's: what is typed, the saved copy, Save and Cancel.
+	// The edit is lib/chat/chatEditState's: what is typed, the saved copy, Save and Cancel.
 	const edit = useChatEdit({
 		feed: () => feed,
 		posts: () => posts,

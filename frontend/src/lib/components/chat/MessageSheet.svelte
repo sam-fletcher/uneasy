@@ -7,7 +7,7 @@
 	and when ("Your message · 9:40", or the speaker's name); under it the message's
 	text, so you can see what you pressed; then the actions: Edit, Copy text, Unread
 	from here, and Delete last. Edit and Delete are offered on your own messages
-	while the rules allow (#lib/chatEdit `messageRights`); when one isn't, a faint
+	while the rules allow (#lib/chat/chatEdit `messageRights`); when one isn't, a faint
 	line says why, in the refusal's words. Copy text and Unread from here are on
 	every message.
 

@@ -3,7 +3,7 @@ import { render } from 'svelte/server';
 import type { Asset, ChatPost, Player, Scene, ScenePeerView } from '#lib/api/index.js';
 import ChatPanel from './ChatPanel.svelte';
 import MentionMenu from './chat/MentionMenu.svelte';
-import type { MentionLayer, MentionOption } from '#lib/chatMentions.js';
+import type { MentionLayer, MentionOption } from '#lib/chat/chatMentions.js';
 import MentionedText from './chat/MentionedText.svelte';
 
 vi.mock('#lib/api/index.js', async (importOriginal) => ({

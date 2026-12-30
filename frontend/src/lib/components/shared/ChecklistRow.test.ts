@@ -61,7 +61,7 @@ describe('ChecklistRow — action modes', () => {
 	});
 
 	// A row that opens something elsewhere only reads, so inside a watcher's copy it must stay live
-	// (lib/copyGuard.ts lets through what is marked data-reads or aria-expanded).
+	// (lib/plans/copyGuard.ts lets through what is marked data-reads or aria-expanded).
 	it("action='navigate' is marked as only reading, so a watcher's copy lets it open", () => {
 		const { body: html } = render(ChecklistRow, {
 			props: { title: 'Projected rankings', action: 'navigate', onSelect: () => {} },

@@ -3,14 +3,14 @@
 // state through a WSContext whose accessors are backed by the component's
 // $state runes, so assignments here stay reactive in the component.
 
-import { EventTypes, type WSMessage } from '#lib/ws.js';
-import { applyVoteCast } from '#lib/rollVotes.js';
-import { createTableReads, type MarkedReads, type ReadRule } from '#lib/listReads.js';
-import { createRecordEditableReads, NOTHING_EDITABLE, type RecordEditable } from '#lib/recordEditable.js';
+import { EventTypes, type WSMessage } from '#lib/sync/ws.js';
+import { applyVoteCast } from '#lib/roll/rollVotes.js';
+import { createTableReads, type MarkedReads, type ReadRule } from '#lib/sync/listReads.js';
+import { createRecordEditableReads, NOTHING_EDITABLE, type RecordEditable } from '#lib/record/recordEditable.js';
 import type { LoadReason } from '#lib/motion/watchGate.js';
-import type { StepRead } from '#lib/handOff.js';
-import type { OfStep } from '#lib/shakeUpStep.js';
-import { fileDraft } from '#lib/turnDraft.js';
+import type { StepRead } from '#lib/sync/handOff.js';
+import type { OfStep } from '#lib/shakeUp/shakeUpStep.js';
+import { fileDraft } from '#lib/plans/turnDraft.js';
 import {
 	getRoll,
 	listBankedDice,
@@ -54,13 +54,13 @@ import type {
 	ActiveRollPayload,
 	ProjectedRankings,
 } from '#lib/api/index.js';
-import { appendLivePost, replacePost, type ChatFeedContext } from '#lib/chatFeed.js';
-import { rollLine } from '#lib/rollLine.js';
-import { backoffRetry, type BackoffRetry } from '#lib/backoffRetry.js';
-import type { TypingWho } from '#lib/tableHeader.js';
-import { chatOutboxSeen } from '#lib/chatOutbox.js';
-import { acceptToneEcho, type ToneWrite } from '#lib/toneWrites.js';
-import { adoptProjected, type LatestWins } from '#lib/projectedRankings.js';
+import { appendLivePost, replacePost, type ChatFeedContext } from '#lib/chat/chatFeed.js';
+import { rollLine } from '#lib/roll/rollLine.js';
+import { backoffRetry, type BackoffRetry } from '#lib/sync/backoffRetry.js';
+import type { TypingWho } from '#lib/table/tableHeader.js';
+import { chatOutboxSeen } from '#lib/chat/chatOutbox.js';
+import { acceptToneEcho, type ToneWrite } from '#lib/tones/toneWrites.js';
+import { adoptProjected, type LatestWins } from '#lib/record/projectedRankings.js';
 import { hasRoundState } from '#lib/prologue/claimApply.js';
 import type { PrologueTable } from '#lib/prologue/table.svelte.js';
 
@@ -72,22 +72,22 @@ import type { PrologueTable } from '#lib/prologue/table.svelte.js';
 export interface WSContext {
 	readonly gameID: string;
 	/** Asks for a load of the whole table. The connection runs it, and asks again until one lands
-	 *  (lib/ws, `resync`), so callers need not wait on it or hear of its failures. */
+	 *  (lib/sync/ws, `resync`), so callers need not wait on it or hear of its failures. */
 	loadGameState: (why?: LoadReason) => void | Promise<unknown>;
 	/** Where a read's answer about the plans or the scene goes: it may have to wait for the row
-	 *  state (#lib/handOff). */
+	 *  state (#lib/sync/handOff). */
 	landRead: (read: StepRead) => void;
 	game: Game | null;
 	players: Player[];
 	members: PresenceMember[];
 	toneTopics: ToneTopic[];
-	/** In-flight tone writes by topic id — see #lib/toneWrites. Read (not
+	/** In-flight tone writes by topic id — see #lib/tones/toneWrites. Read (not
 	 *  written) here, to tell this client's own tone.updated echoes from
 	 *  another player's edit; the payload carries no originating player id. */
 	readonly toneWrites: Map<number, ToneWrite>;
 	/** Fetches this player's own view of one topic, after another player's write
 	 *  to it (their floor may have moved even if the tile did not). Never over the
-	 *  player's own taps: see refreshToneTopic in #lib/toneWrites. */
+	 *  player's own taps: see refreshToneTopic in #lib/tones/toneWrites. */
 	refreshTone: (topicID: number) => void;
 	rankings: Ranking[];
 	/** The Rankings sheet's After board; null while no update is ahead. Written
@@ -102,30 +102,30 @@ export interface WSContext {
 	treaties: Treaty[];
 	rumors: Rumor[];
 	truths: Truth[];
-	/** What the viewer may edit of the four lists above (#lib/recordEditable). */
+	/** What the viewer may edit of the four lists above (#lib/record/recordEditable). */
 	recordEditable: RecordEditable;
 	/** Until when a secret written now can be revised ("Row 3"), as the server says it;
 	 *  null when it states no limit. */
 	secretRevisableUntil: string | null;
 	secrets: Secret[];
 	/** Owns the contiguous post window, live/history mode, and cursors — see
-	 *  #lib/chatFeed. A stable reference; ScenePostCreated mutates its .posts
+	 *  #lib/chat/chatFeed. A stable reference; ScenePostCreated mutates its .posts
 	 *  field via appendLivePost rather than reassigning this property. */
 	readonly chatFeed: ChatFeedContext;
 	recordRows: RecordRow[];
 	rowState: RowState | null;
 	activeScene: Scene | null;
 	activeScenePeers: ScenePeerView[];
-	/** The drafts as last heard, each under its turn: drawn only while that is the turn (#lib/turnDraft). */
+	/** The drafts as last heard, each under its turn: drawn only while that is the turn (#lib/plans/turnDraft). */
 	sceneSetupDraft: OfStep<SceneSetupDraft> | null;
 	preparePlanDraft: OfStep<PreparePlanDraft> | null;
 	activeRoll: DiceRoll | null;
 	activeRollDice: DiceRollDie[];
 	activeRollVotes: VoteView[];
 	activeRollParticipants: RollParticipant[];
-	/** A roll's line has arrived live, ahead of what the roll caused (lib/rollSheet `linePosted`). */
+	/** A roll's line has arrived live, ahead of what the roll caused (lib/roll/rollSheet `linePosted`). */
 	rollPosted: (rollID: number, planID: number | null, postID: number, rollerID?: number) => void;
-	/** What the table's read of the roll says is waiting for this player (lib/rollSheet `waiting`). */
+	/** What the table's read of the roll says is waiting for this player (lib/roll/rollSheet `waiting`). */
 	rollWaiting: (waiting: ActiveRollPayload['waiting']) => void;
 	bankedDice: BankedDie[];
 	plans: Plan[];
@@ -175,7 +175,7 @@ export function refetchSecrets(ctx: WSContext) {
 		.catch(() => {});
 }
 
-/** One clock per table page for the reads of what the viewer may edit (#lib/recordEditable). */
+/** One clock per table page for the reads of what the viewer may edit (#lib/record/recordEditable). */
 const editableReadSets = new WeakMap<WSContext, ReturnType<typeof createRecordEditableReads>>();
 function editableReads(ctx: WSContext) {
 	let reads = editableReadSets.get(ctx);
@@ -213,7 +213,7 @@ function closeRecordEditing(ctx: WSContext) {
 }
 
 /** The viewer's unspent banked dice, read again. The page's own spend patches the list too, and two
- *  reads can answer in either order: see `lib/listReads.ts`. */
+ *  reads can answer in either order: see `lib/sync/listReads.ts`. */
 function refreshBankedDice(ctx: WSContext) {
 	const land = startListRead(ctx, 'bankedDice');
 	listBankedDice(ctx.gameID)
@@ -226,7 +226,7 @@ type ReadList = 'assets' | 'secrets' | 'bankedDice' | 'planTokens' | 'recordRows
 /**
  * A read of one of the page's whole lists is going out: take its ticket now, and call the function
  * returned with the answer, in the tick that assigns it. The answer is merged with what is on screen
- * by that list's rule (`lib/listReads.ts`) and assigned; `null` is a read that failed (or was
+ * by that list's rule (`lib/sync/listReads.ts`) and assigned; `null` is a read that failed (or was
  * tolerated as failed) and assigns nothing, so a failed read never wipes a list and never outranks an
  * older good one. The first load of a list that fails stays at the list it started with, empty.
  */
@@ -834,7 +834,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 				break;
 			}
 			// Written here and not through `landRead`: this runs inside the frame's apply, where a write
-			// held for the row state is not let go by the one later in the same frame (lib/handOff). It would
+			// held for the row state is not let go by the one later in the same frame (lib/sync/handOff). It would
 			// wait out the cap, with every later frame behind it. The new sequence number drops the reads
 			// still out for this plan, which the messages before this one in the frame started.
 			nextPlanSeq(plan_id);
@@ -1105,7 +1105,7 @@ function refreshPlanTokens(ctx: WSContext) {
  * chip). The server computes it from the plans already prepared, the same for
  * every seat, so any event that adds or clears a token, or moves the row or the
  * rankings, asks again rather than patching. A response applies only while it is
- * still the latest request (#lib/projectedRankings), and one that lacks the field
+ * still the latest request (#lib/record/projectedRankings), and one that lacks the field
  * (a server older than this client) changes nothing. Best-effort: a failed fetch
  * leaves the old board until the next event or resync.
  */

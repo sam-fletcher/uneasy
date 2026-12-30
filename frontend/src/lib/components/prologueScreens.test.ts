@@ -10,7 +10,7 @@ import TileSlot from './phases/prologue/TileSlot.svelte';
 import StandingsRecap from './shared/StandingsRecap.svelte';
 import { declarations, styleOf } from './shared/cssTestKit';
 import { POINTS_VALUES } from '#lib/prologue/pointsValues.js';
-import { playerColor } from '#lib/playerColor.js';
+import { playerColor } from '#lib/players/playerColor.js';
 import type { Asset, Law, Player, Ranking, Rumor } from '#lib/api/index.js';
 
 /*

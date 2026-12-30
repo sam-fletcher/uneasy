@@ -16,9 +16,9 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { getLiaiseLookMarks, shareChoice, type Asset, type Plan } from '#lib/api/index.js';
 	import { afterFailedMove } from '#lib/plans/stepError.js';
-	import { hiddenCount } from '#lib/secretCounts.js';
-	import { useSecretCounts } from '#lib/secretCountsContext.js';
-	import { SECRET_READ_EVENTS } from '#lib/ws.js';
+	import { hiddenCount } from '#lib/assets/secretCounts.js';
+	import { useSecretCounts } from '#lib/assets/secretCountsContext.js';
+	import { SECRET_READ_EVENTS } from '#lib/sync/ws.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import CardPicker from '../CardPicker.svelte';
 	import DemandHandBeside from '../demand/DemandHandBeside.svelte';

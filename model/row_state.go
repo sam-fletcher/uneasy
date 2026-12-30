@@ -268,7 +268,7 @@ const (
 )
 
 // TitleStep is which step of the row the table's title names. The words are the
-// client's (frontend/src/lib/tableTitle.ts).
+// client's (frontend/src/lib/table/tableTitle.ts).
 type TitleStep string
 
 const (

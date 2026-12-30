@@ -8,7 +8,7 @@ import { text as words } from '#lib/testing/html.js';
 // full takes the title onto one the spender picks and rewrites, asked beside Commit or Pay when
 // the cost is settled. A server render runs no effects, so what is pinned is the markup for each
 // viewer and each board; what typing and pressing do belongs to the browser (tests/e2e/shake_up_title.spec.ts)
-// and the rules for the pick to lib/shakeUpTitle.test.ts.
+// and the rules for the pick to lib/shakeUp/shakeUpTitle.test.ts.
 
 vi.stubGlobal('window', { addEventListener: () => {}, removeEventListener: () => {} });
 afterAll(() => vi.unstubAllGlobals());

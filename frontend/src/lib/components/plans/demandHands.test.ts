@@ -18,8 +18,8 @@ import { demandLineFacts } from './demand/demandLine';
 import { NAME, PLAYERS, SEAT, SEATS, textOf, withDemand, type Seat } from './standInFixture';
 import type { PlanContext } from './types';
 import { copyContext } from '#lib/plans/copyContext.js';
-import { hostMakeDraft } from '#lib/festivityDraft.svelte.js';
-import { SECRET_COUNTS_KEY } from '#lib/secretCountsContext.js';
+import { hostMakeDraft } from '#lib/plans/festivityDraft.svelte.js';
+import { SECRET_COUNTS_KEY } from '#lib/assets/secretCountsContext.js';
 import { createRawSnippet } from 'svelte';
 import type { FestRes } from './festivity/options';
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { castRollAnswer, handleWSMessage, syncActiveRoll, type WSContext } from './ws-handlers';
-import { EventTypes } from '#lib/ws.js';
+import { EventTypes } from '#lib/sync/ws.js';
 import { getRoll, type DiceRoll, type DiceRollDie } from '#lib/api/index.js';
 
 // The answer to a plan's cast carries the roll as it was cast. The socket announces the same roll and

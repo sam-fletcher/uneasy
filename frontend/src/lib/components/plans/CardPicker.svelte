@@ -53,9 +53,9 @@
 	import type { Snippet } from 'svelte';
 	import type { Asset, Player } from '#lib/api/index.js';
 	import OwnerLine from '#lib/components/shared/OwnerLine.svelte';
-	import { playerColorByID } from '#lib/playerColor.js';
-	import { useSecretCounts } from '#lib/secretCountsContext.js';
-	import { useScreenPlayer } from '#lib/screenPlayerContext.js';
+	import { playerColorByID } from '#lib/players/playerColor.js';
+	import { useSecretCounts } from '#lib/assets/secretCountsContext.js';
+	import { useScreenPlayer } from '#lib/plans/screenPlayerContext.js';
 	import AssetCardSelectable from '../AssetCardSelectable.svelte';
 	import FormField from './FormField.svelte';
 

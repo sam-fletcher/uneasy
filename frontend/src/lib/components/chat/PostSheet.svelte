@@ -4,9 +4,9 @@
 -->
 <script lang="ts">
 	import type { Asset, ChatPost, Player } from '#lib/api/index.js';
-	import type { ChatEdit } from '#lib/chatEditState.svelte.js';
-	import { deleteOwnPost, type ChatFeedContext } from '#lib/chatFeed.js';
-	import { fmtTime, shownText as shownTextOf, speakerName as speakerNameOf } from '#lib/chatText.js';
+	import type { ChatEdit } from '#lib/chat/chatEditState.svelte.js';
+	import { deleteOwnPost, type ChatFeedContext } from '#lib/chat/chatFeed.js';
+	import { fmtTime, shownText as shownTextOf, speakerName as speakerNameOf } from '#lib/chat/chatText.js';
 	import MessageSheet from '#lib/components/chat/MessageSheet.svelte';
 
 	interface Props {
@@ -55,7 +55,7 @@
 		deleteError = '';
 		deletingID = post.id;
 		try {
-			// A second tap while the request is out sends nothing (lib/chatFeed).
+			// A second tap while the request is out sends nothing (lib/chat/chatFeed).
 			if (!(await deleteOwnPost(feed, post.id))) return;
 			edit.forgetSaved(post.id);
 			onDeleted(post);

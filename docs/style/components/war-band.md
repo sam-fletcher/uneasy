@@ -11,7 +11,7 @@ and on `/dev/styleguide` under "The war band":
 | `WarBands.svelte` | one band per live war, and the sheet the pressed one opens. The open sheet is kept as a plan id and cleared when its war leaves the list, so a war that ends under it closes it for good |
 | `WarSheet.svelte` | the shell's sheet with a title in war's red and the barbute, a line on when the war began and what being in it costs, then the panel |
 | `WarName.svelte` | the war's name as a plain label, where no band names it: the delay vote, a claim left by a war that has just ended, and each panel when two wars have a surrender claim open at once |
-| `lib/warText.ts` | the wording, as pure tested functions: the war's name, each side's leader, the lede, the entry cost and the three choices |
+| `lib/war/warText.ts` | the wording, as pure tested functions: the war's name, each side's leader, the lede, the entry cost and the three choices |
 
 **Names.** A war is "otto’s war on Wren": the declarer and the first player they named,
 plus "and others" if there were more. Each side is called after its leader, so the

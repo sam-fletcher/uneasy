@@ -1,6 +1,6 @@
 <!--
   NotificationsOffLine.svelte — "Notifications are off ›", above "Your tables" while no device of
-  the account can be reached (DECISIONS "Notification help", `NH2-30`; lib/pushDevices.ts
+  the account can be reached (DECISIONS "Notification help", `NH2-30`; lib/notifications/pushDevices.ts
   `reachable`). A tap row that goes to the Notifications section, with no button: half the cases
   have no one-tap fix.
 

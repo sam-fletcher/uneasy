@@ -35,7 +35,7 @@ import type { PrologueClaimOutcome } from './claimApply.js';
 import { assetTypeLabel, expectedOutcomes, isLawTile, slotOutcome, takenAsset, type SlotOutcome } from './choosing.js';
 import { deriveClaimSteps, toggleStep, type ClaimStep } from './claimSteps.js';
 import { gainsPeer, writesPeerMarginalia } from './peerTrack.js';
-import { LAW_WORDS, RUMOR_WORDS } from '#lib/lawsRumorsWords.js';
+import { LAW_WORDS, RUMOR_WORDS } from '#lib/record/lawsRumorsWords.js';
 
 type Choice = PrologueSheet['choices'][number];
 

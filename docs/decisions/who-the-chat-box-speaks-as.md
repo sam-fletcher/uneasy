@@ -1,6 +1,6 @@
 # Who the chat box speaks as
 
-**In a scene the box starts on your first peer (owner, 2026-12-27).** "I think it'd be helpful if players with peers in a scene have their first peer automatically selected in the dropdown. It'll [help] teach new players about the existence of 'Says/Does'." The box started on yourself, and Says / Does shows only for a peer, so new players missed both. The first peer is the first in the list (the focus player's main character, then the peers you speak for). The rules are in `frontend/src/lib/chatSpeaker.ts`.
+**In a scene the box starts on your first peer (owner, 2026-12-27).** "I think it'd be helpful if players with peers in a scene have their first peer automatically selected in the dropdown. It'll [help] teach new players about the existence of 'Says/Does'." The box started on yourself, and Says / Does shows only for a peer, so new players missed both. The first peer is the first in the list (the focus player's main character, then the peers you speak for). The rules are in `frontend/src/lib/chat/chatSpeaker.ts`.
 
 **The coordinator's reading, not put to the owner:**
 

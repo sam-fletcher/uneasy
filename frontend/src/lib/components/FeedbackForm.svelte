@@ -16,7 +16,7 @@
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
-	import { Attempt } from '#lib/attempt.svelte.js';
+	import { Attempt } from '#lib/sync/attempt.svelte.js';
 
 	let { gameId, route, phase }: { gameId?: string; route?: string; phase?: string } = $props();
 

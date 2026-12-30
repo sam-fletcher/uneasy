@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { Asset } from '#lib/api/index.js';
-import { isNeedlesslyAtRisk } from '#lib/assetRisk.js';
+import { isNeedlesslyAtRisk } from '#lib/assets/assetRisk.js';
 import {
 	addBlockedReason,
 	canAddPlayerMarginalia,

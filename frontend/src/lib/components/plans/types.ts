@@ -50,7 +50,7 @@ export interface PlanContext {
 	/** (Both optional so a hand-built context, in a test, stays the viewer's own: absent
 	 *  `viewerID` means `currentPlayerID`, absent `copy` means false. Use `viewerOf`.) */
 	/** True in a watcher's copy: `currentPlayerID` is someone else, and every control is
-	 *  inert (lib/copyGuard.ts). */
+	 *  inert (lib/plans/copyGuard.ts). */
 	copy?: boolean;
 	/** The focus player: whose turn it is. While a plan is being prepared, this is the
 	 *  preparer. A viewer's copy of their form is drawn AS them (`currentPlayerID` is this id in

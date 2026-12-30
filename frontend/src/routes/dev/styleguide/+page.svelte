@@ -51,7 +51,7 @@
 	import FloorMark from '#lib/components/shared/FloorMark.svelte';
 	import StarMark from '#lib/components/shared/StarMark.svelte';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
-	import { stepHeading } from '#lib/stepHeading.js';
+	import { stepHeading } from '#lib/table/stepHeading.js';
 	import SetPiece from '#lib/components/plans/shared/SetPiece.svelte';
 	import QuotedText from '#lib/components/plans/shared/QuotedText.svelte';
 	import DieTile from '#lib/components/plans/shared/DieTile.svelte';
@@ -65,8 +65,8 @@
 	import FinishedStep from '#lib/components/plans/shared/FinishedStep.svelte';
 	import ToneMark from '#lib/components/shared/ToneMark.svelte';
 	import TableRoster from '#lib/components/shared/TableRoster.svelte';
-	import { playerColor, PLAYER_SLOTS, UNKNOWN_PLAYER_COLOR } from '#lib/playerColor.js';
-	import { PLAYER_SHAPES } from '#lib/playerShape.js';
+	import { playerColor, PLAYER_SLOTS, UNKNOWN_PLAYER_COLOR } from '#lib/players/playerColor.js';
+	import { PLAYER_SHAPES } from '#lib/players/playerShape.js';
 	import Cell from './Cell.svelte';
 	import { contrast, parseRGB, ratioLabel } from './color';
 	import Section from './Section.svelte';

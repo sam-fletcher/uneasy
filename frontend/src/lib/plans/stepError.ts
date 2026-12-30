@@ -1,10 +1,10 @@
 // stepError.ts — a plan's open step when its move does not work: what the page reads again, and the
 // error line and when it is out of date. The Shake-Up's view files its line here too, under the step
-// names of lib/shakeUpStep.ts.
+// names of lib/shakeUp/shakeUpStep.ts.
 import { ApiError } from '#lib/api/index.js';
 import { askForTable, mayBeBehind } from '#lib/api/tableBehind.js';
-import { HAND_OFF_MAX_MS } from '#lib/handOff.js';
-import { TABLE_RESYNCED } from '#lib/ws.js';
+import { HAND_OFF_MAX_MS } from '#lib/sync/handOff.js';
+import { TABLE_RESYNCED } from '#lib/sync/ws.js';
 
 /** The server turned the move down. A refusal saves nothing, so the server sends nothing:
  *  a page that missed the move that caused it is still on the old step, and must reread. */

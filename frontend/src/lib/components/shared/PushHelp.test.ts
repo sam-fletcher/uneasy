@@ -8,12 +8,12 @@ import {
 	IPHONE_SAFARI_26,
 	MAC_CHROME,
 	ANDROID_SAMSUNG,
-} from '#lib/userAgentFixture.js';
-import type { Device } from '#lib/push.js';
+} from '#lib/notifications/userAgentFixture.js';
+import type { Device } from '#lib/notifications/push.js';
 
 /*
  * The steps and notices for a browser no button can turn on (the Profile and the lobby's row).
- * Which lines each browser gets is lib/push.test.ts's; this is how they are drawn.
+ * Which lines each browser gets is lib/notifications/push.test.ts's; this is how they are drawn.
  */
 
 type Need = 'ios-needs-install' | 'denied' | 'unsupported';

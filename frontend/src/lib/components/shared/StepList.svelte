@@ -5,10 +5,10 @@
   in hidden words. It stays a real ordered list, numbered by the browser.
 
   `bulleted` is for lines in no order: the places to check when a test didn't show
-  (lib/push.ts `checkList`). A step's `under` line says what to find there, in secondary text.
+  (lib/notifications/push.ts `checkList`). A step's `under` line says what to find there, in secondary text.
 -->
 <script lang="ts">
-	import { stepWords, type Step } from '#lib/push.js';
+	import { stepWords, type Step } from '#lib/notifications/push.js';
 	import StepGlyph from './StepGlyph.svelte';
 
 	const { steps, bulleted = false }: { steps: Step[]; bulleted?: boolean } = $props();

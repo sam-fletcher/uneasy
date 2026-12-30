@@ -14,7 +14,7 @@
 // per viewer, and a card of the actor's must not show its underside to a watcher.
 
 import type { PlanContext } from '#lib/components/plans/types.js';
-import { readerFor } from '#lib/screenPlayerContext.js';
+import { readerFor } from './screenPlayerContext.js';
 
 /** The context a copy of `copyOf`'s screen is drawn from; `ctx` itself when `copyOf` is
  *  null (the viewer's own screen). */

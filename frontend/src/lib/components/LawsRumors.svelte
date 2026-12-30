@@ -7,7 +7,7 @@
   whoever typed a law, a rumor or a truth may edit it, until the next row
   begins. The Shake-Up counts as a row of its own, and nothing is edited once the
   game has ended. The server says which entries those are (`editable`,
-  lib/recordEditable); nothing on an entry does. A law's text and addendum may
+  lib/record/recordEditable); nothing on an entry does. A law's text and addendum may
   have two typers, so its form holds only the parts this player may change, the
   other drawn as plain text in its place. An editor already open when the row
   ends stays, with its words, and shows the server's refusal under them, for as
@@ -65,7 +65,7 @@
 
   A blue "new" dot starts an entry you haven't seen. The server keeps, per player
   and per list, the highest revision seen, and an edit draws a new revision, so an
-  edit counts as new (lib/lawsRumorsSeen). The table page reports a list as seen
+  edit counts as new (lib/record/lawsRumorsSeen). The table page reports a list as seen
   the moment it is on screen, and the marker it holds moves as it does, so this
   component keeps the marker as it was when the list OPENED and draws dots from
   that: an entry keeps its dot for as long as you are reading the list. Leaving the list and coming
@@ -89,7 +89,7 @@
 		type Plan,
 		type Player,
 	} from '#lib/api/index.js';
-	import { isNewEntry } from '#lib/lawsRumorsSeen.js';
+	import { isNewEntry } from '#lib/record/lawsRumorsSeen.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import NewDot from '#lib/components/shared/NewDot.svelte';
@@ -100,8 +100,8 @@
 	import { sendingAll, useSavedText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 	import RecordHeading from '#lib/components/RecordHeading.svelte';
-	import { LAW_WORDS, RUMOR_WORDS } from '#lib/lawsRumorsWords.js';
-	import { NOTHING_EDITABLE, type RecordEditable } from '#lib/recordEditable.js';
+	import { LAW_WORDS, RUMOR_WORDS } from '#lib/record/lawsRumorsWords.js';
+	import { NOTHING_EDITABLE, type RecordEditable } from '#lib/record/recordEditable.js';
 
 	interface Props {
 		/** Which list the pane is showing. */

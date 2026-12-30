@@ -53,7 +53,7 @@ export interface MyTable {
 	/** The viewer's own player id in this game. */
 	player_id: number;
 	/** The fields below, with `phase`, are what the table's title is built from
-	 *  (#lib/tableTitle). The server sends them so a profile row can say the same
+	 *  (#lib/table/tableTitle). The server sends them so a profile row can say the same
 	 *  words the table's own title bar does. `current_row`, `prologue_ranking_step`
 	 *  and `shake_up_category` are plain reads of the games row; the server works
 	 *  the rest out. */
@@ -76,7 +76,7 @@ export interface MyTable {
 	/** Players whose action the game is blocked on (empty when ended). */
 	waiting_on_player_ids: number[];
 	/** Chat posts the viewer hasn't read, by the same rule as the in-game
-	 *  badge (isUnreadPost in #lib/chatFeed) — the server mirrors it in
+	 *  badge (isUnreadPost in #lib/chat/chatFeed) — the server mirrors it in
 	 *  CountUnreadPostsByAccount. Independent of waiting_on_player_ids: "the
 	 *  table has been talking", not "you owe a move". */
 	unread_count: number;
@@ -284,7 +284,7 @@ export interface Treaty {
 	/** The accepted peace proposal's id. */
 	id: number;
 	war_id: number;
-	/** The war's origin plan, which names the war (warName in #lib/warText). */
+	/** The war's origin plan, which names the war (warName in #lib/war/warText). */
 	origin_plan_id: number;
 	/** The proposer's words. */
 	terms: string;
@@ -311,7 +311,7 @@ export interface Law {
 	display_order: number;
 	/** Revision: drawn when the law is created and again on every edit, so "newer
 	 *  than your marker" means created or edited since you looked. Compared with
-	 *  the viewer's marker by #lib/lawsRumorsSeen; never shown. */
+	 *  the viewer's marker by #lib/record/lawsRumorsSeen; never shown. */
 	rev: number;
 }
 
@@ -327,7 +327,7 @@ export interface Rumor {
 	display_order: number;
 	/** See Law.rev. It carries nothing about who wrote or last edited the rumor:
 	 *  a hidden source stays null in `source_player_id`, and the typer the server
-	 *  stores is never sent (#lib/recordEditable says what you may edit). */
+	 *  stores is never sent (#lib/record/recordEditable says what you may edit). */
 	rev: number;
 }
 
@@ -357,7 +357,7 @@ export interface LawsRumorsSeen {
 	/** The last rank update the viewer has seen, named by the row it falls after
 	 *  (0 for the Prologue's, then 4, 8, 12); null when they have seen none. Absent
 	 *  from a server that predates the podium's dot: read that as "no dot", never
-	 *  as null (see #lib/rankingsSheet). */
+	 *  as null (see #lib/record/rankingsSheet). */
 	rankings?: number | null;
 	/** The highest tone revision the viewer has seen (migration 068), the Tones
 	 *  row's dot. Absent from a server that predates it: read that as "no dot". */
@@ -383,7 +383,7 @@ export interface Secret {
  * - **Player message**: `author_id != null`, `system_code == null`,
  *   `severity == 0`. Always shown regardless of severity threshold.
  * - **System post**: `author_id == null`, `system_code != null`, `severity > 0`.
- *   Severity is an integer scale (see SEVERITY in lib/severity.ts);
+ *   Severity is an integer scale (see SEVERITY in lib/chat/severity.ts);
  *   `system_code` identifies the event class (`row.advanced`,
  *   `scene.started`, `plan.prepared`, etc.) and indexes the schema of
  *   `system_data`.
@@ -413,17 +413,17 @@ export interface ChatPost {
 	/** Set by an edit, and by a delete (catch-up finds both by it). */
 	edited_at?: string | null;
 	/** The window the message was written in; it can be edited or deleted while the game is still in it
-	 *  (#lib/chatEdit `chatWindowOf`). Null or absent: no window, so no delete. */
+	 *  (#lib/chat/chatEdit `chatWindowOf`). Null or absent: no window, so no delete. */
 	chat_window?: number | null;
 	/** Set when its author deleted it: the words, voice, persona and mentions are gone, and the feed
 	 *  draws a faint "alice deleted a message" in its place. */
 	deleted_at?: string | null;
 	/** The players this post pings, as the server resolved its tokens: always an
 	 *  array on a live post. A body carries `<@p:ID>` (a player) and `<@a:ID>` (a
-	 *  peer) tokens; see #lib/chatMentions. */
+	 *  peer) tokens; see #lib/chat/chatMentions. */
 	mentioned_player_ids?: number[];
 	/** The request id a player's post was sent with: on the live message and the POST's answer, and
-	 *  in a list on the reader's own posts only (#lib/chatOutbox). */
+	 *  in a list on the reader's own posts only (#lib/chat/chatOutbox). */
 	request_id?: string;
 }
 
@@ -809,7 +809,7 @@ export type ReminderState =
 	| 'no_device'
 	| 'off'
 	| 'exhausted'
-	/** Never served: the page's own, for a mute mark it has dropped (lib/muteMarks.ts). Draws no line. */
+	/** Never served: the page's own, for a mute mark it has dropped (lib/notifications/muteMarks.ts). Draws no line. */
 	| 'unknown';
 
 /** One seat's presence and reminder summary, served alongside the roster.

@@ -13,12 +13,12 @@
 -->
 <script lang="ts">
 	import { onDestroy, tick, untrack } from 'svelte';
-	import { peekWidth, placePeek, type PeekPlacement } from '#lib/assetPeek.js';
-	import { closePeek, openedPeek, useAssetPeek, type OpenPeek } from '#lib/assetPeek.svelte.js';
-	import { dismissOnBack } from '#lib/dismissOnBack.svelte.js';
-	import { hiddenCount } from '#lib/secretCounts.js';
-	import { useSecretCounts } from '#lib/secretCountsContext.js';
-	import { isTextEntryTarget, openSheets } from '#lib/sheetEscape.js';
+	import { peekWidth, placePeek, type PeekPlacement } from '#lib/peek/assetPeek.js';
+	import { closePeek, openedPeek, useAssetPeek, type OpenPeek } from '#lib/peek/assetPeek.svelte.js';
+	import { dismissOnBack } from '#lib/sheets/dismissOnBack.svelte.js';
+	import { hiddenCount } from '#lib/assets/secretCounts.js';
+	import { useSecretCounts } from '#lib/assets/secretCountsContext.js';
+	import { isTextEntryTarget, openSheets } from '#lib/sheets/sheetEscape.js';
 	import PeekCard from './PeekCard.svelte';
 	import RecordCard from './RecordCard.svelte';
 	import TrackCard from './TrackCard.svelte';
@@ -27,7 +27,7 @@
 	import DiceCard from './DiceCard.svelte';
 	import { demandLineFacts } from '#lib/components/plans/demand/demandLine.js';
 	import { PLAN_SHORT } from '#lib/components/plans/shared.js';
-	import { TRACK_LABEL } from '#lib/planRows.js';
+	import { TRACK_LABEL } from '#lib/plans/planRows.js';
 
 	interface Props {
 		layer: symbol;

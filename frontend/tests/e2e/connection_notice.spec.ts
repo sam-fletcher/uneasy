@@ -6,7 +6,7 @@ import { E2E } from './baseUrl';
 // The table says so when its live connection drops, and takes the notice away
 // when the board is current again (docs: ws.ts "Telling the player the table
 // has gone quiet"; the strip is table/ConnectionNotice.svelte, drawn at the very
-// top of the screen by routes/+layout.svelte from lib/connectionStatus).
+// top of the screen by routes/+layout.svelte from lib/sync/connectionStatus).
 //
 // HOW THE SOCKET IS CUT. Playwright's `context.setOffline(true)` does not do it:
 // against this app, Chromium fired no `close` on the open WebSocket for 8s after

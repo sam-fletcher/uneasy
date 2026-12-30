@@ -87,7 +87,7 @@ func TestSplitShakeUpMove(t *testing.T) {
 	}
 }
 
-// TestSplitShakeUpMove_SharedTable is the same table as the one in frontend/src/lib/shakeUpReact.test.ts
+// TestSplitShakeUpMove_SharedTable is the same table as the one in frontend/src/lib/shakeUp/shakeUpReact.test.ts
 // ("splitMove: the table shared with game.SplitShakeUpMove"). The client draws the stepper from its
 // own copy of the arithmetic, so a change to one without the other fails a test on one side. Edit
 // both tables together. Rows: move, start, CAN'T AFFORD -> raise, lower, counter-raises, counter-lowers.

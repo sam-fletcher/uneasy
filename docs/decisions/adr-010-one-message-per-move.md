@@ -87,7 +87,7 @@ than its last one. So a post that jumps ahead of a waiting log line can leave th
 line. I tried a post in the middle of a slow trade, on a real server with 40ms added to each database trip, and
 again with a watcher's socket cut just after the post. *Amended 2026-12-24:* neither is true any more. The page puts
 an older post in its place by id, and a catch-up asks from the newest post a list has answered with, not the newest
-held (`lib/chatFeed.ts`).
+held (`lib/chat/chatFeed.ts`).
 
 | Build | Out of order (16 runs) | Log lines missing until a reload (the 8 with the socket cut) |
 |---|---|---|

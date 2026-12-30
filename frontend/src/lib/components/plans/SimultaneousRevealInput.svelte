@@ -13,9 +13,9 @@
 	import { submitReveal, type Player, type SimultaneousReveal } from '#lib/api/index.js';
 	import { loadReveal } from './revealLoad';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { useLandRead } from '#lib/handOffContext.js';
-	import { REVEAL_EVENTS, TABLE_RESYNCED } from '#lib/ws.js';
-	import { retryOnce } from '#lib/retryOnce.js';
+	import { useLandRead } from '#lib/sync/handOffContext.js';
+	import { REVEAL_EVENTS, TABLE_RESYNCED } from '#lib/sync/ws.js';
+	import { retryOnce } from '#lib/sync/retryOnce.js';
 	import { afterFailedMove, waitAWhile } from '#lib/plans/stepError.js';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 	import { useUnansweredMove } from '#lib/plans/unansweredMove.svelte.js';
@@ -138,7 +138,7 @@
 
 	/** Reads the reveal, and resolves once it is on the page. A delay vote found closed is a step the row
 	 *  state is about to take away (the plan has its row, the turn passes on), so the faces turned up wait
-	 *  for it with everything else of the hand-off (lib/handOff.ts, `endsVote`): the vote stays as it was. */
+	 *  for it with everything else of the hand-off (lib/sync/handOff.ts, `endsVote`): the vote stays as it was. */
 	async function read() {
 		try {
 			const loaded = await loadReveal(revealID);
@@ -167,7 +167,7 @@
 			retry.failed();
 		}
 	}
-	// A failed read is asked again once, a moment later (lib/retryOnce); every outside reason to read (an
+	// A failed read is asked again once, a moment later (lib/sync/retryOnce); every outside reason to read (an
 	// event, a resync, the player's own submit) makes that budget whole again.
 	const retry = retryOnce(() => void read(), 3000);
 	onDestroy(() => retry.destroy());

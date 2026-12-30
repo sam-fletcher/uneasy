@@ -1,6 +1,6 @@
 <!-- PushTestRow.svelte
   "Not getting them?" on the Profile: send this device a test, say whether it showed, and what to do
-  if it didn't (DECISIONS "Notification help"). lib/pushTest.ts holds what it says; this draws it.
+  if it didn't (DECISIONS "Notification help"). lib/notifications/pushTest.ts holds what it says; this draws it.
 
   While a test is out the words beside the button say so, and the last send's warning or error is
   hidden, its place kept, so that it doesn't read as this one failing. The tap that sends shortens
@@ -19,8 +19,8 @@
 	import HelpDisclosure from '#lib/components/shared/HelpDisclosure.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import StepList from '#lib/components/shared/StepList.svelte';
-	import type { CheckList } from '#lib/push.js';
-	import type { PushTestView } from '#lib/pushTest.js';
+	import type { CheckList } from '#lib/notifications/push.js';
+	import type { PushTestView } from '#lib/notifications/pushTest.js';
 
 	interface Props {
 		view: PushTestView;

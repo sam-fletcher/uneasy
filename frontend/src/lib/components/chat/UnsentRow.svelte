@@ -6,7 +6,7 @@
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
-	import type { UnsentRow } from '#lib/chatUnsent.js';
+	import type { UnsentRow } from '#lib/chat/chatUnsent.js';
 
 	interface Props {
 		row: UnsentRow;
