@@ -18,6 +18,7 @@ private and lives outside the repo (see the private CLAUDE.md).
 | `later/` | rare fault kept but not queued ("What earns an item"). `make tracker` prints the count, and lists only those with sightings. Absent when empty | as `next/`; `left` as in `seen/` |
 | [seen/](seen/) | cause of small findings, one line per sighting ("Small findings, by cause") | `title`; `left` once the owner has left it |
 | [questions/](questions/) | question waiting on the owner | `title`, `checked` (see below) |
+| [health-look.md](health-look.md) | not one per entry: the last `make health` look, overwritten each time | `looked`, `picked` |
 | `coord/` | coordinator's hand-over on one topic, until the next coordinator on that topic takes it over; named `<date>-<topic>.md`. Often empty, and then absent: git keeps no empty folder | `title`, naming the topic |
 
 **Questions say what was checked.** Before you file one, read the rulings,

@@ -28,12 +28,17 @@ class Tracker(unittest.TestCase):
         self.work = pathlib.Path(self._dir.name)
         for folder in ("next", "later", "seen", "questions", "coord"):
             (self.work / folder).mkdir()
+        self.look()
 
     def tearDown(self):
         self._dir.cleanup()
 
     def write(self, rel, text):
         (self.work / rel).write_text(text, encoding="utf-8")
+
+    def look(self, days_ago=0, picked="nothing"):
+        day = datetime.date.today() - datetime.timedelta(days=days_ago)
+        self.write("health-look.md", f"---\nlooked: {day}\npicked: {picked}\n---\n")
 
     def run_tracker(self, *args):
         out, err = io.StringIO(), io.StringIO()
@@ -163,6 +168,31 @@ class Tracker(unittest.TestCase):
         _, out, _ = self.run_tracker()
         self.assertIn("Coordinator hand-overs waiting", out)
         self.assertIn("  none", out)
+
+    def test_the_last_health_look_is_marked_only_after_thirty_days(self):
+        for days, due in ((0, False), (30, False), (31, True)):
+            with self.subTest(days=days):
+                self.look(days, picked="split the panel")
+                _, out, _ = self.run_tracker()
+                self.assertIn("(picked: split the panel)", out)
+                self.assertEqual("run `make health`" in out, due)
+
+    def test_a_malformed_health_look_fails(self):
+        for text, problem in (
+                ("", "no front matter"),
+                ("looked: 2026-12-01\n", "no front matter"),
+                ("---\npicked: nothing\n---\n", "'looked' must be a past date"),
+                ("---\nlooked: last week\npicked: nothing\n---\n", "'looked' must be a past date"),
+                ("---\nlooked: 2999-01-01\npicked: nothing\n---\n", "'looked' must be a past date"),
+                ("---\nlooked: 2026-12-01\n---\n", "missing 'picked'"),
+                ("---\nlooked: 2026-12-01\npicked:\n---\n", "missing 'picked'")):
+            with self.subTest(text=text):
+                self.write("health-look.md", text)
+                code, _, err = self.run_tracker("--check")
+                self.assertEqual(code, 1)
+                self.assertIn(problem, err)
+        (self.work / "health-look.md").unlink()
+        self.assertIn("health-look.md: missing", self.run_tracker("--check")[2])
 
 
 if __name__ == "__main__":
