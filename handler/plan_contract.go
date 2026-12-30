@@ -204,6 +204,20 @@ type ForcedChoicer interface {
 	ForcedChoice(result string, rollResult, difficulty int16) (choices []string, forced bool)
 }
 
+// AimLocker is an optional PlanHandler capability for a plan whose first step fixes
+// its aim: there is no roll of the preparer's to hold, so a Make Demands
+// keep_or_change_target winner settles the aim before that step instead, and the
+// retarget form and route close once it has been taken (demandAimSettlesFirst).
+//
+// AimLocked reports whether that step has been taken. resData is the plan's state as
+// the caller read it, and any further read goes through q, which may be a
+// transaction's. A failed read is an error, never "not locked" or "locked": the
+// first would let the aim change under the step, the second would skip the winner's
+// hold.
+type AimLocker interface {
+	AimLocked(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, resData *ResolutionData) (bool, error)
+}
+
 // Per-player submission-state convention (read before adding a plan sub-flow).
 //
 // When a plan's resolution waits on one or more players to each submit

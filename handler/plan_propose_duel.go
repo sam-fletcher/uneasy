@@ -889,3 +889,22 @@ func duelBoutActor(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, stat
 	}
 	return 0
 }
+
+// AimLocked implements AimLocker. A duel that has not started resolving has no phase
+// yet (the struct exists from preparation, the phase is set in OnResolve), so an
+// empty phase means "not begun". A stake already laid also locks it, even though the
+// duel stays in setup until both sides have staked and champion election is
+// optional: re-aiming then would strand that stake.
+func (pduelHandler) AimLocked(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, resData *ResolutionData,
+) (bool, error) {
+	d := resData.Duel
+	if d == nil {
+		return false, nil
+	}
+	if (d.Phase != "" && d.Phase != duelPhaseSetup) || d.PreparerChampionDeclared || d.TargetChampionDeclared {
+		return true, nil
+	}
+	stakes, err := q.ListDuelStakesByPlan(ctx, plan.ID)
+	return len(stakes) > 0, err
+}

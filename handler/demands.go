@@ -185,11 +185,16 @@ func demandCanRetarget(t model.PlanType) bool {
 }
 
 // demandAimSettlesFirst reports the retargetable plans with no roll of the
-// preparer's to hold (Propose Duel, Clandestinely Liaise). Their Make Demands
-// winner settles the aim before the plan's first step instead, and the form and
-// route close once they have.
+// preparer's to hold (AimLocker: Propose Duel, Clandestinely Liaise). Their Make
+// Demands winner settles the aim before the plan's first step instead, and the form
+// and route close once they have.
 func demandAimSettlesFirst(t model.PlanType) bool {
-	return t == model.PlanProposeDuel || t == model.PlanClandestinelyLiaise
+	h, ok := GetHandler(t)
+	if !ok {
+		return false
+	}
+	_, locks := h.(AimLocker)
+	return locks
 }
 
 // pendingDemandRetargetChooser is pendingControlLeverageChooser's
@@ -262,36 +267,21 @@ func requireDemandAimSettled(w http.ResponseWriter, r *http.Request, q *dbgen.Qu
 	return false
 }
 
-// demandAimLocked reports whether a Propose Duel or Clandestinely Liaise has
-// begun its first step, so its aim can no longer change. Once locked the
-// retarget form and route close for everyone, a preparer who won the option
-// included. A plan that has not started resolving has no phase yet (the struct
-// exists from preparation, the phase is set in OnResolve), so an empty phase
-// means "not begun". For a duel a stake already laid also locks it, even though
-// the duel stays in setup until both sides have staked and champion election is
-// optional: re-aiming then would strand that stake. A failed read of the stakes is an
-// error: "not locked" would let the aim change under a stake, and "locked" would let
-// requireDemandAimSettled skip the winner's hold.
+// demandAimLocked reports whether a plan whose aim settles first has begun its
+// first step, so its aim can no longer change (AimLocker). Once locked the retarget
+// form and route close for everyone, a preparer who won the option included. Any
+// other plan is never locked.
 func demandAimLocked(
 	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, resData *ResolutionData,
 ) (bool, error) {
-	switch plan.PlanType { //nolint:exhaustive // only the two aim-first plans lock
-	case model.PlanProposeDuel:
-		d := resData.Duel
-		if d == nil {
-			return false, nil
-		}
-		if (d.Phase != "" && d.Phase != duelPhaseSetup) || d.PreparerChampionDeclared || d.TargetChampionDeclared {
-			return true, nil
-		}
-		stakes, err := q.ListDuelStakesByPlan(ctx, plan.ID)
-		return len(stakes) > 0, err
-	case model.PlanClandestinelyLiaise:
-		l := resData.Liaise
-		return l != nil && l.Phase != "" && l.Phase != LiaiseTogetherAtLast, nil
-	default:
+	h, ok := GetHandler(plan.PlanType)
+	if !ok {
 		return false, nil
 	}
+	if l, locks := h.(AimLocker); locks {
+		return l.AimLocked(ctx, q, plan, resData)
+	}
+	return false, nil
 }
 
 // pendingDemandChooser is the body shared by the two pre-roll demand-option

@@ -409,3 +409,13 @@ func liaiseRedelaySubmitters(ctx context.Context, q *dbgen.Queries, ld *game.Lia
 	}
 	return submitted
 }
+
+// AimLocked implements AimLocker. A liaison that has not started resolving has no
+// phase yet, so an empty phase means "not begun", and so does the opening "together
+// at last", where nobody has moved.
+func (clHandler) AimLocked(
+	_ context.Context, _ *dbgen.Queries, _ *dbgen.Plan, resData *ResolutionData,
+) (bool, error) {
+	l := resData.Liaise
+	return l != nil && l.Phase != "" && l.Phase != LiaiseTogetherAtLast, nil
+}
