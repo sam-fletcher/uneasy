@@ -782,8 +782,7 @@ func broadcastPlanResolved(ctx context.Context, manager *hub.Manager, plan dbgen
 }
 
 // runAfterResolved lets a plan that has resolved finish its work elsewhere on the board
-// (AfterResolver). It runs after the close has committed, or on the queries of a close
-// that nothing locked.
+// (AfterResolver), on the queries and Manager of whoever announced the close.
 func runAfterResolved(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan dbgen.Plan) {
 	h, ok := GetHandler(plan.PlanType)
 	if !ok {

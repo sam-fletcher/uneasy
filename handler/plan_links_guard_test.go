@@ -40,7 +40,10 @@ import (
 //     plan file's alias for the game constant passes and untangles nothing;
 //   - a shared variable or func value that a plan's file sets (in init, say): the
 //     shared file uses only the shared name;
-//   - a plan's field named by position in an unkeyed composite literal.
+//   - a plan's field named by position in an unkeyed composite literal;
+//   - a shared file that asserts a handler to an inline interface carrying one
+//     plan's method, or gets one plan's handler with GetHandler(model.PlanX):
+//     each names only what a shared file or model declares.
 
 // sharedPlanFiles are the plan_*.go files that belong to no one plan. A new
 // plan_*.go file that is neither one of these nor named for a registered plan
@@ -223,8 +226,8 @@ func TestSharedCodeUsesNoPlansFile(t *testing.T) {
 			"if shared code needs the plan to do its own part, ask through a capability in plan_contract.go")
 }
 
-// The guard refuses each shape a later session might write by accident, and fails
-// rather than passing on nothing.
+// The guard refuses a call, a type in a signature, a constant, a method and a field,
+// and fails rather than passing on nothing.
 func TestPlanLinksGuard_RefusesEachShape(t *testing.T) {
 	const plan = `package fixture
 type duel struct{ phase int }

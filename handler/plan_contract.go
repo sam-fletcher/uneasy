@@ -238,9 +238,13 @@ type CloseFollower interface {
 }
 
 // AfterResolver is an optional PlanHandler capability for a plan that leaves work on
-// another part of the board once it has resolved. AfterResolved runs after the close
-// is announced and, unlike CloseFollower, outside its transaction, so it may open one
-// and lock another plan. It cannot undo the close: it logs its own failures.
+// another part of the board once it has resolved. AfterResolved runs after the close's
+// plan.resolved event, for a cancelled plan too. announcePlanResolved runs it before
+// writing the "resolved" log line; a locked move's close has written that line already.
+// It is apart from CloseFollower: it cannot undo the close, and logs its own
+// failures. A locked move's close and a settled roll's have committed by then, so it may
+// open a transaction and lock another plan. resolvePlan passes its caller's queries,
+// which can be a transaction's: a plan that resolves that way can't count on that.
 type AfterResolver interface {
 	AfterResolved(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan dbgen.Plan)
 }
