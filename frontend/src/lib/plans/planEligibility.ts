@@ -1,5 +1,7 @@
 // The preparation step's eligibility answers (GET /plan-eligibility: the focus
 // player's, whoever asks): how they are fetched, and what makes them stale.
+// They arrive with the step (the row state's `plan_eligibility`), and the panel
+// asks only when a row state came without them: the server could not read them.
 // PlanPanel owns the reactive state and what triggers each fetch; this holds the
 // rules, as plain code, so they can be tested without a DOM.
 //
@@ -13,6 +15,9 @@
 //     War that falls through its vote must bring ATTEMPTED and fresh rank marks.
 //   the page read the table again (a phone that was away): `reread()`. Nothing is
 //     cleared, so an open row and the picks in its form stay.
+//   the same step, and a row state without the answers after one with them: the
+//     ones it brought stay (`keep()`), and `ask()` is as quiet as a reread while
+//     nothing they were computed from has changed.
 //
 // A slow answer never lands after a newer request or a new step (sequence
 // number: the "slow fetch rolls the panel back" bug shape). A failure is reported
@@ -28,6 +33,10 @@ export class EligibilityLoader {
 	private held = false;
 	/** A `load()` that no answer has met yet: what is on screen may be out of date. */
 	private owed = false;
+	/** The row state's answers, and what they were computed from (`eligibilityInputsKey`). */
+	private kept: { data: PlanEligibilityResponse; inputs: string } | null = null;
+	/** Those of a step since left: a resync can name the new step while the old row state is still here. */
+	private left: PlanEligibilityResponse | null = null;
 
 	constructor(
 		private readonly fetchAnswers: () => Promise<PlanEligibilityResponse>,
@@ -40,8 +49,26 @@ export class EligibilityLoader {
 		this.seq++;
 		this.held = false;
 		this.owed = false;
+		this.left = this.kept?.data ?? this.left;
+		this.kept = null;
 		this.onData(null);
 		this.onError('');
+	}
+
+	/** The row state brought the answers. They are held, so a later one without them leaves the rows. */
+	keep(data: PlanEligibilityResponse, inputs: string): void {
+		if (data === this.left) return;
+		this.seq++;
+		this.held = true;
+		this.owed = false;
+		this.kept = { data, inputs };
+		this.onError('');
+		this.onData(data);
+	}
+
+	/** The panel has to ask for itself: quietly if the row state's answers are still for these inputs. */
+	ask(inputs: string): Promise<void> {
+		return inputs === this.kept?.inputs ? this.reread() : this.load();
 	}
 
 	/** Fetch. Keeps whatever is on screen until the answer lands. */
@@ -51,7 +78,7 @@ export class EligibilityLoader {
 		await this.read(false);
 	}
 
-	/** Fetch after the page has reloaded the table. A failure leaves the screen as it is, unless a
+	/** Fetch after the page has reloaded the table, or to check answers that are held. A failure leaves the screen as it is, unless a
 	 *  change is still unanswered or there is nothing to leave. */
 	async reread(): Promise<void> {
 		await this.read(true);

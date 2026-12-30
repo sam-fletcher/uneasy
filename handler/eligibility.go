@@ -10,9 +10,9 @@ package handler
 // tokens, rankings and plans, loaded once per request. The prep grid asks the
 // same questions for all twelve plan types, and asking them per type used to
 // cost four lookups each (own token, fall-through count, own rank, the
-// shield's tokens, then a rank per token) — 50-odd serial round trips on a
-// GET that runs on every main-event table load. Against a remote database
-// that was over a second. The board answers them all from three reads.
+// shield's tokens, then a rank per token) — 50-odd serial round trips for
+// answers the preparation step shows as soon as it opens. Against a remote
+// database that was over a second. The board answers them all from three reads.
 
 import (
 	"context"
@@ -91,8 +91,10 @@ func playerRankInCategory(
 }
 
 // eligibilityBoard is the read-only snapshot behind the plan-eligibility
-// checks: every plan token, ranking row and plan in one game. Build it with
-// loadEligibilityBoard once per request and pass it down; it never queries.
+// checks: every plan token, ranking row and plan in one game. Build it once per
+// request and pass it down; it never queries. A prepare builds it with
+// loadEligibilityBoard; the grid (planEligibilityFor) builds it from
+// dbgen.EligibilityReads, which batches its own reads along with these.
 type eligibilityBoard struct {
 	gameID   int64
 	tokens   []dbgen.PlanToken
@@ -102,7 +104,9 @@ type eligibilityBoard struct {
 
 // loadEligibilityBoard reads the three tables the board needs. The reads are
 // independent and fan out (see fanOut), so on the request path the board
-// costs one round trip, not three.
+// costs one round trip, not three. dbgen.EligibilityReads
+// (db/gen/eligibilitybatch.go) lists the same three: an input added to the
+// board goes in both.
 func loadEligibilityBoard(ctx context.Context, q *dbgen.Queries, gameID int64) (*eligibilityBoard, error) {
 	b := &eligibilityBoard{gameID: gameID}
 	var tokensErr, ranksErr, plansErr error

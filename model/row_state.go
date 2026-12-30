@@ -396,6 +396,52 @@ type RowState struct {
 	// later starts closed. Does not govern the forced replacement, which has no
 	// main character to break.
 	MainCharacterSwapOpen bool `json:"main_character_swap_open,omitempty"`
+
+	// PlanEligibility is what the focus player may prepare, for: PostSceneAction.
+	// The whole of what the plan rows draw, so that a client needs no second read
+	// to show them. Set only on a row state sent to a client (fillPlanEligibility
+	// in handler/plans.go), and absent when that read failed: the client then asks
+	// GET /plan-eligibility.
+	PlanEligibility *PlanEligibility `json:"plan_eligibility,omitempty"`
+}
+
+// PlanEligibility is which plan types one player may prepare now, and why not the
+// rest. Public: it is worked out from plans, tokens and ranks, which every player sees.
+type PlanEligibility struct {
+	// PlayerID is whose answers these are: the focus player's.
+	PlayerID   int64            `json:"player_id"`
+	Eligible   []EligiblePlan   `json:"eligible"`
+	Ineligible []IneligiblePlan `json:"ineligible"`
+}
+
+// EligiblePlan is a plan type the player may prepare.
+type EligiblePlan struct {
+	PlanType  PlanType        `json:"plan_type"`
+	Category  RankingCategory `json:"category"`
+	Delay     int16           `json:"delay"`
+	TargetRow int16           `json:"target_row"`
+	// FinaleBonus marks a tile whose preparation would spend the
+	// player's one Explosive Finale plan — TargetRow already reads 13.
+	// Make War / Clandestinely Liaise are never marked: they report
+	// target_row -1 and whether they overflow is the reveal's business.
+	FinaleBonus bool `json:"finale_bonus"`
+	// RankMark is what preparing this plan does to the player's rank on
+	// its track at the NEXT ranking update: "up" (RankShift places),
+	// "down" (RankShift places, even so), "hold" (stops a fall they'd
+	// otherwise take), or "" for nothing worth marking. Empty once no
+	// update is ahead. See handler/ranking_projection.go.
+	RankMark  string `json:"rank_mark"`
+	RankShift int16  `json:"rank_shift"`
+}
+
+// IneligiblePlan is a plan type the player may not prepare.
+type IneligiblePlan struct {
+	PlanType PlanType        `json:"plan_type"`
+	Category RankingCategory `json:"category"`
+	// Code is what the client words (ineligibleCode in handler/eligibility.go);
+	// Reason is the developer sentence, for logs and direct API callers.
+	Code   string `json:"code"`
+	Reason string `json:"reason"`
 }
 
 // RowLateArrival is a delayed newcomer whose row has come. PlayerID is whose

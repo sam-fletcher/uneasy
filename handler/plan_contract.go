@@ -356,8 +356,9 @@ type OnPreparer interface {
 // (tokens/rank, row room, esteem lockout) that PlanEligibility applies to
 // every plan. Make Demands uses it to report "no demandable plan exists" so
 // the prep grid can grey the card out with a reason instead of letting the
-// player select it and hit a dead end. This feeds the eligibility *endpoint*
-// only — ValidatePreparation remains the authoritative prepare-time check.
+// player select it and hit a dead end. This feeds the eligibility *answers*
+// only (the preparation step's row state, and GET /plan-eligibility) —
+// ValidatePreparation remains the authoritative prepare-time check.
 // It reads the game's plans from the caller's snapshot (see eligibilityBoard)
 // rather than querying: the grid asks for every plan type in one request.
 type PrepEligibilityChecker interface {

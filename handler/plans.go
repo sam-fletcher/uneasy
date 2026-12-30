@@ -236,23 +236,20 @@ func planIneligibilityReason(
 
 // PlanEligibility handles GET /api/tables/:id/plan-eligibility.
 //
-// Returns which plan types the FOCUS player can prepare, and the computed
-// target row for each eligible plan. Ineligible plans include a code (which the
-// client words) and a developer reason.
+// Returns which plan types the FOCUS player can prepare (planEligibilityFor).
+// The row state of the preparation step already carries the same answers
+// (fillPlanEligibility), so the client asks here only when it came without them.
 //
 // It answers for the focus player whoever asks: a watcher's read-only copy of
 // the preparation step shows the focus player's rows, rank marks and reasons
 // (owner's ruling, "Preparing a plan", 2026-11-29: a watcher sees a 1:1 copy).
-// That discloses nothing the table can't already see: plans, tokens and ranks
-// are public, and eligibility is a function of them. `player_id` says whose.
-
+// `player_id` says whose.
 func PlanEligibility(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		game, player, ok := parseGamePlayerGame(w, r, s.Q)
 		if !ok {
 			return
 		}
-		gameID := game.ID
 		// Whose eligibility: the focus player's, falling back to the asker when
 		// nobody holds focus. Only the id is used below, so no second player
 		// lookup is needed (the query budget stays as it was).
@@ -261,118 +258,114 @@ func PlanEligibility(s *db.Store) http.HandlerFunc {
 			subjectID = *game.FocusPlayerID
 		}
 		if game.Phase != model.PhaseMainEvent {
-			respond(w, http.StatusOK, map[string]any{
-				"player_id":  subjectID,
-				"eligible":   []any{},
-				"ineligible": []any{},
+			respond(w, http.StatusOK, model.PlanEligibility{
+				PlayerID:   subjectID,
+				Eligible:   []model.EligiblePlan{},
+				Ineligible: []model.IneligiblePlan{},
 			})
 			return
 		}
-
-		type eligibleEntry struct {
-			PlanType  model.PlanType        `json:"plan_type"`
-			Category  model.RankingCategory `json:"category"`
-			Delay     int16                 `json:"delay"`
-			TargetRow int16                 `json:"target_row"`
-			// FinaleBonus marks a tile whose preparation would spend the
-			// player's one Explosive Finale plan — TargetRow already reads 13.
-			// Make War / Clandestinely Liaise are never marked: they report
-			// target_row -1 and whether they overflow is the reveal's business.
-			FinaleBonus bool `json:"finale_bonus"`
-			// RankMark is what preparing this plan does to the player's rank on
-			// its track at the NEXT ranking update: "up" (RankShift places),
-			// "down" (RankShift places, even so), "hold" (stops a fall they'd
-			// otherwise take), or "" for nothing worth marking. Empty once no
-			// update is ahead. See ranking_projection.go.
-			RankMark  rankMark `json:"rank_mark"`
-			RankShift int16    `json:"rank_shift"`
-		}
-		type ineligibleEntry struct {
-			PlanType model.PlanType        `json:"plan_type"`
-			Category model.RankingCategory `json:"category"`
-			// Code is what the client words (see ineligibleCode); Reason is the
-			// developer sentence, for logs and direct API callers.
-			Code   ineligibleCode `json:"code"`
-			Reason string         `json:"reason"`
-		}
-
-		var eligible []eligibleEntry
-		var ineligible []ineligibleEntry
-
-		ctx := r.Context()
-
-		// A player with no peers cannot prepare any plans.
-		hasPeers, err := playerHasPeers(ctx, s.Q, gameID, subjectID)
-		if err != nil {
-			respondInternalErr(w, r, "could not check peer assets", err)
-			return
-		}
-		if !hasPeers {
-			for planType, h := range AllHandlers() {
-				meta := h.Metadata()
-				ineligible = append(ineligible, ineligibleEntry{
-					PlanType: planType,
-					Category: meta.Category,
-					Code:     ineligibleNoPeers,
-					Reason:   "you have no peers — a player without peers cannot prepare plans",
-				})
-			}
-			respond(w, http.StatusOK, map[string]any{
-				"player_id":  subjectID,
-				"eligible":   eligible,
-				"ineligible": ineligible,
-			})
-			return
-		}
-
-		// One snapshot answers every per-plan question below (tokens, ranks,
-		// fall-throughs, the esteem lockout, the finale slot): three reads in
-		// one round trip, instead of four or five per plan type.
-		board, err := loadEligibilityBoard(ctx, s.Q, gameID)
+		answers, err := planEligibilityFor(r.Context(), s.Q, &game, subjectID)
 		if err != nil {
 			respondInternalErr(w, r, "could not check eligibility", err)
 			return
 		}
-		// Esteem lockout applies uniformly to every esteem plan, so check it
-		// once up front.
-		esteemLocked := board.hasEsteemLockout(subjectID)
-		// One run of the next ranking update, from the plans already prepared:
-		// the rank marks below are read from it (the Rankings sheet reads the
-		// board itself, from /state and /rankings).
-		projection := newRankingProjection(board, game.CurrentRow)
-
-		for planType, h := range AllHandlers() {
-			meta := h.Metadata()
-			why, targetRow, finaleBonus := planIneligibilityReason(
-				board, &game, subjectID, planType, h, esteemLocked)
-			if why.ineligible() {
-				ineligible = append(ineligible, ineligibleEntry{
-					PlanType: planType,
-					Category: meta.Category,
-					Code:     why.Code,
-					Reason:   why.Reason,
-				})
-				continue
-			}
-			entry := eligibleEntry{
-				PlanType:    planType,
-				Category:    meta.Category,
-				Delay:       meta.Delay,
-				TargetRow:   targetRow, // -1 when variable; depends on player input
-				FinaleBonus: finaleBonus,
-			}
-			if projection != nil {
-				entry.RankMark, entry.RankShift = projection.Mark(subjectID, planType, meta.Category)
-			}
-			eligible = append(eligible, entry)
-		}
-
-		respond(w, http.StatusOK, map[string]any{
-			"player_id":  subjectID,
-			"eligible":   eligible,
-			"ineligible": ineligible,
-		})
+		respond(w, http.StatusOK, answers)
 	}
+}
+
+// planEligibilityFor works out which plan types subjectID may prepare on the
+// game's current row, and the target row of each. Everything in it is public
+// (plans, tokens and ranks), so it may be sent to the whole table.
+func planEligibilityFor(
+	ctx context.Context,
+	q *dbgen.Queries,
+	game *dbgen.Game,
+	subjectID int64,
+) (*model.PlanEligibility, error) {
+	// One snapshot, in one round trip, answers every per-plan question below (tokens,
+	// ranks, fall-throughs, the esteem lockout, the finale slot).
+	reads, err := q.EligibilityReads(ctx, game.ID, subjectID)
+	if err != nil {
+		return nil, err
+	}
+	board := &eligibilityBoard{gameID: game.ID, tokens: reads.Tokens, rankings: reads.Rankings, plans: reads.Plans}
+
+	handlers := AllHandlers()
+	out := &model.PlanEligibility{
+		PlayerID:   subjectID,
+		Eligible:   make([]model.EligiblePlan, 0, len(handlers)),
+		Ineligible: make([]model.IneligiblePlan, 0, len(handlers)),
+	}
+	// A player with no peers cannot prepare any plans.
+	if reads.PeerCount == 0 {
+		for planType, h := range handlers {
+			out.Ineligible = append(out.Ineligible, model.IneligiblePlan{
+				PlanType: planType,
+				Category: h.Metadata().Category,
+				Code:     string(ineligibleNoPeers),
+				Reason:   "you have no peers — a player without peers cannot prepare plans",
+			})
+		}
+		return out, nil
+	}
+
+	// Esteem lockout applies uniformly to every esteem plan, so check it
+	// once up front.
+	esteemLocked := board.hasEsteemLockout(subjectID)
+	// One run of the next ranking update, from the plans already prepared:
+	// the rank marks below are read from it (the Rankings sheet reads the
+	// board itself, from /state and /rankings).
+	projection := newRankingProjection(board, game.CurrentRow)
+
+	for planType, h := range handlers {
+		meta := h.Metadata()
+		why, targetRow, finaleBonus := planIneligibilityReason(
+			board, game, subjectID, planType, h, esteemLocked)
+		if why.ineligible() {
+			out.Ineligible = append(out.Ineligible, model.IneligiblePlan{
+				PlanType: planType,
+				Category: meta.Category,
+				Code:     string(why.Code),
+				Reason:   why.Reason,
+			})
+			continue
+		}
+		entry := model.EligiblePlan{
+			PlanType:    planType,
+			Category:    meta.Category,
+			Delay:       meta.Delay,
+			TargetRow:   targetRow, // -1 when variable; depends on player input
+			FinaleBonus: finaleBonus,
+		}
+		if projection != nil {
+			mark, shift := projection.Mark(subjectID, planType, meta.Category)
+			entry.RankMark, entry.RankShift = string(mark), shift
+		}
+		out.Eligible = append(out.Eligible, entry)
+	}
+	return out, nil
+}
+
+// fillPlanEligibility puts the preparation step's answers on a row state about
+// to be sent to a client, so the plan rows are drawn with the step and not a
+// request later (production adds a few hundred milliseconds to each one). On the
+// two ways a row state reaches the page, the broadcast and GET /state, and not in
+// ComputeRowState, whose other callers (guards, the profile list, reminders) would
+// pay for reads they never look at.
+//
+// A failed read leaves the answers off and nothing else: the client then asks
+// for them itself (PlanEligibility).
+func fillPlanEligibility(ctx context.Context, q *dbgen.Queries, rs *model.RowState, game *dbgen.Game) {
+	if rs.Kind != model.RowStatePostSceneAction || game.FocusPlayerID == nil {
+		return
+	}
+	answers, err := planEligibilityFor(ctx, q, game, *game.FocusPlayerID)
+	if err != nil {
+		logFailure(ctx, "row state sent without the plan eligibility", err, "game_id", game.ID)
+		return
+	}
+	rs.PlanEligibility = answers
 }
 
 // ── PreparePlan ───────────────────────────────────────────────────────────────

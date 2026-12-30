@@ -1,7 +1,8 @@
-import { test, expect, request as pwRequest, type BrowserContext } from './fixtures';
+import { test, expect, request as pwRequest, type BrowserContext, type Page } from './fixtures';
 import { E2E } from './baseUrl';
 import { animationsDone, cleanupGameAfterEach, expectHeading, visitTable } from './helpers';
 import { recordMotion, rises } from './helpers/motion';
+import { withoutSentEligibility } from './helpers/sockets';
 import { playTurnScene } from './helpers/turn_scene';
 import {
 	closeContextsAfterEach,
@@ -30,8 +31,9 @@ test.afterEach(async () => {
 });
 
 /** A page of `ctx` at the table, with its motion recorded. */
-async function recorded(ctx: BrowserContext, gameID: number) {
+async function recorded(ctx: BrowserContext, gameID: number, prepare?: (page: Page) => Promise<unknown>) {
 	const page = await ctx.newPage();
+	await prepare?.(page);
 	const moved = await recordMotion(page);
 	await visitTable(page, gameID);
 	return { page, moved, rose: () => rises(page) };
@@ -62,7 +64,7 @@ test('a scene ended, then a refresh: each new panel rises for the player who tap
 	const bob = await recorded(g.ctx.bob, g.gameID);
 	await expect(bob.page.locator('.scene-details')).toBeVisible();
 
-	// Scene to preparing: the plan rows rise as they land. Not the heading, the wait or Refresh.
+	// Scene to preparing: the plan rows rise. Not the heading or Refresh.
 	await alice.page.getByLabel('A summary for the Public Record').fill('The scene closes.');
 	await alice.page.getByRole('button', { name: 'End Scene', exact: true }).click();
 	await expect.poll(alice.rose).toEqual([PLAN_ROWS]);
@@ -94,8 +96,8 @@ test('a scene ended, then a refresh: each new panel rises for the player who tap
 	expect(await bob.moved()).toEqual([]);
 });
 
-// The plan rows land after the step does. With Refresh opened meanwhile they arrive still: rising,
-// they would push it down under the player's thumb.
+// When the step had to ask for its plan rows, they land after it. With Refresh opened meanwhile they
+// arrive still: rising, they would push it down under the player's thumb.
 test('Refresh opened before the plan rows land: they arrive still', async ({ browser }) => {
 	const g = await seedECGame(browser, { viewport: PHONE });
 	track(g.gameID);
@@ -108,7 +110,7 @@ test('Refresh opened before the plan rows land: they arrive still', async ({ bro
 		},
 	});
 	expect(set.ok(), await set.text()).toBeTruthy();
-	const { page, rose } = await recorded(g.ctx.alice, g.gameID);
+	const { page, rose } = await recorded(g.ctx.alice, g.gameID, withoutSentEligibility);
 	let send!: () => void;
 	const held = new Promise<void>((done) => (send = done));
 	await page.route('**/plan-eligibility', async (route) => {

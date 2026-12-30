@@ -68,11 +68,18 @@ import (
 // the two gates don't fight — costs precede a fresh reveal chronologically,
 // and the reveal precedes the cost it eventually enables.
 func ComputeRowState(ctx context.Context, q *dbgen.Queries, gameID int64) (model.RowState, error) {
+	_, rs, err := gameAndRowState(ctx, q, gameID)
+	return rs, err
+}
+
+// gameAndRowState is ComputeRowState with the game row it was worked out from.
+func gameAndRowState(ctx context.Context, q *dbgen.Queries, gameID int64) (dbgen.Game, model.RowState, error) {
 	game, err := q.GetGameByID(ctx, gameID)
 	if err != nil {
-		return model.RowState{}, err
+		return dbgen.Game{}, model.RowState{}, err
 	}
-	return computeRowStateForGame(ctx, q, game)
+	rs, err := computeRowStateForGame(ctx, q, game)
+	return game, rs, err
 }
 
 // computeRowStateForGame is ComputeRowState with the game row already in hand.
@@ -713,14 +720,14 @@ func broadcastRowState(ctx context.Context, q *dbgen.Queries, manager *hub.Manag
 	// never sent after a newer one (hub/row_order.go). Nothing is locked across
 	// this function: it starts plans and ends the finale row, and may re-enter.
 	ticket := manager.RowStateTicket(gameID)
-	state, err := ComputeRowState(ctx, q, gameID)
+	game, state, err := gameAndRowState(ctx, q, gameID)
 	if err != nil {
 		return
 	}
 	recompute := func() {
 		next := manager.RowStateTicket(gameID)
-		if recomputed, rerr := ComputeRowState(ctx, q, gameID); rerr == nil {
-			state, ticket = recomputed, next
+		if g, recomputed, rerr := gameAndRowState(ctx, q, gameID); rerr == nil {
+			game, state, ticket = g, recomputed, next
 		}
 	}
 	// If the row has reached a pending plan, auto-kick off resolution and
@@ -756,6 +763,7 @@ func broadcastRowState(ctx context.Context, q *dbgen.Queries, manager *hub.Manag
 		recompute()
 	}
 
+	fillPlanEligibility(ctx, q, &state, &game)
 	noteRowStateBroadcast(ctx, gameID)
 	appMiddleware.MarkRowState(ctx)
 	manager.SendRowState(ctx, gameID, ticket,

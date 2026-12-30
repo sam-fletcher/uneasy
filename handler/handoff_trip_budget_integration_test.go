@@ -203,6 +203,23 @@ func TestHandOffTrips_RankingUpdateIndependentOfRoster(t *testing.T) {
 	assert.Equal(t, countRankingRowAdvance(t, 2), countRankingRowAdvance(t, 5))
 }
 
+// ── A scene ending into the preparation step ─────────────────────────────────
+
+// The whole request. What the focus player may prepare goes out with the row state, and is one of these trips.
+const sceneEndTripBudget = 10
+
+func TestHandOffTrips_SceneEndingIntoPreparation(t *testing.T) {
+	h, trips := tripLifecycle(t, 5)
+	game, err := h.q.GetGameByID(context.Background(), h.tg.Game.ID)
+	require.NoError(t, err)
+	startTurnScene(t, h.q, &game, &h.tg.Players[h.focusPlayerIdx()])
+
+	got := trips("/end-scene", map[string]any{"record_line": "It closes."})
+
+	require.Equal(t, model.RowStatePostSceneAction, h.rowState().Kind)
+	assertTripBudget(t, "scene ending", got, sceneEndTripBudget)
+}
+
 // ── A turn end that starts the row's next plan ───────────────────────────────
 
 // No row advance: the marker passes and the row's second plan kicks off, which

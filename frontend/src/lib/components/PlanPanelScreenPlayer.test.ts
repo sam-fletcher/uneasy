@@ -15,10 +15,9 @@ import type { Asset, Player, Plan } from '#lib/api/index.js';
  * drawn AS the player whose screen it is, through copyContext: the first waiting player while a
  * plan resolves, the focus player in preparation and the Refresh row (screenCopyOf says which).
  *
- * What a server render can reach: PlanPanel's resolving branch (the copy). Its preparation
- * block and Refresh row sit behind the client-loaded eligibility, so they are not drawn on the
- * server: those are pinned by screenCopyOf, the source below, and prepCopy.test.ts (which draws
- * each prep form from the context PlanPanel builds).
+ * Rendered here: PlanPanel's resolving branch (the copy). Its prep forms sit in a row that has been
+ * opened, which a server render can't do: those are pinned by screenCopyOf, the source below, and
+ * prepCopy.test.ts (which draws each prep form from the context PlanPanel builds).
  */
 
 // The panel a resolving plan draws is stood in for by a probe that draws a real CardPicker.
@@ -206,9 +205,9 @@ describe('the providers and the viewer passes are wired (source pins)', () => {
 	}
 
 	it('PlanPanel asks screenCopyOf with the resolving flag, the heading, and the focus player', () => {
-		// Pin: its preparation block and Refresh row sit behind client-loaded eligibility, which a server
-		// render never draws (the resolving branch is tested above: publishing ctx.currentPlayerID as the
-		// screen player is observed there, so that line is no longer pinned).
+		// Pin on the source, for the preparation block and the Refresh row, which no render here draws (the
+		// resolving branch is tested above: publishing ctx.currentPlayerID as the screen player is observed
+		// there, so that line is no longer pinned).
 		expect(src('PlanPanel.svelte')).toContain(
 			'screenCopyOf({ resolving: resolvingPlan != null, heading, isFocusPlayer, focusPlayerID })',
 		);

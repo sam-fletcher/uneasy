@@ -14,6 +14,7 @@ import type {
 	Truth,
 	PlayerActivity,
 	LawsRumorsSeen,
+	PlanEligibilityResponse,
 	PlanType,
 } from './types';
 import type { PrologueRoundState } from '#lib/prologue/claimApply.js';
@@ -129,6 +130,10 @@ export interface RowState {
 	/** The server's answer to "may a main character be replaced now?" (the scene states
 	 *  and the plan step after them). Absent means closed. */
 	main_character_swap_open?: boolean;
+	/** What the focus player may prepare, with `post_scene_action`: the whole of what the plan
+	 *  rows draw, so the step is drawn at once. Absent when the server could not read it; the
+	 *  panel then asks for it (getPlanEligibility). */
+	plan_eligibility?: PlanEligibilityResponse;
 }
 
 // Full game state including phase-specific data.

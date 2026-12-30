@@ -1,5 +1,6 @@
 import { test, expect, expectFailedRequest, request as pwRequest } from './fixtures';
 import { cleanupGameAfterEach, visitTable } from './helpers';
+import { withoutSentEligibility } from './helpers/sockets';
 import { E2E } from './baseUrl';
 import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS } from '../../src/lib/plans/planSummaries';
 
@@ -117,6 +118,7 @@ test('a failed eligibility load still leaves Refresh, and Try again loads the ro
 	await ctx.request.post(`/api/tables/${gameID}/end-scene`, { data: { record_line: 'The scene closes.' } });
 
 	const page = await ctx.newPage();
+	await withoutSentEligibility(page);
 	let fail = true;
 	await page.route('**/plan-eligibility', (route) =>
 		fail ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }) : route.continue(),

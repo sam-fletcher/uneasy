@@ -138,17 +138,14 @@ async function handOff(
 }
 
 /** The hand-off reads as one change: the old step, then the new one, with the heading and the title turning
- *  once at most. `loading` steps (the new step still asking the server what it offers) are the new step. */
+ *  once at most. A preparation step still asking what may be prepared ('prep(loading)') is a change of its own. */
 function expectOneChange(frames: Record<Seat, Frame[]>, from: string, to: string, name: string) {
 	for (const n of SEATS) {
 		const who = `${name}, ${n}`;
-		const steps = changes(frames[n], (f) => f.step).filter((s) => s !== `${to}(loading)`);
+		const steps = changes(frames[n], (f) => f.step);
 		expect.soft(steps, `${who}: the step on screen`).toEqual([from, to]);
 		// What each step is drawn as, faded or not: no frame of a watcher's words bright in a copy's place.
-		const looks = changes(
-			frames[n].filter((f) => f.step !== `${to}(loading)`),
-			(f) => `${f.step} ${f.faded ? 'faded' : 'bright'}`,
-		);
+		const looks = changes(frames[n], (f) => `${f.step} ${f.faded ? 'faded' : 'bright'}`);
 		expect.soft(looks.length, `${who}: looks ${looks.join(' > ')}`).toBeLessThanOrEqual(2);
 		for (const [part, read] of [
 			['who-line', (f: Frame) => f.who],
@@ -424,8 +421,7 @@ test("a tab that was away comes back to a war's cost: the preparing it left, the
 	down = false;
 	await expect(page.locator('.war-area .war-sides')).toBeVisible({ timeout: 15_000 });
 	await tableDrawn(page);
-	// The step it left asks the server what it offers again on the reconnect: still that step.
-	const steps = changes(await framesOf(page), (f) => `${f.step.replace('(loading)', '')}${f.war ? ` ${f.war}` : ''}`);
+	const steps = changes(await framesOf(page), (f) => `${f.step}${f.war ? ` ${f.war}` : ''}`);
 	expect(steps, `${away}: the step on screen`).toEqual(['prep', 'card sides']);
 });
 

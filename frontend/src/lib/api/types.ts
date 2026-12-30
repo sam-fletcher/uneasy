@@ -724,7 +724,7 @@ export interface PlanDetail {
 	resolution_data: ResolutionData;
 }
 
-/** One eligibility entry from GET /api/tables/:id/plan-eligibility. */
+/** One plan the focus player may prepare (PlanEligibilityResponse). */
 export interface EligiblePlan {
 	plan_type: PlanType;
 	category: RankingCategory;
@@ -760,7 +760,7 @@ export interface IneligiblePlan {
 	reason: string;
 }
 
-/** GET /api/tables/:id/plan-eligibility. */
+/** GET /api/tables/:id/plan-eligibility, and the same answers on the row state (`plan_eligibility`). */
 export interface PlanEligibilityResponse {
 	/** Whose answers these are: the FOCUS player's, whoever asked, so a watcher
 	 *  sees a 1:1 copy of the focus player's step. */

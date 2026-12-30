@@ -180,6 +180,9 @@ them. A request that waits for another pays it again.
   frame that takes the plan's form away; and a duel's three events (stakes, declare, answer) carry the duel as a
   viewer who is nobody may see it, so a bout is drawn with its move. Each duellist's own dice still come from their
   read.
+  *Amended 2026-12-30:* the row state of the preparation step carries what the focus player may prepare
+  (`plan_eligibility`), for one more database trip. Until then the step was drawn as its heading and Refresh alone
+  for about a request's time, and the plans then pushed Refresh down.
 - **Could the tap's own answer carry the new step?** Yes, and the player who tapped would stop waiting for other
   people's moves. It saves nothing when nobody else is tapping, because the message already leaves before the
   answer. It also brings an order problem: the two travel separately, so a message sent *before* the tap can land

@@ -108,6 +108,11 @@
 		 */
 		prepEnabled?: boolean;
 		/**
+		 * What the focus player may prepare, as the row state brought it, so the plan rows are
+		 * drawn in the step's first frame. Null when it came without: the panel then asks.
+		 */
+		sentEligibility?: PlanEligibilityResponse | null;
+		/**
 		 * Hide the post-scene prep grid and "next pending plan" call-to-action,
 		 * leaving only the resolving panel visible. Used when a Make War delay
 		 * reveal needs the play area's full attention.
@@ -168,6 +173,7 @@
 		isFocusPlayer,
 		focusPlayerID,
 		prepEnabled = false,
+		sentEligibility = null,
 		suppressPrep = false,
 		rollActive: rollActiveOnRow,
 		rollOutcome: rollOutcomeOnRow,
@@ -220,12 +226,21 @@
 	const roll = $derived(rollDrawn ? rollOnRow : null);
 	const rollOpen = $derived(rollDrawn && rollOpenOnRow);
 
-	// ── Eligibility loading (prep mode) ───────────────────────────────────────
-	// The endpoint answers for the FOCUS player whoever asks, so a watcher loads it
-	// too and draws a 1:1 copy: the focus player's rows, rank marks and reasons.
-
-	let eligibility = $state<PlanEligibilityResponse | null>(null);
-	let eligibilityError = $state('');
+	// ── Eligibility (prep mode) ───────────────────────────────────────────────
+	// The answers are the FOCUS player's whoever is looking, so a watcher draws a 1:1
+	// copy: the focus player's rows, rank marks and reasons.
+	//
+	// They come with the row state that opens the step, and a change to a plan, its token
+	// or the ending mode sends a new one, so while there are any the panel asks for nothing.
+	// A new route that changes what may be prepared has to send it too. Only a row
+	// state without them (the server could not read them, or is older than this page) leaves
+	// the panel to ask for its own. A resync hands down the new focus player before the row
+	// state, and the answers stay with the step on screen until the row state replaces both.
+	const sent = $derived(sentEligibility);
+	let asked = $state<PlanEligibilityResponse | null>(null);
+	let askError = $state('');
+	const eligibility = $derived(sent ?? asked);
+	const eligibilityError = $derived(sent ? '' : askError);
 	// Which plan row is open. One at a time, and opening another shuts it: opening
 	// IS the pick. `'refresh'` is the Refresh row, which shares the accordion.
 	let openRow = $state<PlanType | 'refresh' | null>(null);
@@ -238,10 +253,10 @@
 	const loader = new EligibilityLoader(
 		() => getPlanEligibility(gameID),
 		(data) => {
-			eligibility = data;
+			asked = data;
 		},
 		(message) => {
-			eligibilityError = message;
+			askError = message;
 		},
 	);
 
@@ -342,13 +357,20 @@
 	// failed load is not retried here: it waits for the Try again button, or for the
 	// page's next read of the table (below).
 	const inputsKey = $derived(eligibilityInputsKey({ plans, planTokens, suppressPrep, endingMode }));
-	const asking = $derived(prepEnabled && !needsResolution);
+	const asking = $derived(prepEnabled && !needsResolution && !sent);
+	// Kept as they arrive: a later row state can come without them (the server's read failed, as a
+	// phone wakes), and the rows and the open form must not go while the panel asks for its own.
+	$effect(() => {
+		const answers = sent;
+		const inputs = inputsKey;
+		if (answers) untrack(() => loader.keep(answers, inputs));
+	});
 	$effect(() => {
 		void turn;
 		void inputsKey;
 		if (!asking) return;
-		if (untrack(() => eligibilityError)) return;
-		void untrack(() => loader.load()); // load() reports its own failures to the panel
+		if (untrack(() => askError)) return;
+		void untrack(() => loader.ask(inputsKey)); // it reports its own failures to the panel
 	});
 	// The page has read the table again, as on a phone that was away: so do the answers, and a failed read
 	// from before is retried. An effect, not useWindowEvents: that one unsubscribes in onDestroy, which a
@@ -422,9 +444,9 @@
 		return untrack(() => headingSlot?.claim());
 	});
 
-	// The plan rows land after the step does (eligibility is read as it arrives), and they are what
-	// rises, with the help row above them: the heading, the wait and Refresh stay still. Not if
-	// Refresh has been opened meanwhile, which the rows would push down under the player's thumb.
+	// The plan rows are what rises, with the help row above them: the heading and Refresh stay still.
+	// They come with the step, or after it when the panel had to ask for them. Then not if Refresh has
+	// been opened meanwhile, which the rows would push down under the player's thumb.
 	const stepRise = useStepRise();
 	let rowsArrive = () => false;
 	$effect.pre(() => {

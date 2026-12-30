@@ -109,6 +109,59 @@ describe('PlanPanel: the Refresh heading', () => {
 	});
 });
 
+describe('PlanPanel: the preparation step’s first frame', () => {
+	const answers = {
+		player_id: 1,
+		eligible: [
+			{
+				plan_type: 'seek_answers',
+				category: 'knowledge',
+				delay: 4,
+				target_row: 11,
+				finale_bonus: false,
+				rank_mark: '',
+				rank_shift: 0,
+			},
+		],
+		ineligible: [],
+	};
+	const draw = (sentEligibility: typeof answers | null) =>
+		render(PlanPanel, {
+			props: {
+				gameID: 1,
+				currentRow: 7,
+				endingMode: null,
+				plans: [],
+				planTokens: [],
+				assets: [],
+				players: [{ id: 1, display_name: 'alice' }] as never,
+				rankings: [],
+				currentPlayerID: 1,
+				isFocusPlayer: true,
+				focusPlayerID: 1,
+				prepEnabled: true,
+				sentEligibility: sentEligibility as never,
+				rollActive: false,
+				rollOutcome: null,
+				onRollCreated: () => {},
+				onPlansChanged: () => {},
+				onPlanPrepared: () => {},
+			},
+		}).body;
+
+	it('draws the plan rows from the answers the row state brought', () => {
+		const body = draw(answers);
+		expect(body).toContain('Seek Answers');
+		expect(body).not.toContain('Checking eligibility');
+	});
+
+	it('waits for its own when none came', () => {
+		const body = draw(null);
+		expect(body).toContain('Checking eligibility');
+		expect(body).not.toContain('Seek Answers');
+	});
+});
+
 describe('PlanPanel: the roll a resolving plan is handed', () => {
 	it('reads no outcome and no roll from the festivity guest’s resolved mar', () => {
 		const seen = renderPanel(roll(50, 1, 'mar'));
