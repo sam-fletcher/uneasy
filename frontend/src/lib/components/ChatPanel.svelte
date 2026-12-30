@@ -30,7 +30,6 @@
 	import { onMount, onDestroy, tick, untrack, type ComponentProps } from 'svelte';
 	import {
 		claimScenePeer,
-		editPlayerPost,
 		type Asset,
 		type ChatPost,
 		type Plan,
@@ -61,7 +60,6 @@
 		holdOwnPost,
 		postsToDraw,
 		withoutHeld,
-		replacePost,
 		deleteOwnPost,
 		returnToNow,
 		rewindMarkerTo,
@@ -70,21 +68,11 @@
 	import { rollLine } from '#lib/rollLine.js';
 	import type { RollsSeen } from '#lib/rollsSeen.svelte.js';
 	import { orphanClaimLines } from '#lib/prologueClaim.js';
-	import {
-		copyTextOf,
-		editBaseOf,
-		editChanged,
-		editPicks,
-		editWire,
-		latestOwnID,
-		messageRights,
-		namesForEdit,
-		type EditBase,
-	} from '#lib/chatEdit.js';
 	import { longPress } from '#lib/longPress.js';
 	import { useChatOutbox } from '#lib/chatOutboxState.svelte.js';
-	import { fmtFullTime, fmtTime } from '#lib/chatText.js';
+	import { fmtFullTime, fmtTime, shownText as shownTextOf, speakerName as speakerNameOf } from '#lib/chatText.js';
 	import { useChatFolds } from '#lib/chatFoldState.svelte.js';
+	import { useChatEdit } from '#lib/chatEditState.svelte.js';
 	import { drawOrder, standInPost, unsentRows } from '#lib/chatUnsent.js';
 	import { unreadDividerAria, unreadDividerLabel } from '#lib/chatView.js';
 	import {
@@ -94,7 +82,6 @@
 		mentionsPlayer,
 		pickList,
 		recentlyNamed,
-		savedEdit,
 		saysFrame,
 		shiftPicks,
 		trimmedWords,
@@ -109,6 +96,7 @@
 	import UnsentSheet from '#lib/components/chat/UnsentSheet.svelte';
 	import VoiceToggle from '#lib/components/chat/VoiceToggle.svelte';
 	import ChatHeader from '#lib/components/chat/ChatHeader.svelte';
+	import MessageEdit from '#lib/components/chat/MessageEdit.svelte';
 	import LogEntry from '#lib/components/chat/LogEntry.svelte';
 	import FeedSpan from '#lib/components/chat/FeedSpan.svelte';
 	import Chip from '#lib/components/shared/Chip.svelte';
@@ -119,15 +107,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import ToneMark from '#lib/components/shared/ToneMark.svelte';
-	import {
-		SavedJson,
-		readJson,
-		readSaved,
-		savedKey,
-		useSavedText,
-		useSavedTextOwner,
-		writeSaved,
-	} from '#lib/savedText.svelte.js';
+	import { SavedJson, useSavedText } from '#lib/savedText.svelte.js';
 
 	// System-log bodies carry a tiny server-written markup subset — **asset
 	// names** and @@id|player names@@ — parsed in #lib/logMarkup (which also
@@ -253,7 +233,6 @@
 
 	const playerName = (id: number | null) =>
 		id == null ? '' : (players.find((p) => p.id === id)?.display_name ?? 'Unknown');
-	const assetName = (id: number | null) => (id == null ? '' : (assets.find((a) => a.id === id)?.name ?? ''));
 
 	// ── Persona picker ────────────────────────────────────────────────────────
 	// Per the rules, players speak as characters only during a Scene. The set
@@ -1277,11 +1256,11 @@
 		if (
 			e.key === 'ArrowUp' &&
 			newBody.value === '' &&
-			latestID != null &&
+			edit.latestID != null &&
 			// Your latest is then one the list does not have yet.
 			!unsent.some((m) => m.state === 'waiting') &&
-			!feed.ownPosts.some((p) => p.id > latestID) &&
-			!posts.find((p) => p.id === latestID)?.deleted_at &&
+			!feed.ownPosts.some((p) => p.id > edit.latestID!) &&
+			!posts.find((p) => p.id === edit.latestID)?.deleted_at &&
 			!e.shiftKey &&
 			!e.altKey &&
 			!e.ctrlKey &&
@@ -1289,159 +1268,32 @@
 			!e.isComposing
 		) {
 			e.preventDefault();
-			startEdit(latestID);
+			edit.start(edit.latestID);
 		}
 	}
 
 	// ── Editing a message ─────────────────────────────────────────────────────
-	// Ruled 2026-12-05 and 2026-12-23 ("Editing a chat message"): your own message
-	// until the next row begins, and always your latest one; no persona change;
-	// "(edited)" afterwards. It happens ON the message,
-	// with Cancel and Save, not in the message box below (Discord's way was rejected).
-	// The field is the message box's own (ComposerField), so the list and the grey
-	// frame of a peer's Says / Does work in it the same way; a peer's voice may
-	// change, who spoke may not, so no persona is shown as a choice.
-	//
-	// Only a LIVE window is sure to hold your newest message (a history slice can stop
-	// short of it), so the latest-message rule is offered there only. The server
-	// decides in the end: a 409 (the row has moved) comes back to the field as its
-	// words, with what was typed still there.
-	const latestID = $derived(feed.mode === 'live' ? latestOwnID(posts, currentPlayerID) : null);
-	const rightsOf = (post: ChatPost) => messageRights(post, currentPlayerID, chatWindow, latestID);
-
-	interface EditState {
-		postID: number;
-		/** The words as the field shows them: each token as its plain name. */
-		body: string;
-		picks: PickedMention[];
-		/** A peer's post with a voice: the toggle and the grey frame. An old post
-		 *  without one has neither, and an edit leaves its voice alone. */
-		hasVoice: boolean;
-		voice: Voice;
-		/** As the edit began: a Save that changes neither the words nor what they
-		 *  send is a Cancel (no "(edited)"). See `editChanged`. */
-		base: EditBase;
-		origVoice: Voice;
-		saving: boolean;
-		error: string;
-	}
-	let editing = $state<EditState | null>(null);
-	let editField = $state<ReturnType<typeof ComposerField> | null>(null);
-
-	const editPeerName = $derived.by(() => {
-		if (!editing) return null;
-		const post = posts.find((p) => p.id === editing!.postID);
-		return post?.speaking_as_asset_id != null ? assetName(post.speaking_as_asset_id) : null;
-	});
-	const editAffix = $derived(
-		editing && editing.hasVoice ? composeAffix(editing.voice, editPeerName, editing.body) : null,
-	);
-
-	function startEdit(postID: number) {
-		const post = posts.find((p) => p.id === postID);
-		if (!post || !rightsOf(post).canEdit) return;
-		// ↑ again, or the sheet's Edit, while this post is already being edited: leave
-		// the field as it is (reopening would drop what was typed).
-		if (editing?.postID === postID) return;
-		const { text, picks: names } = namesForEdit(post.body, players, assets);
-		const v = post.speaking_as_asset_id != null ? asVoice(post.voice) : null;
-		// What was typed the last time this message was being edited, if it was left unsaved.
-		const saved = readJson(readSaved(editKey(postID), text.trim()), savedEdit);
-		editing = {
-			postID,
-			body: saved?.body ?? text,
-			picks: saved?.picks ?? names,
-			hasVoice: v != null,
-			voice: v ?? 'says',
-			base: editBaseOf(post.body, text, names),
-			origVoice: v ?? 'says',
-			saving: false,
-			error: '',
-		};
-		sheetPostID = null;
-		// Focus the field, then bring the whole edit (field and its buttons) into view: a
-		// latest message sits at the foot of the feed, and a phone's keyboard and message
-		// box leave little room, so the focus alone can leave Save below the fold.
-		void tick().then(() => {
-			editField?.focus(true);
-			const before = feedEl?.scrollTop ?? 0;
-			feedEl?.querySelector('.message.editing')?.scrollIntoView({ block: 'nearest' });
-			holdScrollTop += (feedEl?.scrollTop ?? 0) - before;
-		});
-	}
-
-	const textOwner = useSavedTextOwner();
-	const editKey = (postID: number) => savedKey(textOwner(), `game:chatedit:${postID}`);
-	$effect(() => {
-		if (!editing) return;
-		const { postID, body, picks: names, base } = editing;
-		// Kept when the edit would change what is sent, not only the words: a name
-		// picked from the list is a change the words alone do not show.
-		const unsaved = editChanged({ body, picks: names }, base) ? JSON.stringify({ body, picks: names }) : null;
-		writeSaved(editKey(postID), unsaved, base.words);
+	// The edit is lib/chatEditState's: what is typed, the saved copy, Save and Cancel.
+	const edit = useChatEdit({
+		feed: () => feed,
+		posts: () => posts,
+		gameID: () => gameID,
+		currentPlayerID: () => currentPlayerID,
+		chatWindow: () => chatWindow,
+		players: () => players,
+		assets: () => assets,
+		onStart: () => (sheetPostID = null),
+		showField: showEditField,
 	});
 
-	function cancelEdit() {
-		if (editing) writeSaved(editKey(editing.postID), null);
-		editing = null;
+	/** Bring the whole edit (field and its buttons) into view: a latest message sits at the
+	 *  foot of the feed, and a phone's keyboard and message box leave little room, so the
+	 *  focus alone can leave Save below the fold. */
+	function showEditField() {
+		const before = feedEl?.scrollTop ?? 0;
+		feedEl?.querySelector('.message.editing')?.scrollIntoView({ block: 'nearest' });
+		holdScrollTop += (feedEl?.scrollTop ?? 0) - before;
 	}
-
-	async function saveEdit() {
-		const ed = editing;
-		if (!ed || ed.saving) return;
-		const { words: body } = editPicks({ body: ed.body, picks: ed.picks }, ed.base);
-		if (!body) return;
-		// Nothing changed: leave as a Cancel would. Saving it would stamp "(edited)" on
-		// words, or names, that are the same.
-		const changed = editChanged({ body: ed.body, picks: ed.picks }, ed.base);
-		if (!changed && (!ed.hasVoice || ed.voice === ed.origVoice)) {
-			if (editing?.postID === ed.postID) editing = null;
-			return;
-		}
-		// Guarded: a second tap or Enter while the request is out does nothing.
-		ed.saving = true;
-		ed.error = '';
-		const key = editKey(ed.postID);
-		try {
-			// The names go back to tokens exactly as a send does it.
-			// Only the voice changed: the stored body goes back as it is, so no name is rebuilt.
-			const wire = changed ? editWire({ body: ed.body, picks: ed.picks }, ed.base) : ed.base.stored;
-			const { post } = await editPlayerPost(gameID, ed.postID, wire, {
-				voice: ed.hasVoice ? ed.voice : null,
-			});
-			// The socket carries it to everyone, this tab included; replacing here too
-			// shows it without waiting for it, and is the same post twice.
-			replacePost(feed, post);
-			writeSaved(key, null);
-			if (editing?.postID === ed.postID) editing = null;
-		} catch (e) {
-			// A 409 here means the message was deleted, or its row has passed and it is
-			// no longer your latest: the server's words, the field kept with what was
-			// typed, and Cancel to leave.
-			ed.error = e instanceof Error ? e.message : 'Could not save.';
-		} finally {
-			ed.saving = false;
-		}
-	}
-
-	function onEditKey(e: KeyboardEvent) {
-		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-			e.preventDefault();
-			void saveEdit();
-		} else if (e.key === 'Escape') {
-			e.preventDefault();
-			cancelEdit();
-		}
-	}
-
-	// The post being edited leaving the window (a "Return to now" swap) ends the edit,
-	// and so does its deletion (from another tab), which also drops the saved words.
-	$effect(() => {
-		if (!editing) return;
-		const post = posts.find((p) => p.id === editing!.postID);
-		if (post?.deleted_at) writeSaved(editKey(post.id), null);
-		if (!post || post.deleted_at) editing = null;
-	});
 
 	// ── A message's sheet ─────────────────────────────────────────────────────
 	// A long-press on a phone, the "⋯" for a mouse and a keyboard: the same sheet.
@@ -1451,7 +1303,7 @@
 	// deleted.
 	let sheetPostID = $state<number | null>(null);
 	const sheetPost = $derived(sheetPostID == null ? null : (posts.find((p) => p.id === sheetPostID) ?? null));
-	const sheetRights = $derived(sheetPost ? rightsOf(sheetPost) : null);
+	const sheetRights = $derived(sheetPost ? edit.rightsOf(sheetPost) : null);
 	$effect(() => {
 		if (sheetPostID != null && (sheetPost == null || sheetPost.deleted_at)) sheetPostID = null;
 	});
@@ -1459,7 +1311,7 @@
 	let deleteError = $state('');
 
 	function openSheet(postID: number) {
-		if (editing?.postID === postID) return;
+		if (edit.editing?.postID === postID) return;
 		deleteError = '';
 		sheetPostID = postID;
 	}
@@ -1475,7 +1327,7 @@
 		try {
 			// A second tap while the request is out sends nothing (lib/chatFeed).
 			if (!(await deleteOwnPost(feed, post.id))) return;
-			writeSaved(editKey(post.id), null);
+			edit.forgetSaved(post.id);
 			// A Send whose answer was lost left its key on the words in the box. If it
 			// made this message, that key would now answer with the empty line. Any
 			// other words keep theirs: without it, a send that landed would post twice.
@@ -1487,22 +1339,13 @@
 		deletingID = null;
 	}
 
-	// Who a message is "from": a peer's name when it speaks as a peer.
-	function speakerName(post: ChatPost): string {
-		return post.speaking_as_asset_id != null
-			? assetName(post.speaking_as_asset_id) || playerName(post.author_id)
-			: playerName(post.author_id);
-	}
+	const speakerName = (post: ChatPost) => speakerNameOf(post, players, assets);
+	const shownText = (post: ChatPost) => shownTextOf(post, players, assets);
 	const sheetHeading = $derived(
 		sheetPost
 			? `${sheetPost.author_id === currentPlayerID ? 'Your message' : speakerName(sheetPost)} · ${fmtTime(sheetPost.created_at)}`
 			: '',
 	);
-	// The message as it is drawn: what the sheet shows and Copy text copies.
-	function shownText(post: ChatPost): string {
-		return copyTextOf(post, post.speaking_as_asset_id != null, speakerName(post), players, assets);
-	}
-
 	async function copyText() {
 		const post = sheetPost;
 		closeSheet();
@@ -1648,7 +1491,7 @@
 				{@const voice = inCharacter ? asVoice(post.voice) : null}
 				{@const frame = saysFrame(post.body)}
 				{@const mentionsMe = mentionsPlayer(post, currentPlayerID)}
-				{@const editingThis = editing != null && editing.postID === post.id}
+				{@const editingThis = edit.editing != null && edit.editing.postID === post.id}
 				{@const mine = unsentByStandIn.get(post.id)}
 				{@const failed = mine != null && mine.state !== 'waiting' ? mine : null}
 				{@const row = mine ? rows.get(mine.id) : undefined}
@@ -1696,8 +1539,8 @@
 						enabled: failed != null || (!editingThis && listIDs.has(post.id)),
 					}}
 				>
-					{#if editingThis && editing}
-						{@const ed = editing}
+					{#if editingThis && edit.editing}
+						{@const ed = edit.editing}
 						<!-- Editing in place (ruled 2026-12-05): the words become a field on the
 						     message itself. The persona is not a choice: who spoke is part of
 						     what happened. A Does has no byline in the feed, and its grey frame
@@ -1719,45 +1562,16 @@
 								{/if}
 							</span>
 						{/if}
-						<div class="msg-edit" role="group" aria-label="Editing your message">
-							<div class="edit-head">
-								<span class="edit-label">Editing</span>
-								{#if ed.hasVoice}
-									<VoiceToggle bind:voice={ed.voice} />
-								{/if}
-							</div>
-							<div class="edit-field">
-								<ComposerField
-									bind:this={editField}
-									recentIDs={recentNamed}
-									bind:value={ed.body}
-									bind:picks={ed.picks}
-									affix={editAffix}
-									speakingAsAssetID={post.speaking_as_asset_id}
-									{currentPlayerID}
-									{players}
-									{assets}
-									scene={sceneOfPost}
-									scenePeers={sceneOfPost ? activeScenePeers : []}
-									menuID="mention-menu-edit"
-									label="Edit your message"
-									onkey={onEditKey}
-								/>
-							</div>
-							{#if ed.error}<ErrorText message={ed.error} extra="error" />{/if}
-							<div class="edit-actions">
-								<button type="button" class="action-btn secondary" onclick={cancelEdit}>Cancel</button>
-								<button
-									type="button"
-									class="action-btn primary"
-									aria-busy={ed.saving ? 'true' : 'false'}
-									disabled={ed.saving || !ed.body.trim()}
-									onclick={saveEdit}
-								>
-									Save
-								</button>
-							</div>
-						</div>
+						<MessageEdit
+							{edit}
+							speakingAsAssetID={post.speaking_as_asset_id}
+							{currentPlayerID}
+							{players}
+							{assets}
+							scene={sceneOfPost}
+							scenePeers={sceneOfPost ? activeScenePeers : []}
+							recentIDs={recentNamed}
+						/>
 					{:else if voice === 'does'}
 						<!-- Does: the shape and the peer's name in italics run into the words as
 						     one paragraph. The "mentions you" mark has no byline to sit in, so it
@@ -2072,7 +1886,7 @@
 		why={sheetRights?.why ?? null}
 		deleting={deletingID != null && deletingID === sheetPostID}
 		error={deleteError}
-		onEdit={() => sheetPost && startEdit(sheetPost.id)}
+		onEdit={() => sheetPost && edit.start(sheetPost.id)}
 		onCopy={copyText}
 		onUnread={unreadFromHere}
 		onDelete={deleteMessage}
@@ -2253,43 +2067,6 @@
 		color: var(--color-text-faint);
 		overflow-wrap: anywhere;
 		-webkit-touch-callout: default;
-	}
-
-	/* Editing in place: the words become a field on the message itself. It is the
-	   message box's own field (chat/ComposerField), so it looks and behaves as the
-	   box does; "Editing" says what it is, and Cancel (the secondary look) and Save
-	   (the main one) end it. */
-	.msg-edit {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-		padding-top: var(--space-1);
-	}
-	.edit-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-2);
-	}
-	.edit-label {
-		font-size: var(--text-label);
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--color-text-secondary);
-	}
-	.edit-field {
-		display: flex;
-	}
-	.edit-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: var(--space-2);
-	}
-	.edit-actions .action-btn {
-		align-self: auto;
-	}
-	.edit-actions .action-btn[aria-busy='true'] {
-		opacity: 0.6;
 	}
 
 	.msg-byline {
