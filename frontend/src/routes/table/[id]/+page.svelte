@@ -18,7 +18,6 @@
 		getGameState,
 		getMe,
 		touchActivity,
-		addToneTopic,
 		listAssets,
 		getFullRecord,
 		getActiveRollForGame,
@@ -73,15 +72,7 @@
 	import { createChatFeed } from '#lib/chat/chatFeedState.svelte.js';
 	import { useChatOutbox } from '#lib/chat/chatOutboxState.svelte.js';
 	import { chatWindowOf } from '#lib/chat/chatEdit.js';
-	import {
-		applyToneView,
-		cycleToneStatus,
-		newToneCounters,
-		paintOwn,
-		refreshToneTopic,
-		type ToneWrite,
-		type ToneWriteContext,
-	} from '#lib/tones/toneWrites.js';
+	import { createToneSheet } from '#lib/tones/toneSheet.svelte.js';
 	import type {
 		Game,
 		Player,
@@ -367,7 +358,13 @@
 		// open sheet re-run it.
 		untrack(() => assetNews.markRetinue(owner, held));
 	});
-	let tonesOpen = $state(false);
+	// The Tones sheet and the player's writes from it (#lib/tones/toneSheet).
+	const toneSheet = createToneSheet({
+		gameID: () => gameID,
+		topics: () => toneTopics,
+		setTopics: (next) => (toneTopics = next),
+		noteWritten: (topicID, rev) => noteOwnToneWrite(topicID, rev),
+	});
 
 	// ── Lobby push soft-ask ──────────────────────────────────────────────────
 	// Whether this device is on waits for the server's own answer, not one from an earlier screen
@@ -664,7 +661,7 @@
 			});
 	}
 	$effect(() => {
-		if (!tonesOpen) return;
+		if (!toneSheet.open) return;
 		const top = tonesSeenThrough(toneTopics, tonesSeenRev);
 		if (top != null) reportTonesSeen(top);
 	});
@@ -678,7 +675,7 @@
 		if (rev === undefined) return;
 		const dotBefore = dotBeforeOwnWrite(toneTopics, topicID, tonesSeenRev);
 		toneTopics = withToneRev(toneTopics, topicID, rev);
-		if (ownWriteMovesMarker(tonesOpen, dotBefore)) reportTonesSeen(rev);
+		if (ownWriteMovesMarker(toneSheet.open, dotBefore)) reportTonesSeen(rev);
 	}
 
 	// Opening a list (with the Public Record on screen) is what marks it seen.
@@ -997,17 +994,10 @@
 		set toneTopics(v) {
 			toneTopics = v;
 		},
-		// A getter, not a by-reference share like typingMap above: the Map is
-		// declared down in the tone-setting section, after this object literal
-		// is built. Nothing reads it until a message arrives, so laziness is free.
 		get toneWrites() {
-			return toneWrites;
+			return toneSheet.writes;
 		},
-		// Another player's tone write landed: fetch this player's own view of the
-		// topic (their floor may have moved), never over their own taps.
-		refreshTone: (topicID: number) => {
-			void refreshToneTopic(toneWriteCtx, topicID);
-		},
+		refreshTone: (topicID: number) => toneSheet.refresh(topicID),
 		get rankings() {
 			return rankings;
 		},
@@ -1777,85 +1767,6 @@
 			reload();
 		}
 	}
-
-	// ── Tone-setting ──────────────────────────────────────────────────────────
-	// Rendered inside the Tones sheet, not in the page banner. The sheet is a
-	// scrim and a raised panel over its column, so a message in the page banner
-	// is painted underneath the dialog the player is looking at — they'd see the
-	// topic silently fail to change with the dialog still open. Cleared when the
-	// sheet opens.
-	let toneError = $state('');
-
-	/** Both entry points to the Tones sheet (the chat header's chip and the
-	 *  lobby's and prologue's own links) go through here so a message left over
-	 *  from a previous visit never greets the player on open. */
-	function openTones() {
-		toneError = '';
-		tonesOpen = true;
-	}
-
-	/** In-flight tone writes, keyed by topic — owned by #lib/tones/toneWrites and
-	 *  also read by ws-handlers to drop this client's own echoes. */
-	const toneWrites = new Map<number, ToneWrite>();
-
-	/** The refetch rules' counters (#lib/tones/toneWrites): taps that began a write, and
-	 *  fetches sent, per topic. */
-	const toneCounters = newToneCounters();
-
-	/** The last tap that found nothing higher (the floor is Never). A new object
-	 *  each time, so the sheet reacts to a second tap on the same tile. */
-	let toneBlocked = $state<{ topicID: number } | null>(null);
-
-	const toneWriteCtx: ToneWriteContext = {
-		get gameID() {
-			return gameID;
-		},
-		// Paints the player's own setting and the tile at max(own, floor), and says
-		// which tile it painted: the echo filter remembers it.
-		paint: (topicID, own) => {
-			let tile = own;
-			toneTopics = toneTopics.map((t) => {
-				if (t.id !== topicID) return t;
-				const painted = paintOwn(t, own);
-				tile = painted.status;
-				return painted;
-			});
-			return tile;
-		},
-		applyView: (topicID, view, pendingOwn) => {
-			toneTopics = toneTopics.map((t) => (t.id === topicID ? applyToneView(t, view, pendingOwn) : t));
-		},
-		blocked: (topicID) => {
-			toneBlocked = { topicID };
-		},
-		noteWritten: noteOwnToneWrite,
-		setError: (message) => {
-			toneError = message;
-		},
-		inFlight: toneWrites,
-		counters: toneCounters,
-	};
-
-	function cycleTopicStatus(topic: ToneTopic) {
-		// Read the tile and its floor off the live array rather than the `topic`
-		// argument. The argument is a snapshot from render, and taps can outrun it.
-		const live = toneTopics.find((t) => t.id === topic.id) ?? topic;
-		void cycleToneStatus(toneWriteCtx, topic.id, live);
-	}
-
-	/** Adds a custom topic. Resolves true if it was added, so the sheet can
-	 *  clear its box. */
-	async function addTopic(text: string): Promise<boolean> {
-		toneError = '';
-		try {
-			const { topic } = await addToneTopic(gameID, text);
-			noteOwnToneWrite(topic.id, topic.rev);
-			return true;
-		} catch (e) {
-			toneError = e instanceof Error ? e.message : 'Could not add topic.';
-			return false;
-		}
-	}
 </script>
 
 <div class="table-page" data-layout={layoutMode}>
@@ -2033,7 +1944,7 @@
 							{vapidPublicKey}
 							bind:accountOn={accountNotificationsOn}
 							{tonesSetCount}
-							onOpenTones={openTones}
+							onOpenTones={toneSheet.show}
 							onOpenHelp={() => openHelp()}
 						/>
 
@@ -2053,7 +1964,7 @@
 							{tonesSetCount}
 							onResync={() => resync()}
 							{prologue}
-							onOpenTones={openTones}
+							onOpenTones={toneSheet.show}
 							onOpenRankings={() => (rankingsOpen = true)}
 							onOpenRetinue={(playerID) => (retinueOpenForPlayer = playerID ?? currentPlayerID)}
 							onOpenLaws={() => showRecordTab('laws')}
@@ -2172,19 +2083,19 @@
 					showName={layoutMode !== 'phone'}
 					{tonesSetCount}
 					{tonesNew}
-					onOpenTones={openTones}
+					onOpenTones={toneSheet.show}
 				/>
 			{/if}
 
 			<TonesSheet
-				open={tonesOpen}
-				onClose={() => (tonesOpen = false)}
+				open={toneSheet.open}
+				onClose={toneSheet.close}
 				topics={toneTopics}
 				locked={tonesLocked}
-				error={toneError}
-				onCycle={cycleTopicStatus}
-				blocked={toneBlocked}
-				onAdd={addTopic}
+				error={toneSheet.error}
+				onCycle={toneSheet.cycle}
+				blocked={toneSheet.blocked}
+				onAdd={toneSheet.add}
 			/>
 		</ShellColumn>
 	</div>
