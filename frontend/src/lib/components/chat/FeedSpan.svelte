@@ -2,7 +2,7 @@
 	FeedSpan.svelte — the container a scene, or a plan's resolution, folds into: its header, the lines
 	it draws around its entries, and the plan's outcome line. The entries themselves are the panel's
 	(`feedEntry`), which calls itself through here for the ones inside. It holds no state: what is
-	folded belongs to the panel.
+	folded is lib/chatFoldState's. The panel's scrolling finds entries here by `data-post-id`.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';

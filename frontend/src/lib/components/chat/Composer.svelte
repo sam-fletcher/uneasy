@@ -86,6 +86,17 @@
 	}
 </script>
 
+<!-- Focus must survive a send, so you can fire off several messages in a
+     row the way you would in Discord. Two rules keep it there:
+     1. The textarea is never `disabled` — disabling a focused element
+        blurs it, and on mobile that blur closes the soft keyboard, which
+        a later programmatic .focus() can't reopen (it's past the user
+        gesture). A second Enter finds the box empty.
+     2. The Send and @ buttons swallow mousedown's default, so clicking them
+        never moves focus off the textarea — otherwise the button ends up
+        focused, then goes disabled as the box empties, and focus falls to <body>.
+     The keyboard still opens only when the box is tapped, never on arrival
+     (docs/style/components/chat-feed.md; the chat design ruling). -->
 <div class="compose-row">
 	<ComposerField
 		bind:this={composer}

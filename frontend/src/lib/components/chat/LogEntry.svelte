@@ -1,8 +1,9 @@
 <!--
 	LogEntry.svelte — a line, or a group of lines, that the app writes in the feed: a log line (a
 	roll's with "See the dice"), a Prologue claim's row and its lines, or a ranking. The dividers and
-	the spans a scene or a plan folds into are not these. It holds no state: what is open and whose
-	time shows belong to the panel. The time's chip is chat/timeChip.css, which messages wear too.
+	the spans a scene or a plan folds into are not these. It holds no state: which claims are open is
+	lib/chatFoldState's, and whose time shows is the panel's. The time's chip is chat/timeChip.css,
+	which messages wear too. The panel finds these lines by `data-post-id`, and a row's `.time-chip`.
 -->
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';

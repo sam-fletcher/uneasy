@@ -18,8 +18,14 @@
 
 	The parent owns the feed window (via `feed`, a #lib/chatFeed.ChatFeedContext
 	— see adr/CHAT_OVERHAUL_PLAN.md Phase 2) and keeps it in sync over WS; this
-	component renders it, drives pagination/read-marker/history-mode against
-	it, and POSTs new player messages.
+	component renders it and drives pagination/read-marker/history-mode against it.
+
+	What it draws is split into parts in chat/ (the header, the app's lines, a
+	player's message and its edit, the spans, the speaker list, the box, a
+	message's sheet). What must outlive a row being drawn again (the edit, the
+	words in the box, what is folded, the unsent messages) is in
+	lib/chat*State.svelte.ts, made here. A new message is posted by the queue of
+	unsent ones (lib/chatOutbox), which the box's send hands it to.
 -->
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';
@@ -1066,17 +1072,8 @@
 	{#if toNow.error}<ErrorText message={toNow.error} extra="error" />{/if}
 	{#if error}<ErrorText message={error} extra="error" />{/if}
 
-	<!-- Focus must survive a send, so you can fire off several messages in a
-	     row the way you would in Discord. Two rules keep it there:
-	     1. The textarea is never `disabled` — disabling a focused element
-	        blurs it, and on mobile that blur closes the soft keyboard, which
-	        a later programmatic .focus() can't reopen (it's past the user
-	        gesture). A second Enter finds the box empty.
-	     2. The Send and @ buttons swallow mousedown's default, so clicking them
-	        never moves focus off the textarea — otherwise the button ends up
-	        focused, then goes disabled as the box empties, and focus falls to <body>.
-	     The keyboard still opens only when the box is tapped, never on arrival
-	     (docs/style/components/chat-feed.md; the chat design ruling): nothing here focuses the box. -->
+	<!-- The keyboard opens only when the box is tapped, never on arrival (docs/style/components/chat-feed.md;
+	     the chat design ruling): nothing here focuses it. chat/Composer keeps the focus through a send. -->
 	<div class="compose">
 		<SpeakerPicker {box} {players} {currentPlayerID} bind:open={pickerOpen} />
 		<Composer

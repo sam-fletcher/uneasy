@@ -2,7 +2,8 @@
 	ChatMessage.svelte — one player's message, as the feed draws it: the line a deleted one leaves, or
 	the byline and words (Says, Does, a later message of a run), the field while you edit it, the
 	time's chip with its "⋯", and for one of yours that did not get through, the row under it. It holds
-	no state. The time's chip is chat/timeChip.css, which log lines wear too.
+	no state. The time's chip is chat/timeChip.css, which log lines wear too. The panel finds a
+	message by `data-post-id`, its `.time-chip`, and the one being edited by `.message.editing`.
 -->
 <script lang="ts">
 	import '#lib/components/chat/timeChip.css';
