@@ -319,6 +319,8 @@ test('the sheet of a failed message: what it offers, and Delete asks when it may
 		await sheet.getByRole('button', { name: 'Put back in the message box' }).click();
 		await sheet.getByRole('button', { name: 'Put back', exact: true }).click();
 		await expect(box).toHaveValue('perhaps\nand more');
+		// With a mouse the box takes the focus, ready to type in (a finger would get the keyboard).
+		await expect(box).toBeFocused();
 		await expect(unsent(feed)).toHaveCount(0);
 		await expect(chat.locator('.unsent-row')).toHaveCount(0);
 

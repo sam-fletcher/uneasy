@@ -1750,6 +1750,44 @@ test('↑ edits your latest message in place; bob sees it with "(edited)"; an ol
 	await bob.ctx.close();
 });
 
+test('an edit opened on a message at the foot of the feed is brought whole into view, Save and all', async ({
+	browser,
+}) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const alice = await chatPage(browser, 'alice', tableId);
+	const bob = await chatPage(browser, 'bob', tableId);
+	const say = async (api: APIRequestContext, body: string) => {
+		const res = await api.post(`/api/tables/${tableId}/posts`, { data: { body } });
+		expect(res.ok(), await res.text()).toBeTruthy();
+	};
+	for (let i = 1; i <= 20; i++) await say(bob.ctx.request, `before ${i}`);
+	await say(alice.ctx.request, 'mine');
+	for (let i = 1; i <= 12; i++) await say(bob.ctx.request, `after ${i}`);
+	await expect(alice.chat.getByText('after 12')).toBeVisible();
+
+	// Scrolled so that the edit field will open half below the fold: focus alone moves the feed only
+	// as far as the field, leaving Save under it.
+	const mine = alice.chat.locator('.message', { hasText: 'mine' });
+	await mine.evaluate((el) => {
+		const feed = el.closest('.feed')!;
+		feed.scrollTop += el.getBoundingClientRect().bottom - feed.getBoundingClientRect().bottom + 24;
+	});
+	// It must start there, or the check below can pass for nothing: with much more room under it the
+	// whole edit fits, and with none the field is wholly hidden, which focus alone centres.
+	const room = await mine.evaluate(
+		(el) => el.closest('.feed')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
+	);
+	expect(room).toBeGreaterThan(20);
+	expect(room).toBeLessThan(28);
+	await alice.chat.getByPlaceholder('Write a message…').press('ArrowUp');
+	const editing = alice.chat.locator('.message.editing');
+	await expect(editing.getByRole('textbox', { name: 'Edit your message' })).toBeFocused();
+	await expect(editing.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 0.9 });
+
+	await alice.ctx.close();
+	await bob.ctx.close();
+});
+
 test('a long-press opens the sheet, and does not also toggle the time; a tap still does', async ({ browser }) => {
 	const tableId = await seedTable(['alice', 'bob']);
 	const alice = await chatPage(browser, 'alice', tableId, { clock: true });

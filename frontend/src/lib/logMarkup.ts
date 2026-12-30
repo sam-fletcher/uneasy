@@ -31,7 +31,7 @@
 //                                     before every quoted line carried them)
 //
 // The span's words are wrapped in .log-quote, which keeps their line breaks
-// (white-space: pre-wrap, set in ChatPanel); the rest of the body still wraps as
+// (white-space: pre-wrap, set in chat/LogEntry); the rest of the body still wraps as
 // before.
 //
 // The style guide's "Inline text" rule says a quote is never parsed for names

@@ -2,7 +2,8 @@
 
 One chronology, no threads. What each thing in it looks like is decided by what it
 *is* (the [shared recipes](recipes.md) supply the pieces); the files are
-`components/ChatPanel.svelte` and, beside it, `components/chat/`.
+`components/ChatPanel.svelte` and, beside it, `components/chat/`; what they keep is in
+`lib/chat*State.svelte.ts`.
 
 - **Dividers are centred, in three weights** (`chat/FeedDivider.svelte`). The day
   ("Yesterday") is faint and 12px. Where the new messages start is main parchment,
@@ -45,7 +46,7 @@ One chronology, no threads. What each thing in it looks like is decided by what 
 - **A row's time is a floating chip** (owner, 2026-12-12): every log line, ranking headline and
   message, on every device, shown on hover or tap. It is raised over the row's top-right edge,
   wholly above the row, so it takes no room, moves no word and covers none of its own row's (it may
-  cover the end of the row above). One recipe, `.time-chip` in `ChatPanel.svelte`: the raised fill,
+  cover the end of the row above). One recipe, `.time-chip` in `chat/timeChip.css`: the raised fill,
   a `--color-border` hairline, fully round, 24px high, faint 12px, no shadow. A message's chip also
   holds its "⋯". Hidden, it is clipped to nothing (not `display: none`), so it can't be pressed but
   Tab reaches the "⋯". On a mouse it stays 300ms after the pointer leaves, so a move to the "⋯"

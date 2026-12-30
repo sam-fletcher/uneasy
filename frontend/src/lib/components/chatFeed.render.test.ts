@@ -558,8 +558,22 @@ describe('speaking in a scene', () => {
 		}).body;
 	}
 
-	// The stylesheet is read, not the DOM: server render has no computed style.
-	const css = styleOf(readFileSync(join(__dirname, 'ChatPanel.svelte'), 'utf8'));
+	// The stylesheets are read, not the DOM: server render has no computed style. The panel and the
+	// parts it was split into hold the feed's and the picker's rules between them.
+	const read = (file: string) => readFileSync(join(__dirname, file), 'utf8');
+	const css = [
+		...[
+			'ChatPanel.svelte',
+			'chat/ChatHeader.svelte',
+			'chat/ChatMessage.svelte',
+			'chat/LogEntry.svelte',
+			'chat/FeedSpan.svelte',
+			'chat/MessageEdit.svelte',
+			'chat/SpeakerPicker.svelte',
+			'chat/Composer.svelte',
+		].map((file) => styleOf(read(file))),
+		read('chat/timeChip.css'),
+	].join('\n');
 	const decl = (selector: string, prop: string) =>
 		declarations(css).find((d) => d.selector === selector && d.prop === prop)?.value;
 

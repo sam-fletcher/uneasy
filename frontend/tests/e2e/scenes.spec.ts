@@ -454,7 +454,8 @@ test('claiming in chat: the speaker list offers the peers nobody plays; the pick
 	await allAtLeast44(option);
 	await option.click();
 
-	// The box now speaks as him; the feed says so, with the scene's mark and the log's names.
+	// The list shuts, and the box now speaks as him; the feed says so, with the scene's mark and the log's names.
+	await expect(bobChat.getByRole('listbox')).toHaveCount(0);
 	await expect(speakingAs(bobChat)).toHaveAccessibleName('Speaking as Captain Vell');
 	const claimed = bobChat.locator('.log[data-code="scene.peer_claimed"]');
 	await expect(claimed).toHaveCount(1, { timeout: 10_000 });
@@ -469,6 +470,39 @@ test('claiming in chat: the speaker list offers the peers nobody plays; the pick
 	await expect(details(bob.page).getByText('Played by you')).toHaveCount(2);
 	// (His Play pane is behind Chat, where a lookup by role finds nothing whatever is there.)
 	await expect(details(bob.page).locator('button', { hasText: 'Claim a character' })).toHaveCount(0);
+});
+
+test('claiming in chat: a message sent before the peer list catches up is spoken as the claimed peer', async ({
+	browser,
+}) => {
+	const t = await setUp(browser);
+	const { bob } = t;
+	const { vell } = await startScene(t);
+	// From the tap on, bob's tab hears nothing over its socket, as when the server's answer to the claim
+	// beats the update that changes the scene's peer list.
+	let hears = true;
+	await bob.page.routeWebSocket(/\/ws(\?.*)?$/, (socket) => {
+		const server = socket.connectToServer();
+		server.onMessage((m) => {
+			if (hears) socket.send(m);
+		});
+	});
+	await visitTable(bob.page, t.gameID);
+	await openPane(bob.page, 'Chat');
+	const chat = chatOf(bob.page);
+
+	await speakingAs(chat).click();
+	const option = chat.locator('.persona-menu').getByRole('option', { name: /Captain Vell/ });
+	await expect(option).toBeVisible();
+	hears = false;
+	await option.click();
+	await expect(speakingAs(chat)).toHaveAccessibleName('Speaking as Captain Vell');
+
+	const box = chat.getByRole('textbox', { name: 'Message' });
+	await box.fill('Steady on.');
+	const sent = bob.page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith(`/${t.gameID}/posts`));
+	await box.press('Enter');
+	expect((await sent).postDataJSON().speaking_as_asset_id).toBe(vell.id);
 });
 
 test('claiming in chat: when two players claim the same peer, the one who loses sees why and their box stays as it was', async ({

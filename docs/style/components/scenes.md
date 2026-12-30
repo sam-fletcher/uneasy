@@ -69,7 +69,7 @@ scene"), so neither draws one.
   first words (16px, no speaker, no mark; drawn only here, from the `scene.started` post), then
   "With …" and the posts. A scene with no situation has the same card and no opening; an old
   scene's stored prompt keeps the place it always had under the card.
-- **A peer is claimed in the speaker list** (`ChatPanel.svelte`): the list gains a part headed
+- **A peer is claimed in the speaker list** (`chat/SpeakerPicker.svelte`): the list gains a part headed
   CLAIM AND SPEAK AS holding the peers nobody plays (not shown to the focus player, who can't
   claim). A pick claims at once and switches the box to that peer; nothing changes before the
   server says yes, and a refusal shows as the chat's error line.

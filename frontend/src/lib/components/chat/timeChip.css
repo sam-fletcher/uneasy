@@ -1,0 +1,82 @@
+/* The time over a feed row, one recipe for log lines (chat/LogEntry) and messages. `.panel` scopes
+   it to the chat, and keeps each rule as strong as it was as a component's own style. */
+
+/* Timestamp diet (hierarchy-plan S1): per-line times are metadata, not
+   content — hidden until hover (pointer devices) or tap (one row at a
+   time; `show-time` from revealedTimeID), with the full date in the
+   row's `title`.
+
+   Shown, a time is a small chip raised over the row's top-right edge (owner,
+   2026-12-12). It takes no room, so nothing reflows, and it stands on the row
+   above, never on its own row's words. One recipe for every row; a message's
+   chip also holds its "⋯". */
+.panel .log,
+.panel .ranking-headline {
+	position: relative;
+}
+.panel .time-chip {
+	position: absolute;
+	right: 0;
+	bottom: 100%;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	min-height: var(--space-5);
+	padding: 0 var(--space-2);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-chip);
+	background: var(--color-surface);
+	font-size: var(--text-label);
+	color: var(--color-text-faint);
+	white-space: nowrap;
+}
+/* Hidden: the chip is clipped to nothing, so it is unseen and can't be pressed (it
+   lies over the row above, whose words may be a name), yet Tab still reaches the "⋯".
+   Its time is hidden from a screen reader too. */
+.panel .time-chip {
+	clip-path: inset(50%);
+}
+.panel .log-time,
+.panel .msg-time {
+	visibility: hidden;
+}
+/* A mouse leaves the row on its way up to the "⋯", so a chip outstays the hover a
+   moment. Over the chip is over the row again, and it stays. From the keyboard only the "⋯"
+   raises it: a name in the words takes focus too, and the chip would cover the row above. */
+@media (hover: hover) {
+	.panel .time-chip,
+	.panel .msg-time {
+		transition:
+			clip-path 0s linear 300ms,
+			visibility 0s linear 300ms;
+	}
+	.panel .message:hover .msg-chip,
+	.panel .message:hover .msg-time,
+	.panel .message:has(:where(.msg-more):focus-visible) .msg-chip,
+	.panel .message:has(:where(.msg-more):focus-visible) .msg-time,
+	.panel .log:hover .log-time,
+	.panel .ranking-group:hover .log-time {
+		/* Past the chip's top, for the "⋯"'s tap area above it. */
+		clip-path: inset(calc(-1 * var(--size-tap)) 0 0);
+		visibility: visible;
+		transition-delay: 0s;
+	}
+}
+.panel .message.show-time .msg-chip,
+.panel .message.show-time .msg-time,
+.panel .log.show-time .log-time {
+	clip-path: inset(calc(-1 * var(--size-tap)) 0 0);
+	visibility: visible;
+	transition-delay: 0s;
+}
+/* Nothing here moves: the 300ms only lets a chip outstay the hover, so it stays as it is for a
+   player who asks for less motion (lib/reducedMotionGuard wants it said). */
+@media (prefers-reduced-motion: reduce) and (hover: hover) {
+	.panel .time-chip,
+	.panel .msg-time {
+		transition:
+			clip-path 0s linear 300ms,
+			visibility 0s linear 300ms;
+	}
+}
