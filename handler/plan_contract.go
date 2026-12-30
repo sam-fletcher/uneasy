@@ -253,6 +253,14 @@ type NestedPlanHost interface {
 	SuspendedByNested(plan *dbgen.Plan, plans []dbgen.Plan) bool
 }
 
+// LateResolvingLine is an optional PlanHandler capability for a plan whose "is
+// resolving" line can be posted after it starts, or not at all. ResolvingAnchor names
+// where the record lands for it meanwhile, and returns pgx.ErrNoRows for a plan with
+// no such place (the answer for any plan without this capability).
+type LateResolvingLine interface {
+	ResolvingAnchor(ctx context.Context, q *dbgen.Queries, gameID int64, plan *dbgen.Plan) (int64, error)
+}
+
 // Per-player submission-state convention (read before adding a plan sub-flow).
 //
 // When a plan's resolution waits on one or more players to each submit

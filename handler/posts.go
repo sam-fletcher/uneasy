@@ -403,7 +403,7 @@ func UpdateReadMarker(s *db.Store) http.HandlerFunc {
 //     code, since which line a round opens on is the server's to know.
 //
 // Nothing to land on is a 404 in both. A counter-propaganda with no "is
-// resolving" line yet lands on its parent's line (spCounterAnchor).
+// resolving" line yet lands on its parent's line (spHandler.ResolvingAnchor).
 //
 // The answer is {post_id}. With window=1 it is also the window ?around=<post_id>
 // gives (the same fields, at the default size), so a jump makes one trip to the
@@ -494,7 +494,7 @@ func postAnchorLookup(
 			})
 			// A counter-propaganda resolves before it has the line saying so.
 			if code == "plan.resolving" && errors.Is(err, pgx.ErrNoRows) {
-				return spCounterAnchor(ctx, q, gameID, planID)
+				return lateResolvingAnchor(ctx, q, gameID, planID)
 			}
 			return id, err
 		}, ""
@@ -1315,4 +1315,19 @@ func broadcastSystemPost(ctx context.Context, manager *hub.Manager, gameID int64
 	if h, ok := manager.Get(gameID); ok {
 		h.SendEvent(ctx, model.EventScenePostCreated, model.ScenePostCreatedPayload{Post: post})
 	}
+}
+
+// lateResolvingAnchor is where the record lands for a plan with no "is resolving" line
+// yet (LateResolvingLine). pgx.ErrNoRows when the plan has nowhere else to land.
+func lateResolvingAnchor(ctx context.Context, q *dbgen.Queries, gameID, planID int64) (int64, error) {
+	plan, err := q.GetPlanByID(ctx, planID)
+	if err != nil {
+		return 0, err
+	}
+	if h, ok := GetHandler(plan.PlanType); ok {
+		if late, has := h.(LateResolvingLine); has {
+			return late.ResolvingAnchor(ctx, q, gameID, &plan)
+		}
+	}
+	return 0, pgx.ErrNoRows
 }
