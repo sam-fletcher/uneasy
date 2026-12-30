@@ -99,7 +99,6 @@
 	import PublicRecord from '#lib/components/PublicRecord.svelte';
 	import TableTitleBar from '#lib/components/table/TableTitleBar.svelte';
 	import PlayerRow from '#lib/components/table/PlayerRow.svelte';
-	import { createMuteMarks } from '#lib/notifications/muteMarks.js';
 	import ShellColumn from '#lib/components/table/ShellColumn.svelte';
 	import PaneName from '#lib/components/table/PaneName.svelte';
 	import PaneTabs from '#lib/components/table/PaneTabs.svelte';
@@ -128,8 +127,7 @@
 	import ChatPanel from '#lib/components/ChatPanel.svelte';
 	import { createRollsSeen } from '#lib/roll/rollsSeen.svelte.js';
 	import { openHelp } from '#lib/sheets/helpPanel.svelte.js';
-	import type { WaitingOnState } from '#lib/table/waitingOn.js';
-	import { stepHeading } from '#lib/table/stepHeading.js';
+	import { createWaiting } from '#lib/table/waiting.svelte.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import { tableTitle } from '#lib/table/tableTitle.js';
 	import { createPrologueTable } from '#lib/prologue/table.svelte.js';
@@ -349,10 +347,6 @@
 		return null;
 	});
 
-	// Each phase view writes its WaitingOnState here; the page renders the
-	// bar from this single source. Lobby has no phase-view component, so
-	// the page computes its lobby state inline below.
-	let waitingOn = $state<WaitingOnState>({ waitees: [] });
 	// True while PrologueView draws a copy of another player's screen: the step heading fades with it.
 	let prologueCopy = $state(false);
 	// The open round while the Prologue's claims are open, for the retinue: its "+" on a card asset keeps
@@ -372,59 +366,15 @@
 	let copy = $state<CopyPresence>('off');
 	// This device's push state, kept current for the whole page, so the row is drawn in the copy's own frame.
 	const push = trackPushState();
-	// The lobby's heading is "Gather the table" while a seat is empty and then
-	// "Start the Prologue" (the owner's wording, Round 8). Only the facilitator can
-	// start, so the second is theirs to do and everyone else's to watch.
-	const lobbyWaitingOn = $derived.by<WaitingOnState>(() => {
-		if (!game || game.phase !== 'lobby') return { waitees: [] };
-		if (players.length < 2) {
-			const need = 2 - players.length;
-			return {
-				waitees: [{ kind: 'label', text: `${need} more player${need === 1 ? '' : 's'}` }],
-				stepLabel: 'gather the table',
-			};
-		}
-		const facilitator = players.find((p) => p.is_facilitator);
-		return {
-			waitees: facilitator ? [{ kind: 'player', playerID: facilitator.id }] : [],
-			stepLabel: 'start the Prologue',
-		};
+	// Who the game is waiting on, and what follows from it (#lib/table/waiting). Made here, so its
+	// effects keep their place among the page's.
+	const waiting = createWaiting({
+		game: () => game,
+		players: () => players,
+		viewerID: () => currentPlayerID,
+		activity: () => playerActivity,
+		setActivity: (next) => (playerActivity = next),
 	});
-	// The end waits on no one, so it has no who-line: the heading names what the
-	// screen shows (`alone`, lib/table/stepHeading.ts).
-	$effect(() => {
-		if (game?.phase === 'lobby') waitingOn = lobbyWaitingOn;
-		else if (game?.phase === 'ended') waitingOn = { waitees: [], stepLabel: 'final standings', alone: true };
-	});
-
-	// The open step's heading for the phases that don't draw it themselves.
-	const phaseHeading = $derived(stepHeading(waitingOn, currentPlayerID, players));
-
-	// Every player the game is currently waiting on — drives the clock on the
-	// player row's chips, and whether Play's badge is lit. Derived from
-	// `waitingOn`, NOT blockingPlayerID: the latter is phase-specific and
-	// single-player, while a row can be waiting on several people at once (see
-	// waitingOn.ts / ResolvingWaitees). Sharing the bar's source is the point —
-	// the clock and the open step's heading can never disagree.
-	//   'everyone' marks everyone: going dark there would read as "not you".
-	//   'label' waitees (e.g. "facilitator to start") name no player → mark none.
-	const waitingPlayerIDs = $derived.by<Set<number>>(() => {
-		const ws = waitingOn.waitees;
-		if (ws.some((w) => w.kind === 'everyone')) return new Set(players.map((p) => p.id));
-		return new Set(ws.flatMap((w) => (w.kind === 'player' ? [w.playerID] : [])));
-	});
-	// Who the chips and Play's dot named as a roll's dice began to fall, kept until they land: the
-	// list as it is now would tell the answer first (#lib/roll/rollSheet). null the rest of the time.
-	let heldWaiting = $state.raw<Set<number> | null>(null);
-	const shownWaiting = $derived(heldWaiting ?? waitingPlayerIDs);
-	// Who has muted the table, or every table. It comes with a full load only, so a player who
-	// stops being waited on has their mark dropped here (lib/notifications/muteMarks.ts).
-	const muteMarks = createMuteMarks();
-	$effect(() => {
-		const ids = shownWaiting;
-		untrack(() => (playerActivity = muteMarks.waiting(ids, playerActivity)));
-	});
-	const mutedPlayerIDs = $derived(new Set(playerActivity.filter((a) => a.reminder_muted).map((a) => a.player_id)));
 	const tonesLocked = $derived(
 		game != null && (game.phase === 'main_event' || game.phase === 'shake_up' || game.phase === 'ended'),
 	);
@@ -491,7 +441,6 @@
 	// on Play means it is YOUR move (the clocks on the player row already say whose
 	// move it is for everyone else); the blue dot means something new since you
 	// last had that pane on screen. Neither carries a count.
-	const isMyMove = $derived(currentPlayerID != null && waitingPlayerIDs.has(currentPlayerID));
 	const hasUnreadChat = $derived(countUnread(chatFeed.posts, chatFeed.lastReadPostID, currentPlayerID) > 0);
 	// An unread message that pings me turns the Chat dot red (hasUnreadMention).
 	const hasUnreadChatMention = $derived(hasUnreadMention(chatFeed.posts, chatFeed.lastReadPostID, currentPlayerID));
@@ -519,10 +468,7 @@
 			closeListedSheets();
 			closePeek();
 		},
-		holdClocks: () => {
-			heldWaiting = untrack(() => waitingPlayerIDs);
-			return () => (heldWaiting = null);
-		},
+		holdClocks: waiting.holdClocks,
 	});
 	// Nothing moves behind the roll's sheet (DECISIONS "Motion", "Right after your own move"). `pre`,
 	// so the change that raises the sheet can't move what is about to be under it.
@@ -559,7 +505,7 @@
 		paneMarksFor({
 			lawsNew: dots.lawsNew,
 			rumorsNew: dots.rumorsNew,
-			yourMove: heldWaiting == null ? isMyMove : currentPlayerID != null && heldWaiting.has(currentPlayerID),
+			yourMove: waiting.yourMove,
 			unreadChat: hasUnreadChat,
 			unreadMention: hasUnreadChatMention,
 			unsent: hasUnsentChat,
@@ -1138,7 +1084,7 @@
 			const landAssets = startListRead(wsCtx, 'assets');
 			const landSecrets = startListRead(wsCtx, 'secrets');
 			const landEditable = startEditableRead(wsCtx);
-			const activitySent = muteMarks.loadSent();
+			const activitySent = waiting.muteMarks.loadSent();
 			const [data, assetData, secretData] = await Promise.all([
 				getGameState(gameID),
 				listAssets(gameID),
@@ -1198,7 +1144,7 @@
 			// Assign-only: the payload is best-effort server-side, and a resync
 			// that lost the one query shouldn't blank a header line that was
 			// already correct.
-			if (data.player_activity) playerActivity = muteMarks.settle(data.player_activity, activitySent);
+			if (data.player_activity) playerActivity = waiting.muteMarks.settle(data.player_activity, activitySent);
 			// A phase with no row state (the endgame, a row not begun) answers "none": an older resync that is
 			// still waiting must not write its row state over that.
 			if (!(data.game.phase === 'main_event' && data.game.current_row > 0)) resyncOrder.landNoRow(ticket);
@@ -1539,8 +1485,8 @@
 	<PlayerRow
 		{players}
 		{currentPlayerID}
-		waitingPlayerIDs={shownWaiting}
-		{mutedPlayerIDs}
+		waitingPlayerIDs={waiting.shown}
+		mutedPlayerIDs={waiting.mutedPlayerIDs}
 		{atRiskByPlayer}
 		{newByPlayer}
 		settled={tableSettled}
@@ -1633,16 +1579,16 @@
 			>
 				<!-- The first line of the play area: for a viewer looking at a copy on a device that won't get
 				     a push, one row to fix it. Outside every copy, so it is never faded (WatcherPingRow). -->
-				{#if pingRowVisible({ copy, yourMove: phaseHeading?.yours ?? false, pushState: push.current })}
+				{#if pingRowVisible({ copy, yourMove: waiting.heading?.yours ?? false, pushState: push.current })}
 					<WatcherPingRow inset={game?.phase === 'main_event' ? 'main_event' : 'phase'} />
 				{/if}
 				{#if !loading && game}
 					<!-- The main event draws the open step's heading itself, at the top of
 					     the step. The other phases haven't moved onto steps yet, so until
 					     each does the page states the same ask above it. -->
-					{#if game.phase !== 'main_event' && phaseHeading}
+					{#if game.phase !== 'main_event' && waiting.heading}
 						<!-- The heading is part of a phase's copy and fades only while that view is drawing one
-						     (`prologueCopy`, `shakeUpCopy`: each view publishes it). `phaseHeading.watching` is
+						     (`prologueCopy`, `shakeUpCopy`: each view publishes it). `waiting.heading.watching` is
 						     also true for a Prologue player who is done but can still undo it, while their own
 						     claim is still landing (the modal is open or its reply is being applied), and for a
 						     Shake-Up reactor who has picked; all of those keep their own screen and so their own
@@ -1652,7 +1598,7 @@
 								data-watching={(game.phase === 'shake_up' && shakeUpCopy) ||
 									(game.phase === 'prologue' && prologueCopy)}
 							>
-								<StepHeading heading={phaseHeading} />
+								<StepHeading heading={waiting.heading} />
 							</div>
 						</div>
 					{/if}
@@ -1687,7 +1633,7 @@
 							{players}
 							{members}
 							{currentPlayerID}
-							{waitingPlayerIDs}
+							waitingPlayerIDs={waiting.playerIDs}
 							{isFacilitator}
 							{vapidPublicKey}
 							bind:accountOn={accountNotificationsOn}
@@ -1705,7 +1651,7 @@
 							bind:rankings
 							bind:assets
 							{currentPlayerID}
-							bind:waitingOn
+							bind:waitingOn={waiting.on}
 							bind:watchingCopy={prologueCopy}
 							{laws}
 							{rumors}
@@ -1752,7 +1698,7 @@
 							{newSteps}
 							onSceneRefresh={refreshActiveScene}
 							onOpenChat={openChat}
-							bind:waitingOn
+							bind:waitingOn={waiting.on}
 						/>
 
 						<!-- ── Shake-Up ───────────────────────────────────────────────────────── -->
@@ -1767,7 +1713,7 @@
 							bind:activeRoll
 							bind:activeRollDice
 							bind:activeRollParticipants
-							bind:waitingOn
+							bind:waitingOn={waiting.on}
 							bind:watchingCopy={shakeUpCopy}
 						/>
 
@@ -1858,10 +1804,10 @@
 		{assets}
 		{rankings}
 		viewerID={currentPlayerID}
-		step={phaseHeading
+		step={waiting.heading
 			? {
-					label: phaseHeading.label,
-					yours: phaseHeading.yours,
+					label: waiting.heading.label,
+					yours: waiting.heading.yours,
 					planID: rowState?.plan_id ?? null,
 					spendingIn: game?.phase === 'shake_up' && game.shake_up_step === 2 ? game.shake_up_category : null,
 				}
@@ -1881,7 +1827,7 @@
 				{rankings}
 				viewerPlayerId={currentPlayerID}
 				focusPlayerId={blockingPlayerID}
-				isWaitedOn={shownWaiting.has(retinueOpenForPlayer)}
+				isWaitedOn={waiting.shown.has(retinueOpenForPlayer)}
 				{rowState}
 				assetNews={assetNews.visible}
 				onCardSeen={(assetID) => assetNews.markCard(assetID)}
