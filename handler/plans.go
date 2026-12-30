@@ -475,13 +475,11 @@ func PreparePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		// Reject duel_type early so we don't open a transaction for an
-		// avoidable validation failure.
-		if body.PlanType == model.PlanProposeDuel {
-			if msg := pduelDuelTypeError(body.DuelType); msg != "" {
-				respondErr(w, http.StatusBadRequest, msg)
-				return
-			}
+		// Refused early so we don't open a transaction for an avoidable
+		// validation failure (PrepRequestChecker).
+		if msg := prepRequestError(&body); msg != "" {
+			respondErr(w, http.StatusBadRequest, msg)
+			return
 		}
 
 		meta := validation.Meta
@@ -537,6 +535,17 @@ func PreparePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 		respond(w, http.StatusCreated, resp)
 	}
+}
+
+// prepRequestError is the plan's own last refusal of a prepare request
+// (PrepRequestChecker), or "".
+func prepRequestError(body *PreparePlanRequest) string {
+	if h, ok := GetHandler(body.PlanType); ok {
+		if c, checks := h.(PrepRequestChecker); checks {
+			return c.CheckPrepRequest(body)
+		}
+	}
+	return ""
 }
 
 // announcePreparation tells the table of a preparation, inside its transaction (tx):

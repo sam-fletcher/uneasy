@@ -929,3 +929,8 @@ func (pduelHandler) AfterResolved(ctx context.Context, q *dbgen.Queries, manager
 			"duel_plan_id", plan.ID, "err", err)
 	}
 }
+
+// CheckPrepRequest implements PrepRequestChecker.
+func (pduelHandler) CheckPrepRequest(body *PreparePlanRequest) string {
+	return pduelDuelTypeError(body.DuelType)
+}

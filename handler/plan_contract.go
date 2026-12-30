@@ -279,6 +279,14 @@ type DelayRevealPlan interface {
 	ApplyDelayResult(ctx context.Context, tx *PlanDeps, planID int64, resultDelay int16) error
 }
 
+// PrepRequestChecker is an optional PlanHandler capability for a last check of the
+// prepare request, made after ValidatePreparation and the turn-end gate, so their
+// refusals win, and before the preparation's transaction. Return a user-facing
+// message (400), or "".
+type PrepRequestChecker interface {
+	CheckPrepRequest(body *PreparePlanRequest) string
+}
+
 // Per-player submission-state convention (read before adding a plan sub-flow).
 //
 // When a plan's resolution waits on one or more players to each submit
