@@ -133,6 +133,19 @@ alone computes the totals and the order and sends them, the database stores each
 The tests of the rule score by `game/testdata/prologue_points_values.json`, a fixed copy, so a tweak
 does not touch them.
 
+## Code health
+
+```bash
+make health
+```
+
+One screen on where the code is growing or getting harder to work in: the
+growing files, copied and complicated frontend code, linter exceptions and the
+tracker's recurring causes, against 30 days of git history. It is a report to
+pick a refactor from, not a check: nothing in it fails a build. The coordinator
+looks about monthly, and `make tracker` marks a look that is over 30 days old
+(the `coordinate` skill).
+
 ## Project layout
 
 ```
