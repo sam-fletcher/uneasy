@@ -4,6 +4,7 @@
 	import '#lib/components/shared/statusText.css';
 	import { goto, preloadCode } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { leaveWithin } from '#lib/boot/leaveWithin.js';
 	import { patchProfileSnapshot, readProfileSnapshot, writeProfileSnapshot } from '#lib/sync/pageCache.js';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import {
@@ -420,8 +421,10 @@
 			void loadPasskeys();
 			const acct = await withTimeout(getMe());
 			if (!acct) {
-				void goto(resolve('/'));
-				/* navigation: nothing follows it */ return;
+				// Awaited, so the page is still loading until it is left. Given up on, it counts
+				// as a failed load, so a Retry keeps "Loading…" and not the title.
+				if (!(await leaveWithin(goto(resolve('/'))))) loadError = 'Could not load your profile.';
+				return;
 			}
 			applyAccount(acct);
 			const res = await tablesPromise;
@@ -829,7 +832,8 @@
 </script>
 
 {#if loading}
-	<p class="muted-text">Loading…</p>
+	<!-- The loading title stands for it (app.html), except on a Retry, beside a failure. -->
+	<p class="muted-text" data-page-loading={loadError ? undefined : ''}>Loading…</p>
 {:else if !me}
 	<div class="load-error">
 		<ErrorText message={loadError || 'Could not load your profile.'} />

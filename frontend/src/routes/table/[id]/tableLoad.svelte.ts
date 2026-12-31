@@ -49,10 +49,10 @@ export interface TableLoadDeps {
 	assetNews: Pick<AssetNewsState, 'refresh'>;
 	muteMarks: ReturnType<typeof createMuteMarks>;
 	dots: Pick<ReturnType<typeof createSeenDots>, 'landMarkers' | 'rereadSeenMarkers'>;
-	/** The visitor is signed out. */
-	signIn: () => void;
-	/** The account has no seat at this table. */
-	noSeat: () => void;
+	/** The visitor is signed out. Resolves once the page has been left, or given up on. */
+	signIn: () => Promise<unknown>;
+	/** The account has no seat at this table. Resolves as `signIn` does. */
+	noSeat: () => Promise<unknown>;
 }
 
 export function createTableLoad(deps: TableLoadDeps) {
@@ -463,7 +463,7 @@ export function createTableLoad(deps: TableLoadDeps) {
 				// the upgrade for a signed-out visitor, and without this the backoff
 				// would keep reconnecting after the redirect.
 				disconnect();
-				deps.signIn();
+				await deps.signIn();
 				return;
 			}
 			// createConnection (above) runs loadGameState on every (re)connect —
@@ -486,7 +486,7 @@ export function createTableLoad(deps: TableLoadDeps) {
 			if (!gameStateLoaded) return;
 
 			if (table.currentPlayerID === null) {
-				deps.noSeat();
+				await deps.noSeat();
 			}
 		} catch (e) {
 			loadError = e instanceof Error ? e.message : 'Could not load table.';

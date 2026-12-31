@@ -253,6 +253,9 @@ a file of its own here and a line below, rather than a section in this file.
   deck: [style/motion.md](style/motion.md).
 - **Errors** — a load or action error, where its message goes, `ErrorText`, or a
   `catch`: [style/errors.md](style/errors.md).
+- **The loading title** — a page's first "Loading…", what a redirect leaves on
+  screen, or anything added to `app.html`:
+  [style/loading-title.md](style/loading-title.md).
 
 **Components and screens** (`docs/style/components/`)
 

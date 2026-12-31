@@ -15,6 +15,7 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { leaveWithin } from '#lib/boot/leaveWithin.js';
 	import { onMount, onDestroy, untrack } from 'svelte';
 	import { getRoll } from '#lib/api/index.js';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
@@ -421,9 +422,9 @@
 		assetNews,
 		muteMarks: waiting.muteMarks,
 		dots,
-		// Navigation: nothing follows either.
-		signIn: () => void goto(resolve(`/?next=/table/${gameID}`)),
-		noSeat: () => void goto(resolve('/profile')),
+		// Each is awaited, so the page is still loading until it is left.
+		signIn: () => leaveWithin(goto(resolve(`/?next=/table/${gameID}`))),
+		noSeat: () => leaveWithin(goto(resolve('/profile'))),
 	});
 
 	// The table's one title ("Row 6 · Seek Answers", "Row 6 · Scene"). The row's
@@ -642,7 +643,7 @@
 					}}
 				>
 					{#if load.loading}
-						<div class="center-message">Loading…</div>
+						<div class="center-message" data-page-loading={load.loadError ? undefined : ''}>Loading…</div>
 
 						<!-- ── Lobby ──────────────────────────────────────────────────────────── -->
 					{:else if table.game?.phase === 'lobby'}
@@ -989,6 +990,14 @@
 		width: 1px;
 		background: var(--color-border);
 		pointer-events: none;
+	}
+
+	/* In two columns the loading title (app.html) sits across that line at some widths, so
+	   the line goes clear while the title is up, on the same terms as the page's "Loading…". */
+	:global(body:not(:has(.update-banner, .connection-notice)))
+		.panes[data-layout='two']:has([data-page-loading])
+		> :global(.shell-column[data-pane='chat'])::before {
+		background: transparent;
 	}
 
 	/* The play column's content. The open step's heading (outside the main
