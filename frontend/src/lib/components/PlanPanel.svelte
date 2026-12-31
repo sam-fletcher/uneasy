@@ -320,9 +320,9 @@
 	let section = $state<HTMLElement>();
 	const scroller = () => section?.closest<HTMLElement>('.scene-panel') ?? null;
 
-	// One correction is pending at a time. A second change settles the first before
-	// measuring. Two can land in one frame (a press in a form, then a draft before it
-	// is drawn), and the second, measured first, would scroll the first's back out.
+	// One correction is pending at a time: a second change settles the first before
+	// measuring. A precaution, so that two landing in one frame could not correct over
+	// each other; no case is known where it matters.
 	let pending: (() => void) | null = null;
 	function hold(take: () => () => void): () => void {
 		pending?.();
