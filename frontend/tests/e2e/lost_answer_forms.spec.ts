@@ -244,7 +244,7 @@ test('a preparation that landed with its answer lost leaves no form behind', asy
 	await alice.getByRole('button', { name: /^Host Festivity\b/ }).click();
 	await alice.getByRole('textbox', { name: 'The event' }).fill('A masque at the Orangery.');
 	await loseNext(alice, /prepare-plan/);
-	await alice.getByRole('button', { name: 'Prepare Host Festivity' }).click();
+	await alice.getByRole('button', { name: 'Prepare to Host Festivity' }).click();
 
 	await expectWaitingOn(alice, ['bob'], 'alice');
 	// The field, not the button: the button reads '…' while busy, which would pass for gone.

@@ -101,7 +101,7 @@ test('preparation: only the historical problem is asked, and it is required', as
 	await visitTable(alice, g.gameID);
 
 	await alice.getByText('Chronicle Histories', { exact: true }).click();
-	const prepare = alice.getByRole('button', { name: 'Prepare Chronicle Histories' });
+	const prepare = alice.getByRole('button', { name: 'Prepare to Chronicle Histories' });
 	await expect(prepare).toBeVisible();
 	await expect(prepare).toBeDisabled();
 	await expectNoHorizontalScroll(alice);

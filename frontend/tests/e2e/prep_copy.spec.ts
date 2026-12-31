@@ -66,7 +66,7 @@ test("a watcher's copy of a preparation form mirrors the preparer and never emit
 	expect(await isReadOnly(bobNotes), "the copy's box is readonly").toBe(true);
 	await expect(bobNotes).toHaveAttribute('aria-disabled', 'true');
 	const isDisabled = (p: typeof alice) =>
-		p.getByRole('button', { name: 'Prepare Exchange Courtiers' }).evaluate((e) => (e as HTMLButtonElement).disabled);
+		p.getByRole('button', { name: 'Prepare to Exchange Courtiers' }).evaluate((e) => (e as HTMLButtonElement).disabled);
 	expect(await isDisabled(alice), "the preparer's button is enabled by a full form").toBe(false);
 	expect(await isDisabled(bob), 'a copy is not natively disabled').toBe(false);
 
@@ -74,7 +74,7 @@ test("a watcher's copy of a preparation form mirrors the preparer and never emit
 	await bob.locator('.difficulty-row', { hasText: 'carol' }).click({ force: true });
 	await bobNotes.click({ force: true });
 	await bob.keyboard.type('hello', { delay: 5 });
-	const prepare = bob.getByRole('button', { name: 'Prepare Exchange Courtiers' });
+	const prepare = bob.getByRole('button', { name: 'Prepare to Exchange Courtiers' });
 	await expect(prepare).toBeVisible();
 	await prepare.click({ force: true });
 	const cardBox = bob.locator('.card', { hasText: PEER.bob }).getByRole('checkbox');

@@ -14,6 +14,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { readsAsYou } from '#lib/plans/copyContext.js';
 	import type { PlanContext } from '../types';
+	import NoRoll from '../shared/NoRoll.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import FormField from '../FormField.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
@@ -150,7 +151,7 @@
 					theirs={readOnly}
 				/>
 			</FormField>
-			<p class="choices-note muted">Talk it over with them in chat first.</p>
+			<p class="choices-note muted">You may want to talk it over with them in chat first.</p>
 		</div>
 		{#snippet ownPeerLabel()}<PlayerName {players} id={currentPlayerID} reader possessive start /> peer{/snippet}
 		<CardPicker
@@ -176,6 +177,7 @@
 				onSelect={(id) => (clPartnerPeerID = id)}
 			/>
 		{/if}
+		<NoRoll />
 		<label class="form-label">
 			<span class="form-label-text">The meeting</span>
 			<textarea
@@ -183,13 +185,13 @@
 				bind:value={prepNotes.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.NARRATIVE}
-				placeholder="Where will they meet, and what will they do there?"
+				placeholder="What will the meeting look like, in brief? A midnight ride, a masked ball, a chapel after dark?"
 				required></textarea>
 		</label>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">
 			<button class="action-btn primary" onclick={submitPrep} disabled={prepBusy || !prepSubmittable}>
-				{prepBusy ? '…' : 'Prepare Clandestinely Liaise'}
+				{prepBusy ? '…' : 'Prepare to Clandestinely Liaise'}
 			</button>
 		</div>
 	</div>

@@ -48,6 +48,19 @@ describe('DifficultyList', () => {
 		expect(text(html)).not.toContain('note 3');
 	});
 
+	it('says on a shut row what makes its number: the chip or the reason, then what the gap added', () => {
+		const gap = { change: 2, cause: { kind: 'gap', outranker: 2, outranked: 1 } };
+		const html = draw({
+			items: [
+				{ id: 2, view: { ...items[0].view, value: 6, pushes: [gap] } },
+				{ id: 3, view: { value: 6, base: 4, rank: null, pushes: [gap] }, reason: '2 peers' },
+			],
+		});
+		const rows = (html.match(/<button[\s\S]*?<\/button>/g) ?? []).map((r) => text(r).replace(/\s+/g, ' '));
+		expect(rows[0]).toMatch(/POW 2 ?\+2 ?Diff\. 6/);
+		expect(rows[1]).toMatch(/2 peers ?\+2 ?Diff\. 6/);
+	});
+
 	it('is one button per row, each closed to its chip and "Diff." and the number when nothing is chosen', () => {
 		const html = draw();
 		expect(listRowsIn(html)).toEqual([

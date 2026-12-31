@@ -130,7 +130,7 @@
 				onclick={submitPrep}
 				disabled={prepBusy || prepTargetPlayerID == null || !prepNotes.value.trim()}
 			>
-				{prepBusy ? '…' : 'Prepare Propose Duel'}
+				{prepBusy ? '…' : 'Prepare to Propose Duel'}
 			</button>
 		</div>
 	</div>

@@ -117,12 +117,12 @@ test('a preparation note survives a reload, stays on its own plan, and is forgot
 
 	// Another plan's box is another step's.
 	await row('Seek Answers').click();
-	await expect(alice.getByPlaceholder('What are you learning, and how?')).toHaveValue('');
+	await expect(alice.getByPlaceholder('What are you looking into')).toHaveValue('');
 
 	await row('Exchange Courtiers').click();
 	await alice.locator('.difficulty-row', { hasText: 'bob' }).click();
 	await alice.locator('.card', { hasText: PEER.bob }).getByRole('checkbox').click();
-	await alice.getByRole('button', { name: 'Prepare Exchange Courtiers' }).click();
+	await alice.getByRole('button', { name: 'Prepare to Exchange Courtiers' }).click();
 	await expect.poll(() => storedKeys(alice)).toEqual([]);
 });
 

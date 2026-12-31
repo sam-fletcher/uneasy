@@ -8,8 +8,12 @@
 	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { useSavedPrepText } from '#lib/savedText.svelte.js';
 	import type { PlanContext } from '../types';
+	import DifficultyPiece from '../shared/DifficultyPiece.svelte';
+	import { ownRankView } from '#lib/plans/difficulty.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { readsAsYou } from '#lib/plans/copyContext.js';
 
 	let { ctx }: { ctx: PlanContext } = $props();
 
@@ -21,6 +25,8 @@
 
 	const prepNotes = useSavedPrepText(() => ctx, 'host_festivity');
 	let prepBusy = $state(false);
+	// The preparer's own rank, on a copy as on their own form.
+	const view = $derived(ownRankView('host_festivity', ctx.currentPlayerID, ctx.rankings));
 	let prepError = $state('');
 
 	async function submitPrep() {
@@ -69,6 +75,20 @@
 <fieldset class="plan-form-fieldset">
 	<div class="plan-form">
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
+		{#if view}
+			<div class="prep-field">
+				<DifficultyPiece {view} players={ctx.players} forGuests />
+				<!-- Each guest who mars gives the host a make, each who makes a mar, so a harder roll
+				     is the host's gain (owner, 2026-12-31). A copy draws the host's name (design
+				     principle 10). -->
+				<p class="choices-note">
+					Guests roll against this, so higher is better for {#if readsAsYou(ctx, ctx.currentPlayerID)}you{:else}<PlayerName
+							players={ctx.players}
+							id={ctx.currentPlayerID}
+						/>{/if}.
+				</p>
+			</div>
+		{/if}
 		<label class="form-label">
 			<span class="form-label-text">The event</span>
 			<textarea
@@ -76,13 +96,13 @@
 				bind:value={prepNotes.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.NARRATIVE}
-				placeholder="What are you hosting?"
+				placeholder="What are you hosting? A gala, a tournament, a wedding feast, a wake?"
 				required></textarea>
 		</label>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">
 			<button class="action-btn primary" onclick={submitPrep} disabled={prepBusy || !prepNotes.value.trim()}>
-				{prepBusy ? '…' : 'Prepare Host Festivity'}
+				{prepBusy ? '…' : 'Prepare to Host Festivity'}
 			</button>
 		</div>
 	</div>

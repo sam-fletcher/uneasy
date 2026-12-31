@@ -223,10 +223,10 @@ describe("every preparation form's main button names its plan", () => {
 		['seek_answers', 'plans/seek/PrepForm.svelte'],
 		['make_war', 'plans/war/PrepForm.svelte'],
 	];
-	it('reads "Prepare <Plan>" in each of the twelve', () => {
+	it('reads "Prepare to <Plan>" in each of the twelve', () => {
 		for (const [pt, file] of FORMS) {
 			const src = readFileSync(join(__dirname, '..', 'components', file), 'utf8');
-			expect(src, file).toContain(`'Prepare ${PLAN_SHORT[pt]}'`);
+			expect(src, file).toContain(`'Prepare to ${PLAN_SHORT[pt]}'`);
 			expect(src, file).not.toContain("'Prepare Plan'");
 		}
 	});

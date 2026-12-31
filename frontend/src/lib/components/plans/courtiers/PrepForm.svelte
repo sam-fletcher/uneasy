@@ -169,7 +169,7 @@
 				onclick={submitPrep}
 				disabled={prepBusy || !ecTargetPlayerID || !ecTargetAssetID || !prepNotes.value.trim()}
 			>
-				{prepBusy ? '…' : 'Prepare Exchange Courtiers'}
+				{prepBusy ? '…' : 'Prepare to Exchange Courtiers'}
 			</button>
 			<MainCharacterNote asset={targetPeer} {players} />
 		</div>

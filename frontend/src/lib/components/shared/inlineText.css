@@ -52,9 +52,10 @@
    contrast on the gold main button, and on a choice chip the whole label
    follows the chip's states. Inheriting from the control means no caller
    passes anything down. An option card is a control too (it is a button that
-   knows whether it is picked), so it follows the same rule, and so does the war band at the top of Play (a button
-   whose whole name is the war's red). A player chip (.fixed) is the exception: it IS the
-   player, so its name keeps the colour.
+   knows whether it is picked), so a name inside its words follows the same rule, and so does the
+   war band at the top of Play (a button whose whole name is the war's red). The exception is
+   .fixed: a player chip, which IS the player, and a name alone on its own line in a choice card
+   keep the colour (owner, 2026-12-31).
 
    A chip that genuinely can't be picked is greyed out, and a greyed-out
    control is faint throughout, name AND shape. That is the .unavailable class
@@ -62,7 +63,7 @@
    a read-only mirror disables its chips too (and so does a disabled fieldset
    around a whole mirror), and a mirror is shown as it is, not faded. */
 .action-btn .player-name,
-.option-card .player-name,
+.option-card .player-name:not(.fixed),
 /* A card that can't be picked is faint throughout: its "Owned by <name>" line included. */
 .card.disabled .owner-label .player-name,
 .war-band .player-name,

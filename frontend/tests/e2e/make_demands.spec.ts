@@ -70,7 +70,7 @@ test('attaching: bob picks alices pending plan, gives a motivation, and the dema
 	const { bob } = await H.openPages(browser, f);
 
 	await bob.getByText('Make Demands', { exact: true }).click();
-	const prepare = bob.getByRole('button', { name: 'Prepare Make Demands' });
+	const prepare = bob.getByRole('button', { name: 'Prepare to Make Demands' });
 	await expect(prepare).toBeDisabled();
 
 	// Only plans that could be demanded against are offered: alice's, not bob's own.
@@ -78,8 +78,8 @@ test('attaching: bob picks alices pending plan, gives a motivation, and the dema
 	await expect(bob.locator('select')).toHaveCount(0);
 	const cards = bob.locator('.option-card');
 	await expect(cards).toHaveCount(1);
-	await expect(cards.first()).toContainText('Seek Answers by alice');
-	await expect(cards.first()).toContainText('Row 5');
+	await expect(cards.first()).toContainText('Seek Answers');
+	await expect(cards.first()).toContainText(/Row\s+5\s*alice/);
 	// Shut, it says what the demand would roll at; open, it shows the piece that explains it.
 	await expect(cards.first()).toContainText('Diff.');
 	expect((await cards.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);

@@ -94,13 +94,13 @@
 				bind:value={prepNotes.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.NARRATIVE}
-				placeholder="What role will they fill? A rival, a physician, a distant cousin?"
+				placeholder="Who will they be, at court or beyond it? A spymaster, a smuggler, a wandering prophet?"
 				required></textarea>
 		</label>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">
 			<button class="action-btn primary" onclick={submitPrep} disabled={prepBusy || !prepNotes.value.trim()}>
-				{prepBusy ? '…' : 'Prepare Make Introductions'}
+				{prepBusy ? '…' : 'Prepare to Make Introductions'}
 			</button>
 		</div>
 	</div>

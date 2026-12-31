@@ -132,6 +132,28 @@ export function viewAtStop(source: RankSource): DifficultyView {
 	return { value, base: value, rank: source, pushes: [] };
 }
 
+/** The plans whose difficulty starts from the preparer's OWN rank: the track, and the end it
+ *  fills from. Nothing picked on their forms changes it. */
+const OWN_RANK = {
+	propose_decree: { category: 'power', from: 'easy' },
+	seek_answers: { category: 'knowledge', from: 'easy' },
+	chronicle_histories: { category: 'knowledge', from: 'easy' },
+	spread_propaganda: { category: 'esteem', from: 'easy' },
+	host_festivity: { category: 'esteem', from: 'hard' },
+} as const satisfies Partial<Record<Plan['plan_type'], { category: RankingCategory; from: RankEnd }>>;
+
+/** The view those five start from. Null when the rank isn't on this client yet. Public so their
+ *  prep forms can show it before there is a plan. */
+export function ownRankView(
+	planType: keyof typeof OWN_RANK,
+	preparerID: number | null,
+	rankings: Ranking[],
+): DifficultyView | null {
+	const { category, from } = OWN_RANK[planType];
+	const rank = rankOf(rankings, category, preparerID);
+	return rank == null ? null : viewAtStop({ playerID: preparerID, category, rank, from });
+}
+
 /** Add what moves a view, one push at a time: each reads what it actually moved the (clamped)
  *  difficulty by, and one that moved nothing is dropped. */
 function pushed(view: DifficultyView, add: { delta: number; cause: PushCause }[]): DifficultyView {
@@ -204,24 +226,14 @@ function formula(plan: Plan, env: DifficultyEnv, opts: DifficultyOpts): Difficul
 	switch (plan.plan_type) {
 		case 'seek_answers':
 		case 'spread_propaganda':
-		case 'propose_decree': {
-			const category: RankingCategory =
-				plan.plan_type === 'seek_answers' ? 'knowledge' : plan.plan_type === 'spread_propaganda' ? 'esteem' : 'power';
-			const rank = rankOf(rankings, category, plan.preparer_id);
-			if (rank == null) return null;
-			return viewAtStop({ playerID: plan.preparer_id, category, rank, from: 'easy' });
-		}
+		case 'propose_decree':
+		case 'host_festivity':
+			return ownRankView(plan.plan_type, plan.preparer_id, rankings);
 
 		case 'exchange_courtiers':
 		case 'propose_duel': {
 			const source = targetPlayerRank(plan.plan_type, plan.target_player_id, rankings);
 			return source && viewAtStop(source);
-		}
-
-		case 'host_festivity': {
-			const rank = rankOf(rankings, 'esteem', plan.preparer_id);
-			if (rank == null) return null;
-			return viewAtStop({ playerID: plan.preparer_id, category: 'esteem', rank, from: 'hard' });
 		}
 
 		case 'spread_rumors': {
@@ -234,11 +246,10 @@ function formula(plan: Plan, env: DifficultyEnv, opts: DifficultyOpts): Difficul
 		case 'chronicle_histories': {
 			// The HIGHER of the knowledge rank and the artifacts invoked, not their sum: the
 			// invocations only count once they pass the rank, so the push is the excess.
-			const rank = rankOf(rankings, 'knowledge', plan.preparer_id);
-			if (rank == null) return null;
+			const base = ownRankView(plan.plan_type, plan.preparer_id, rankings);
+			if (base == null) return null;
 			const invoked =
 				opts.invokedCount ?? (parseResolutionData(plan).chronicle_histories?.invoked_artifact_ids ?? []).length;
-			const base = viewAtStop({ playerID: plan.preparer_id, category: 'knowledge', rank, from: 'easy' });
 			return pushed(base, [{ delta: Math.max(invoked - base.value, 0), cause: { kind: 'artifacts' } }]);
 		}
 

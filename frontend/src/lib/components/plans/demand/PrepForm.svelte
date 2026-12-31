@@ -8,14 +8,15 @@
 	import { preparePlan } from '#lib/api/index.js';
 	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { useSavedPrepText } from '#lib/savedText.svelte.js';
-	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import DifficultyList from '../DifficultyList.svelte';
 	import { demandPreview } from '#lib/plans/difficulty.js';
+	import { parseMakeIntroductionsData } from '#lib/plans/resolutionData/make_introductions.js';
 	import { readerOf } from '#lib/plans/copyContext.js';
 	import FormField from '../FormField.svelte';
 	import { PLAN_SHORT, demandedPlanIDs } from '../shared';
 	import type { PlanContext } from '../types';
+	import type { Plan } from '#lib/api/index.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
 	let { ctx }: { ctx: PlanContext } = $props();
@@ -79,10 +80,21 @@
 				id: p.id,
 				view,
 				subtitle: `Row ${p.row_number}`,
+				by: p.preparer_id,
+				reason: noRankReason(p),
 				note: unexplained ? 'This plan has no roll of its own' : undefined,
 			};
 		}),
 	);
+
+	// The two targets no rank sets (owner, 2026-12-31). A plan with no peers recorded counts as
+	// one, as the server does.
+	function noRankReason(p: Plan): string | undefined {
+		if (p.plan_type === 'clandestinely_liaise') return 'No roll';
+		if (p.plan_type !== 'make_introductions') return undefined;
+		const peers = Math.max(parseMakeIntroductionsData(p).peer_count ?? 0, 1);
+		return `${peers} ${peers === 1 ? 'peer' : 'peers'}`;
+	}
 
 	let targetPlanID = $state<number | null>(null);
 	const prepNotes = useSavedPrepText(() => ctx, 'make_demands');
@@ -169,10 +181,7 @@
 				>
 					{#snippet title(id)}
 						{const plan = $derived(targetablePlans.find((p) => p.id === id))}
-						<!-- One span, so the row's flex gap doesn't add to the space before the name. -->
-						{#if plan}<span>
-								{PLAN_SHORT[plan.plan_type] ?? plan.plan_type} by <PlayerName {players} id={plan.preparer_id} />
-							</span>{/if}
+						{#if plan}<span>{PLAN_SHORT[plan.plan_type] ?? plan.plan_type}</span>{/if}
 					{/snippet}
 				</DifficultyList>
 			</FormField>
@@ -184,7 +193,7 @@
 					bind:value={prepNotes.value}
 					class="form-textarea"
 					maxlength={TEXT_LIMITS.NARRATIVE}
-					placeholder="Why are you getting involved? To help, to hinder, to profit?"
+					placeholder="Why are you getting involved? To hinder, to profit, to settle a score?"
 					required></textarea>
 			</label>
 
@@ -195,7 +204,7 @@
 					onclick={submitPrep}
 					disabled={prepBusy || targetPlanID == null || !prepNotes.value.trim()}
 				>
-					{prepBusy ? '…' : 'Prepare Make Demands'}
+					{prepBusy ? '…' : 'Prepare to Make Demands'}
 				</button>
 			</div>
 		{/if}

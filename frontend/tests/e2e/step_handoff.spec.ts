@@ -1310,7 +1310,7 @@ test('a war declared: the preparing, then the sides, then the vote, at every sea
 	}
 	for (const n of SEATS) await animationsDone(pages[n]);
 	for (const n of SEATS) await recordFrames(pages[n]);
-	await alice.getByRole('button', { name: 'Prepare Make War' }).click();
+	await alice.getByRole('button', { name: 'Prepare to Make War' }).click();
 	for (const n of SEATS) await expect(pages[n].locator('.war-area .face-row')).toBeVisible({ timeout: 15_000 });
 
 	for (const n of SEATS) {

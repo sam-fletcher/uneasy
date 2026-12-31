@@ -226,7 +226,8 @@ players.
   and for the brighter step a warning border takes when its element is
   interactive.
 - **green** (`--color-success`): it worked (Make, success), or someone's online.
-- **blue** (`--color-highlight`, `--color-info`): something to gain, or
+- **blue** (`--color-highlight`, `--color-info`): something to gain (a difficulty that others roll
+  against included, `DifficultyPiece`'s `forGuests`), or
   information. In the Prologue, a take, always beside its word: "Takes" in the tile picker,
   "Took" in a claim in the chat.
 

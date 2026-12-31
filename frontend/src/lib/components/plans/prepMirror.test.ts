@@ -73,10 +73,13 @@ const playerChips = (html: string) => {
 
 /** The target plans of a Make Demands prep form: one difficulty row each, as [title, row line]. */
 const targetOptions = (html: string) =>
-	(html.match(/<button\b[^>]*class="[^"]*\bdifficulty-row\b[\s\S]*?<\/button>/g) ?? []).map((row) => [
-		text(row.match(/class="row-title[^"]*">([\s\S]*?)<\/span>(?=\s*<span class="row-subtitle)/)?.[1] ?? ''),
-		text(row.match(/class="row-subtitle[^"]*">([\s\S]*?)<\/span>/)?.[1] ?? ''),
-	]);
+	(html.match(/<button\b[^>]*class="[^"]*\bdifficulty-row\b[\s\S]*?<\/button>/g) ?? []).map((row) => {
+		const [head, line = ''] = row.split(/<span class="row-subtitle[^"]*">/);
+		return [
+			text(head.slice(head.indexOf('class="row-title')).replace(/^[^>]*>/, '')).trim(),
+			text(line).replace(/\s+/g, ' ').trim(),
+		];
+	});
 
 describe('Exchange Courtiers: the target list', () => {
 	const DRAFT = { target_player_id: TARGET, target_asset_id: 11, notes: 'x' };
@@ -178,23 +181,21 @@ describe('Make War: the enemy chips', () => {
 
 describe("Spread Rumors: a watcher never sees the rumor's text as it is typed", () => {
 	// The preparer's draft is read by the whole table, and a rumor's text may become a secret
-	// (the box can be ticked after it is typed), so the draft never carries it. A watcher's
-	// copy draws the box empty, kept secret or not. This covers the markup before any effect
+	// (the other chip can be tapped after it is typed), so the draft never carries it. A watcher's
+	// copy draws the box empty. This covers the markup before any effect
 	// only: svelte/server runs none, so it would not catch a form that copied words out of a
 	// draft. What keeps them from a watcher is that no draft carries them, pinned in
 	// lib/plans/prepDraft.test.ts and spread_rumors_secret_draft.spec.ts.
 	const render_ = (seat: number, draft: Record<string, unknown> | null) =>
 		render(RumorsForm, { props: { ctx: ctxFor(seat, draft) } }).body;
 
-	it.each([
-		['kept secret', true],
-		['open', false],
-	])('draws an empty box and no sentence of its own when the rumor is %s', (_, secret) => {
-		const html = render_(BYSTANDER, { keep_secret: secret, notes: 'SECRETWORDS' });
-		expect(html).toMatch(/<textarea[^>]*><\/textarea>/);
+	it('draws the preparer’s own form, no box at "At the roll", and no sentence of its own', () => {
+		const html = render_(BYSTANDER, { keep_secret: true, notes: 'SECRETWORDS' });
+		expect(html).not.toContain('<textarea');
 		expect(html).not.toContain('SECRETWORDS');
 		expect(text(html)).not.toContain('is preparing');
 		expect(text(html)).not.toContain('Kept secret');
+		expect(text(html)).toContain('At the roll');
 		// The same words as the preparer's own form.
 		expect(text(html)).toBe(text(render_(PREPARER, null)));
 	});
@@ -206,8 +207,8 @@ describe('Make Demands: the target plans', () => {
 
 	it("the preparer's own target list is everyone's plans but their own", () => {
 		expect(targetOptions(render_(PREPARER))).toEqual([
-			['Spread Propaganda by bob', 'Row 5'],
-			['Chronicle Histories by carol', 'Row 8'],
+			['Spread Propaganda', 'Row 5 bob'],
+			['Chronicle Histories', 'Row 8 carol'],
 		]);
 	});
 
@@ -225,8 +226,8 @@ describe('Make Demands: the target plans', () => {
 	])("a watcher, %s, is shown the preparer's list: everyone's plans but alice's", (_, seat) => {
 		const options = targetOptions(render_(seat));
 		expect(options).toEqual([
-			['Spread Propaganda by bob', 'Row 5'],
-			['Chronicle Histories by carol', 'Row 8'],
+			['Spread Propaganda', 'Row 5 bob'],
+			['Chronicle Histories', 'Row 8 carol'],
 		]);
 		expect(options.some(([title]) => title.startsWith('Seek Answers'))).toBe(false);
 	});

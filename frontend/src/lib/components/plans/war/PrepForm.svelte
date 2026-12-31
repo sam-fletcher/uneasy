@@ -11,6 +11,7 @@
 	import FormField from '../FormField.svelte';
 	import { playersExcept } from '../shared';
 	import type { PlanContext } from '../types';
+	import NoRoll from '../shared/NoRoll.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
@@ -107,6 +108,7 @@
 				theirs={readOnly}
 			/>
 		</FormField>
+		<NoRoll />
 		<label class="form-label">
 			<span class="form-label-text">Casus belli</span>
 			<textarea
@@ -124,7 +126,7 @@
 				onclick={submitPrep}
 				disabled={prepBusy || enemyIDs.size === 0 || !prepNotes.value.trim()}
 			>
-				{prepBusy ? '…' : 'Prepare Make War'}
+				{prepBusy ? '…' : 'Prepare to Make War'}
 			</button>
 		</div>
 	</div>
