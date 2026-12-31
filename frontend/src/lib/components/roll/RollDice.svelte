@@ -204,9 +204,9 @@
 	{/each}
 
 	{#each spots as spot (spot.die.id)}
-		{@const asset = assetOf(spot.die)}
-		{@const open = canOpen(spot)}
-		{@const edge = playerColorByID(spot.die.player_id, players)}
+		{const asset = $derived(assetOf(spot.die))}
+		{const open = $derived(canOpen(spot))}
+		{const edge = $derived(playerColorByID(spot.die.player_id, players))}
 		<div class="die in-{spot.zone}" style:transform={at(spot)} style:z-index={spot.z} style:--k={spot.die.id % 5}>
 			<svelte:element
 				this={open ? 'button' : 'span'}

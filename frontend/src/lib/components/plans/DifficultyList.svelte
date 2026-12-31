@@ -48,7 +48,7 @@
 
 <div class="option-list difficulty-list">
 	{#each items as item (item.id)}
-		{@const open = item.id === selected}
+		{const open = $derived(item.id === selected)}
 		<button
 			type="button"
 			class={['option-card', 'difficulty-row', open && !theirPick && 'selected', open && theirPick && 'theirs']}

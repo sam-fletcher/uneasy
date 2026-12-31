@@ -32,7 +32,7 @@
 
 <ul class="reveal-list">
 	{#each entries as entry (entry.player_id)}
-		{@const nameID = nameIDFor(entry.player_id)}
+		{const nameID = $derived(nameIDFor(entry.player_id))}
 		<li>
 			<span>
 				<PlayerName {players} id={nameID} />: {#if entry.face === PART_WAYS}parted ways{/if}

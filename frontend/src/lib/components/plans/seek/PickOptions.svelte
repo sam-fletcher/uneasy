@@ -128,7 +128,7 @@
 		</p>
 		{#if !nothingToPick}
 			{#each OPTIONS as opt (opt.key)}
-				{@const available = scene.optionAvailable[opt.key]}
+				{const available = $derived(scene.optionAvailable[opt.key])}
 				<Stepper
 					label={opt.label}
 					count={drafts.counts[opt.key] ?? 0}

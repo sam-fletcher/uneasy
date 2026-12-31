@@ -255,7 +255,7 @@
 		<FormField label="Take a Make — pick one">
 			<div class="chip-row">
 				{#each MAKE_OPTS as o (o.key)}
-					{@const refused = makeRefusal(o.key)}
+					{const refused = $derived(makeRefusal(o.key))}
 					{#snippet makeChip()}
 						<Chip
 							selected={draft.picked === o.key}
@@ -290,7 +290,7 @@
 				{/each}
 			</div>
 			{#each MAKE_OPTS as o (o.key)}
-				{@const refused = makeRefusal(o.key)}
+				{const refused = $derived(makeRefusal(o.key))}
 				{#if refused != null}<p class="choices-note muted">{o.label} — {refused}.</p>{/if}
 			{/each}
 		</FormField>
@@ -331,7 +331,7 @@
 					onSelect={(p) => (draft.duelTargetID = draft.duelTargetID === p.id ? null : p.id)}
 				/>
 				{#each duelTargets as p (p.id)}
-					{@const refused = refusalOf(fest, 'challenge_target', p.id)}
+					{const refused = $derived(refusalOf(fest, 'challenge_target', p.id))}
 					{#if refused != null}
 						<p class="choices-note muted"><PlayerName {players} id={p.id} /> — {refused}.</p>
 					{/if}

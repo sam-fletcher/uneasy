@@ -43,7 +43,7 @@
 
 {#if plan && scene}
 	<!-- The trade's subject is fixed at preparation, so the preparation line says it. -->
-	{@const body = courtiersBody(scene, rollActive, rollOutcome)}
+	{const body = $derived(courtiersBody(scene, rollActive, rollOutcome))}
 	<ResolvingCard {plan} {players} error={line.text} step={body}>
 		{#snippet against()}for <PlayerName {players} id={plan.target_player_id} />'s <AssetName
 				{assets}

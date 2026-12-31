@@ -283,7 +283,7 @@
 				{/each}
 			</div>
 			{#if shareChoiceKey}
-				{@const activeOpt = SHARE_OPTIONS.find((o) => o.key === shareChoiceKey)}
+				{const activeOpt = $derived(SHARE_OPTIONS.find((o) => o.key === shareChoiceKey))}
 				{#if activeOpt}
 					<ShareHint
 						optionKey={activeOpt.key}
@@ -298,7 +298,7 @@
 
 		{#if shareChoiceKey && SHARE_TARGETS_PEER.has(shareChoiceKey)}
 			<!-- The chooser picks which of the partner's peers by ticking a note on it (owner, 2026-12-06, p.69). -->
-			{@const isUpdate = shareChoiceKey === 'update_peer'}
+			{const isUpdate = $derived(shareChoiceKey === 'update_peer')}
 			{#if pickablePeers.length === 0}
 				<p class="choices-note muted">
 					{isUpdate ? 'Update' : 'Break'} is unavailable — none of the partner's peers has a note left to {isUpdate
@@ -341,12 +341,14 @@
 				{/if}
 			{/if}
 		{:else if shareChoiceKey && SHARE_NEEDS_PICKER.has(shareChoiceKey)}
-			{@const candidates = otherParticipantAssets.filter((a) => {
-				if (shareChoiceKey === 'take_gift') return a.asset_type !== 'peer';
-				// look_at_secret: only assets holding a secret you can't read.
-				if (shareChoiceKey === 'look_at_secret') return hasUnknownSecret(a);
-				return true;
-			})}
+			{const candidates = $derived(
+				otherParticipantAssets.filter((a) => {
+					if (shareChoiceKey === 'take_gift') return a.asset_type !== 'peer';
+					// look_at_secret: only assets holding a secret you can't read.
+					if (shareChoiceKey === 'look_at_secret') return hasUnknownSecret(a);
+					return true;
+				}),
+			)}
 			{#snippet noSecrets()}None of <PlayerName {players} id={otherParticipantID} reader possessive /> assets has a secret
 				<PlayerName {players} id={activeShareSeat} reader /> can't already read.{/snippet}
 			<!-- The preparer already reads every secret on this asset: the look would learn nothing, but the pick

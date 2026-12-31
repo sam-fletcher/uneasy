@@ -47,9 +47,9 @@
 </script>
 
 {#if plan}
-	{@const scene = introductionsScene(ctx, plan)}
+	{const scene = $derived(introductionsScene(ctx, plan))}
 
-	{@const body = introductionsBody(scene, rollOutcome)}
+	{const body = $derived(introductionsBody(scene, rollOutcome))}
 	<ResolvingCard {plan} {players} error={shownError(errorLine, scene.openStep)} step={body}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 		{#if diceNotYetLanded(plan, ctx) && !scene.choicesDone}

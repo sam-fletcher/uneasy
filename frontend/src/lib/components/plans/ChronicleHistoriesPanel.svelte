@@ -77,7 +77,7 @@
 	     artifacts past it are the bracket. Before the cast the preparer's count is their live,
 	     uncommitted tick count; for everyone else, and for the preparer once the artifacts are
 	     cast, it is what the plan has recorded. -->
-	{@const liveInvokedCount = !scene.invokePhaseClosed && scene.isPreparer ? picks.selected.length : undefined}
+	{const liveInvokedCount = $derived(!scene.invokePhaseClosed && scene.isPreparer ? picks.selected.length : undefined)}
 
 	<ResolvingCard {plan} {players} error={line.text} step={body}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />

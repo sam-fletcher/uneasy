@@ -826,7 +826,7 @@
 	     nothing is outlined. -->
 			<ol class="act-tracker" role="list" aria-label="Shake-Up acts">
 				{#each CATEGORIES as cat (cat)}
-					{@const done = CATEGORIES.indexOf(cat) < currentCategoryIndex}
+					{const done = $derived(CATEGORIES.indexOf(cat) < currentCategoryIndex)}
 					<li
 						class="act"
 						class:current={cat === game.shake_up_category}
@@ -1004,7 +1004,7 @@
 									{:else}
 										<div class="su-notes" role="group" aria-label="Marginalia to carry the title">
 											{#each pickableNotes as m (m.id)}
-												{@const picked = shownNoteID === m.id}
+												{const picked = $derived(shownNoteID === m.id)}
 												<button
 													type="button"
 													class="m-tile su-note"
@@ -1129,7 +1129,7 @@
 								     selected state: the bright gold border and a tick. -->
 									<div class="su-notes">
 										{#each breakableMarginalia as m (m.id)}
-											{@const picked = pickedMarginaliaID === m.id}
+											{const picked = $derived(pickedMarginaliaID === m.id)}
 											<button
 												type="button"
 												class="m-tile su-note"

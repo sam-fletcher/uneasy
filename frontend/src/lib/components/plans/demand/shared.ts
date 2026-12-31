@@ -4,7 +4,7 @@
 // against this target, who holds what, and whether the demand can be completed. Worked
 // out once from the plan context and the plan and handed to each step as `scene`.
 //
-// Plain data, no runes: the panel calls it inside a template `{@const}`, so it is
+// Plain data, no runes: the panel calls it inside a template `{const}` tag, so it is
 // recomputed whenever the context or the plan changes, as the `$derived`s it replaces
 // were.
 

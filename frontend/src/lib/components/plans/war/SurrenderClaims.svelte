@@ -67,8 +67,8 @@
 <div class="choices-section">
 	<p class="choices-header">Spoils of war</p>
 	{#each claims as c (c.id)}
-		{@const claimable = targetAssetsFor(c.surrendered_id)}
-		{@const picked = pickedFor(c.id, c.surrendered_id)}
+		{const claimable = $derived(targetAssetsFor(c.surrendered_id))}
+		{const picked = $derived(pickedFor(c.id, c.surrendered_id))}
 		<div class="plan-form">
 			{#snippet pickLabel()}<PlayerName {players} id={c.surrendered_id} /> surrendered. Pick one of their assets to take{/snippet}
 			<CardPicker

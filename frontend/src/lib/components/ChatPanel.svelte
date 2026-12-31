@@ -980,7 +980,7 @@
 				{feedEntry}
 			/>
 		{:else}
-			{@const post = item.post}
+			{const post = $derived(item.post)}
 			{#if post.author_id == null && post.severity >= SEVERITY.BOUNDARY}
 				<!-- A row beginning (and the other structural boundaries: rankings,
 				     the Shake-Up's banners) is the deep gold weight of divider: the

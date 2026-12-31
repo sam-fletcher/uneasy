@@ -220,9 +220,11 @@
 		<div class="step-ledger">
 			{#each steps as step, idx (step.key)}
 				{#if claim.isPlainRow(step)}
-					{@const slot = claim.slotOf(step)}
-					{@const preview = slot ? stealPreview(slot.suit, slot.value, claim.shown.cards, assets, players) : null}
-					{@const holder = slot ? claim.takeHolder(slot) : null}
+					{const slot = $derived(claim.slotOf(step))}
+					{const preview = $derived(
+						slot ? stealPreview(slot.suit, slot.value, claim.shown.cards, assets, players) : null,
+					)}
+					{const holder = $derived(slot ? claim.takeHolder(slot) : null)}
 					<!-- A take is a finished step from the start (ruled 2026-12-01), so it wears
 					     the done tick: the same marker a done disclosure step shows, drawn by
 					     `.step.done .step-marker`. It is a plain row, not a disclosure, so it
@@ -280,11 +282,11 @@
 						</span>
 					</section>
 				{:else}
-					{@const isOpen = claim.openStepKey === step.key}
-					{@const nextStep = claim.nextIncompleteAfter(step.key)}
-					{@const cardSlot = step.kind === 'card' ? claim.slotOf(step) : null}
-					{@const takeOf = cardSlot && step.outcome === 'take' ? claim.takenFor(cardSlot) : null}
-					{@const takeHolderOf = cardSlot && step.outcome === 'take' ? claim.takeHolder(cardSlot) : null}
+					{const isOpen = $derived(claim.openStepKey === step.key)}
+					{const nextStep = $derived(claim.nextIncompleteAfter(step.key))}
+					{const cardSlot = $derived(step.kind === 'card' ? claim.slotOf(step) : null)}
+					{const takeOf = $derived(cardSlot && step.outcome === 'take' ? claim.takenFor(cardSlot) : null)}
+					{const takeHolderOf = $derived(cardSlot && step.outcome === 'take' ? claim.takeHolder(cardSlot) : null)}
 					<section class="step disclosure" class:open={isOpen} class:done={step.complete} class:has-body={isOpen}>
 						<button
 							type="button"

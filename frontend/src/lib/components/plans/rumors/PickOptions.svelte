@@ -128,8 +128,10 @@
 		<p class="choices-note muted">The owner declined the asset transfer — choose other options.</p>
 	{/if}
 	{#each scene.options as opt (opt.key)}
-		{@const optDisabled = opt.key === 'take_asset' && takeAssetDenied}
-		{@const atBreakCap = opt.key === 'break_target' && (picks.counts.break_target ?? 0) >= scene.btMarginaliaCap}
+		{const optDisabled = $derived(opt.key === 'take_asset' && takeAssetDenied)}
+		{const atBreakCap = $derived(
+			opt.key === 'break_target' && (picks.counts.break_target ?? 0) >= scene.btMarginaliaCap,
+		)}
 		{#snippet row()}
 			<Stepper
 				label={plainSlots(opt.label, {

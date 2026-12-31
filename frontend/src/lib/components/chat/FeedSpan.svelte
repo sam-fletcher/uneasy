@@ -56,14 +56,14 @@
 {/snippet}
 
 {#if item.kind === 'scene-group'}
-	{@const data = item.startPost ? parseSceneStartedData(item.startPost.system_data) : null}
-	{@const focusColor = data ? playerColorByID(data.focus_player_id, players) : undefined}
-	{@const plan = item.resolvingPost ? planInfo : null}
-	{@const banner = item.startPost ? item.startPost.body : 'Scene in progress (earlier posts not loaded)'}
+	{const data = $derived(item.startPost ? parseSceneStartedData(item.startPost.system_data) : null)}
+	{const focusColor = $derived(data ? playerColorByID(data.focus_player_id, players) : undefined)}
+	{const plan = $derived(item.resolvingPost ? planInfo : null)}
+	{const banner = $derived(item.startPost ? item.startPost.body : 'Scene in progress (earlier posts not loaded)')}
 	<!-- A finished scene folds to the line it was ended with (the Public Record's), under its
 	     title card; one with no line (ended before the line existed) folds as it always has. -->
-	{@const recordLine = plan ? '' : sceneRecordLine(item.endPost)}
-	{@const foldedToLine = !live && !isExpanded && recordLine !== ''}
+	{const recordLine = $derived(plan ? '' : sceneRecordLine(item.endPost))}
+	{const foldedToLine = $derived(!live && !isExpanded && recordLine !== '')}
 	<div
 		class="scene-group span"
 		class:plan-scene={item.resolvingPost != null}
@@ -144,7 +144,7 @@
 		{/if}
 	</div>
 {:else}
-	{@const plan = planInfo}
+	{const plan = $derived(planInfo)}
 	<div class="plan-group span disclosure" class:has-body={isExpanded && item.items.length > 0}>
 		<!-- Unlike a live scene (which the server confirms is still running, and
 		     so locks open), an open span may equally mean the window was truncated

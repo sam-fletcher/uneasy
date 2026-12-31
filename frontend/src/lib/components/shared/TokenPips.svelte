@@ -47,7 +47,7 @@
 
 <ul class="pip-rows">
 	{#each rows as row (row.player.id)}
-		{@const mine = row.player.id === screenPlayerID}
+		{const mine = $derived(row.player.id === screenPlayerID)}
 		<li class="pip-row" data-player={row.player.id} data-kinds={row.kinds.join(',')}>
 			<span class="who">
 				<PlayerName player={row.player} name={mine ? 'You' : row.player.display_name} label />

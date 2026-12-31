@@ -31,7 +31,7 @@
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<ul class="body" data-peek-body tabindex={maxHeight == null ? undefined : 0}>
 		{#each dice as d (d.id)}
-			{@const asset = assetOf(d.assetID)}
+			{const asset = $derived(assetOf(d.assetID))}
 			<li>
 				<span class="face">{d.face}</span>
 				<PlayerName {players} id={d.playerID} label />

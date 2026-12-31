@@ -75,7 +75,7 @@
 </script>
 
 {#if plan && scene}
-	{@const body = decreeBody(scene, rollOutcome)}
+	{const body = $derived(decreeBody(scene, rollOutcome))}
 	<ResolvingCard {plan} {players} error={resError} step={body}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 

@@ -146,11 +146,11 @@
 		onscroll={updateFade}
 	>
 		{#each players as player (player.id)}
-			{@const isMe = player.id === currentPlayerID}
-			{@const waiting = waitingPlayerIDs.has(player.id)}
-			{@const muted = !isMe && mutedPlayerIDs.has(player.id)}
-			{@const atRisk = isMe && (atRiskByPlayer.get(player.id) ?? 0) > 0}
-			{@const isNew = !atRisk && newByPlayer.has(player.id)}
+			{const isMe = $derived(player.id === currentPlayerID)}
+			{const waiting = $derived(waitingPlayerIDs.has(player.id))}
+			{const muted = $derived(!isMe && mutedPlayerIDs.has(player.id))}
+			{const atRisk = $derived(isMe && (atRiskByPlayer.get(player.id) ?? 0) > 0)}
+			{const isNew = $derived(!atRisk && newByPlayer.has(player.id))}
 			<button
 				type="button"
 				class="chip compact row-chip"

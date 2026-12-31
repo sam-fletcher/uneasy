@@ -63,7 +63,7 @@
 		<ul class="resolved-so-far-list">
 			<!-- Keyed by position: an append-only log of steps, which have no id. -->
 			{#each scene.steps.filter((s) => s.player_id != null) as s, i (i)}
-				{@const verb = stepVerb(s.option)}
+				{const verb = $derived(stepVerb(s.option))}
 				<li>
 					<PlayerName {players} id={s.player_id!} />:
 					{#if verb}

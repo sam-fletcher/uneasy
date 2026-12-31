@@ -251,7 +251,7 @@
 			<!-- The Make Demands winner is settling who the preparer duels, before the first step: the
 			     who-line says it ("Waiting on sol ☞ demanded from ravi"), so no sentence does. -->
 		{:else if body === 'setup'}
-			{@const viewerStakes = ctx.copy ? stakes.filter((s) => s.player_id === viewerOf(ctx)) : []}
+			{const viewerStakes = $derived(ctx.copy ? stakes.filter((s) => s.player_id === viewerOf(ctx)) : [])}
 			<SetupPhase
 				bind:this={setupPhase}
 				{plan}

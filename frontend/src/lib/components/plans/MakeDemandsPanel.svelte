@@ -57,7 +57,7 @@
 </script>
 
 {#if plan && scene}
-	{@const targetPlan = scene.targetPlan}
+	{const targetPlan = $derived(scene.targetPlan)}
 
 	<ResolvingCard {plan} {players} error={line.text} step={body}>
 		{#snippet against()}

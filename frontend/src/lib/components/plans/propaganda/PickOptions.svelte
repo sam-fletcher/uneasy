@@ -191,8 +191,8 @@
 		</p>
 	{/if}
 	{#each MAR_OPTIONS.spread_propaganda ?? [] as opt (opt.key)}
-		{@const note = marNote(opt.key)}
-		{@const slots = { preparer: plan.preparer_id }}
+		{const note = $derived(marNote(opt.key))}
+		{const slots = $derived({ preparer: plan.preparer_id })}
 		<Stepper
 			label={plainSlots(opt.label, { players, ids: slots, readerID: readerID() })}
 			count={marCounts[opt.key] ?? 0}

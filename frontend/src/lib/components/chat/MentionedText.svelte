@@ -42,17 +42,16 @@
 	const assetByID = (id: number) => assets.find((a) => a.id === id);
 </script>
 
-{#each segments as seg, i (i)}{#if seg.kind === 'text'}{seg.text}{:else if seg.kind === 'player'}{@const who =
-			players.find((p) => p.id === seg.id)}{#if who}<PlayerName
-				player={who}
-				name={`@${who.display_name}`}
-			/>{:else}<span class="mention-unknown">@unknown</span>{/if}{:else if seg.kind === 'named'}{@const asset =
-			assetByID(seg.id)}{#if asset}<AssetName name={asset.name} id={asset.id} />{:else}<span class="mention-unknown">
-				unknown
-			</span>{/if}{:else}{@const peer = assetByID(seg.id)}{#if peer}<span
-				class="mention-peer"
-				style:color={playerColorByID(peer.owner_id, players)}
-			>
+{#each segments as seg, i (i)}{#if seg.kind === 'text'}{seg.text}{:else if seg.kind === 'player'}{const who = $derived(
+			players.find((p) => p.id === seg.id),
+		)}{#if who}<PlayerName player={who} name={`@${who.display_name}`} />{:else}<span class="mention-unknown">
+				@unknown
+			</span>{/if}{:else if seg.kind === 'named'}{const asset = $derived(assetByID(seg.id))}{#if asset}<AssetName
+				name={asset.name}
+				id={asset.id}
+			/>{:else}<span class="mention-unknown"> unknown </span>{/if}{:else}{const peer = $derived(
+			assetByID(seg.id),
+		)}{#if peer}<span class="mention-peer" style:color={playerColorByID(peer.owner_id, players)}>
 				<AssetName name={`@${peer.name}`} id={peer.id} />
 			</span>{:else}<span class="mention-unknown">@unknown</span>{/if}{/if}{/each}
 

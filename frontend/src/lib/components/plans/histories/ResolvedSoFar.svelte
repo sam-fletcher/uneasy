@@ -16,7 +16,7 @@
 	<ul class="resolved-so-far-list">
 		<!-- Keyed by position: an append-only log of steps, which have no id. -->
 		{#each scene.steps as s, i (i)}
-			{@const verb = stepVerb(s.option)}
+			{const verb = $derived(stepVerb(s.option))}
 			<li>
 				{#if verb}
 					{verb} <AssetName name={scene.stepAssetName(s.asset_id)} id={s.asset_id} />

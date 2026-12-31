@@ -90,27 +90,29 @@
 		<span><PlayerName {players} id={post.author_id} /> deleted a message</span>
 	</div>
 {:else}
-	{@const inCharacter = post.speaking_as_asset_id != null}
-	{@const speakingAsset = inCharacter ? assets.find((a) => a.id === post.speaking_as_asset_id) : undefined}
-	{@const color = speakingAsset
-		? playerColorByID(speakingAsset.owner_id, players)
-		: playerColorByID(post.author_id, players)}
-	{@const personaName = inCharacter ? speakingAsset?.name || playerName(post.author_id) : playerName(post.author_id)}
-	{@const borrowed = speakingAsset != null && speakingAsset.owner_id !== post.author_id}
-	{@const shapeOf = playerByID(speakingAsset ? speakingAsset.owner_id : post.author_id)}
+	{const inCharacter = $derived(post.speaking_as_asset_id != null)}
+	{const speakingAsset = $derived(inCharacter ? assets.find((a) => a.id === post.speaking_as_asset_id) : undefined)}
+	{const color = $derived(
+		speakingAsset ? playerColorByID(speakingAsset.owner_id, players) : playerColorByID(post.author_id, players),
+	)}
+	{const personaName = $derived(
+		inCharacter ? speakingAsset?.name || playerName(post.author_id) : playerName(post.author_id),
+	)}
+	{const borrowed = $derived(speakingAsset != null && speakingAsset.owner_id !== post.author_id)}
+	{const shapeOf = $derived(playerByID(speakingAsset ? speakingAsset.owner_id : post.author_id))}
 	<!-- A peer's post either Says (its words quoted, the name above) or Does
 	     (one paragraph that begins with its name). A post with no voice, old
 	     or sent without one, reads as it always did (owner, 2026-12-05). -->
-	{@const voice = inCharacter ? asVoice(post.voice) : null}
-	{@const frame = saysFrame(post.body)}
-	{@const mentionsMe = mentionsPlayer(post, currentPlayerID)}
-	{@const editingThis = edit.editing != null && edit.editing.postID === post.id}
-	{@const failed = mine != null && mine.state !== 'waiting' ? mine : null}
-	{@const continues = continuesSpeaker && !editingThis && !(mine && followsRow)}
-	{@const grouped = continues && voice !== 'does'}
+	{const voice = $derived(inCharacter ? asVoice(post.voice) : null)}
+	{const frame = $derived(saysFrame(post.body))}
+	{const mentionsMe = $derived(mentionsPlayer(post, currentPlayerID))}
+	{const editingThis = $derived(edit.editing != null && edit.editing.postID === post.id)}
+	{const failed = $derived(mine != null && mine.state !== 'waiting' ? mine : null)}
+	{const continues = $derived(continuesSpeaker && !editingThis && !(mine && followsRow))}
+	{const grouped = $derived(continues && voice !== 'does')}
 	<!-- The edit field's list is the scene the post was written in, if that
 	     scene is the one running; the live scene's peers are not its candidates. -->
-	{@const sceneOfPost = activeScene != null && activeScene.id === post.scene_id ? activeScene : null}
+	{const sceneOfPost = $derived(activeScene != null && activeScene.id === post.scene_id ? activeScene : null)}
 	<!-- A character always wears its OWNING retinue's colour, no
 	     matter who is roleplaying it right now (owner ruling,
 	     2026-07-19); only the byline tag names the puppeteer, and
@@ -151,13 +153,13 @@
 		}}
 	>
 		{#if editingThis && edit.editing}
-			{@const ed = edit.editing}
+			{const ed = $derived(edit.editing)}
 			<!-- Editing in place (ruled 2026-12-05): the words become a field on the
 			     message itself. The persona is not a choice: who spoke is part of
 			     what happened. A Does has no byline in the feed, and its grey frame
 			     already begins with the peer's name. The name takes no id here: a
 			     name in a message being edited doesn't press. -->
-			{@const shownVoice = ed.hasVoice ? ed.voice : voice}
+			{const shownVoice = $derived(ed.hasVoice ? ed.voice : voice)}
 			{#if shownVoice !== 'does'}
 				<span class="msg-byline">
 					<span class="msg-who">

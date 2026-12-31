@@ -9,7 +9,7 @@
 //
 // `liaiseSeats` works out, from the plan and who is looking, which seats the viewer
 // fills and which of them still owes the current step. Plain data, no runes: the panel
-// calls it inside a template `{@const}`, so it is recomputed with the context as the
+// calls it inside a template `{const}` tag, so it is recomputed with the context as the
 // `$derived`s it replaces were. A step that needs an EFFECT to follow a seat reads the
 // seat through its own `$derived` (a number or a string), never the whole object, so the
 // effect re-runs only when the seat itself changes.

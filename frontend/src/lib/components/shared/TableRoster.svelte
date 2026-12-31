@@ -118,8 +118,8 @@
 
 <ul class="table-roster">
 	{#each players as p (p.id)}
-		{@const online = onlineIDs.has(p.id)}
-		{@const waiting = waitingPlayerIDs?.has(p.id) ?? false}
+		{const online = $derived(onlineIDs.has(p.id))}
+		{const waiting = $derived(waitingPlayerIDs?.has(p.id) ?? false)}
 		<li>
 			{#if onSelect}
 				<button

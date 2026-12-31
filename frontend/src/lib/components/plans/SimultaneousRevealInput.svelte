@@ -249,7 +249,7 @@
 		<!-- Drawn at once, and locked while the first read is out (`unread`): the same elements the open vote
 		     unlocks in place when the read answers, so nothing above or beside them moves. Nothing here claims
 		     what the read has not yet said: no count, no ballot, no "Submitted". -->
-		{@const submitted = mySubmission != null}
+		{const submitted = $derived(mySubmission != null)}
 		<p class="picker-label">{prompt}</p>
 		<!-- After submitting, the picker stays visible with the chosen face
 		     highlighted but locked: the faces are disabled and Submit flips to a

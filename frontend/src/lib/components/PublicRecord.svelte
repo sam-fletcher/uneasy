@@ -249,8 +249,8 @@
 
 		<!-- Keyed by position: a fixed run of rows 1..N, never reordered. -->
 		{#each Array(TOTAL_ROWS) as _, i (i)}
-			{@const n = i + 1}
-			{@const row = rowAt(n)}
+			{const n = $derived(i + 1)}
+			{const row = $derived(rowAt(n))}
 			<li class="record-row" data-state={rowState(n)} class:highlighted={$highlightedRow === n}>
 				<span class="row-num" class:with-lines={hasLines(row)}>
 					<span class="sr-only">Row&nbsp;</span>{n}
@@ -259,8 +259,8 @@
 					<div class="lines">
 						<!-- First, as they come first on the row. -->
 						{#each row.arrivals ?? [] as arrival (arrival.id)}
-							{@const verb = arrival.asset_id == null ? 'arrives' : 'arrived'}
-							{@const busy = waiting === `arrival:${arrival.id}`}
+							{const verb = $derived(arrival.asset_id == null ? 'arrives' : 'arrived')}
+							{const busy = $derived(waiting === `arrival:${arrival.id}`)}
 							<button
 								class="tap-row line"
 								aria-busy={busy ? 'true' : undefined}
@@ -274,8 +274,8 @@
 							</button>
 						{/each}
 						{#each row.plans as plan (plan.id)}
-							{@const word = planStatusWord(plan)}
-							{@const busy = waiting === `plan:${plan.id}`}
+							{const word = $derived(planStatusWord(plan))}
+							{const busy = $derived(waiting === `plan:${plan.id}`)}
 							<button
 								class="tap-row line"
 								aria-busy={busy ? 'true' : undefined}
@@ -297,8 +297,8 @@
 							</button>
 						{/each}
 						{#each row.entries as entry (entry.id)}
-							{@const scene = sceneSummary(entry.body)}
-							{@const busy = waiting === `entry:${entry.id}`}
+							{const scene = $derived(sceneSummary(entry.body))}
+							{const busy = $derived(waiting === `entry:${entry.id}`)}
 							<button
 								class="tap-row line"
 								aria-busy={busy ? 'true' : undefined}

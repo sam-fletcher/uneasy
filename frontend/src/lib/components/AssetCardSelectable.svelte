@@ -583,8 +583,8 @@
 			{:else}
 				<ul class="card-lines marginalia">
 					{#each asset.marginalia as m (m.id)}
-						{@const isPickable = marginaliaSelectable && !m.is_torn}
-						{@const isPicked = isPickable && selectedMarginaliaID === m.id}
+						{const isPickable = $derived(marginaliaSelectable && !m.is_torn)}
+						{const isPicked = $derived(isPickable && selectedMarginaliaID === m.id)}
 						{#if noteEditor && editingNoteID === m.id}
 							{#if m.is_torn}
 								<!-- Torn while it was being edited: the struck line stays above the
@@ -635,7 +635,7 @@
 									>
 										<span class="m-text">{m.text}</span>
 										{#if m.title}
-											{@const crown = succession?.crown(m.id)}
+											{const crown = $derived(succession?.crown(m.id))}
 											{#if crown}<CrownGlyph mark={crown} size={14} />{/if}
 										{/if}
 										{#if newNoteIDs?.has(m.id)}<InControl>{@render lineNew(m)}</InControl>{/if}
@@ -646,7 +646,7 @@
 									<span class="m-line">
 										<span class="m-text">{m.text}</span>
 										{#if m.title}
-											{@const crown = succession?.crown(m.id)}
+											{const crown = $derived(succession?.crown(m.id))}
 											{#if crown}
 												<CrownGlyph mark={crown} size={14} />
 											{/if}

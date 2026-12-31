@@ -208,9 +208,9 @@
 						theirs={readOnly}
 					>
 						{#snippet title(id)}
-							{@const asset = filteredIntactAssets.find((a) => a.id === id)}
+							{const asset = $derived(filteredIntactAssets.find((a) => a.id === id))}
 							{#if asset}
-								{@const notes = (asset.marginalia ?? []).filter((m) => !m.is_torn).length}
+								{const notes = $derived((asset.marginalia ?? []).filter((m) => !m.is_torn).length)}
 								<AssetTypeIcon type={asset.asset_type} />
 								<!-- The asset card's own marks, after the name on the same line (round 20, R20-121): the
 								     star, the orange die when leveraged, and the count of intact notes. The name and the

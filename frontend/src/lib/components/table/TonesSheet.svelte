@@ -179,7 +179,7 @@
 
 			<div class="tone-grid">
 				{#each topics as topic (topic.id)}
-					{@const raised = wearsFloorMark(topic)}
+					{const raised = $derived(wearsFloorMark(topic))}
 					<button
 						type="button"
 						class="tone-tile"

@@ -72,9 +72,9 @@
 			{/if}
 			<div class="option-list">
 				{#each scene.draftCards as v (v.option)}
-					{@const opt = v.option}
-					{@const parts = optionParts(opt)}
-					{@const line = scene.optionLine(opt)}
+					{const opt = $derived(v.option)}
+					{const parts = $derived(optionParts(opt))}
+					{const line = $derived(scene.optionLine(opt))}
 					{#snippet effect()}<SlotText text={line} {players} ids={scene.slotIDs} />{/snippet}
 					{#if v.takenBy != null}
 						<!-- Taken: someone else's pick, greyed (theirs) and not tappable. Whose pick it is

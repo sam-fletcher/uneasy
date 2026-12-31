@@ -209,10 +209,10 @@
 						     own rank where the reading order needs it. -->
 						<span class="sr-rank">rank {row.rank}{row.isDummy ? ', unclaimed' : ''}</span>
 						{#if row.playerID != null}
-							{@const pid = row.playerID}
-							{@const move = marks?.get(markKey(c.t.id as RankingCategory, pid))}
-							{@const pts = pointsOf(pid, c.t.id)}
-							{@const sealedHere = pid === currentPlayerID ? (ownSealed[c.t.id] ?? 0) : 0}
+							{const pid = $derived(row.playerID)}
+							{const move = $derived(marks?.get(markKey(c.t.id as RankingCategory, pid)))}
+							{const pts = $derived(pointsOf(pid, c.t.id))}
+							{const sealedHere = $derived(pid === currentPlayerID ? (ownSealed[c.t.id] ?? 0) : 0)}
 							<div class="rank-piece" class:marked={marks != null}>
 								{#if move}
 									<!-- Secondary ink, at the piece's right edge, out of the flow so

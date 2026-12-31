@@ -197,7 +197,7 @@
 				<FormField label="Demand against">
 					<div class="option-list">
 						{#each planChoices as p (p.id)}
-							{@const isPicked = pickedPlanID === p.id}
+							{const isPicked = $derived(pickedPlanID === p.id)}
 							<ReAimPlanCard
 								plan={p}
 								{players}

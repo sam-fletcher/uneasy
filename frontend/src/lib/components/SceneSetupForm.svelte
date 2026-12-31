@@ -503,10 +503,10 @@
 			</h3>
 			<div class="idea-stack" class:loading={ideasLoading && !displayIdea}>
 				{#each ideaStack as shown (shownKey(shown))}
-					{@const live = displayIdea != null && shownKey(shown) === shownKey(displayIdea)}
+					{const live = $derived(displayIdea != null && shownKey(shown) === shownKey(displayIdea))}
 					<div class="idea" class:ghost={!live} aria-hidden={!live}>
 						{#each shown.lines as line, i (i)}
-							{@const parts = splitAtName(line, shown)}
+							{const parts = $derived(splitAtName(line, shown))}
 							<!-- Row 1's two ideas are alternatives, so an "or" sits between them. Only Row 1
 							     shows more than one paragraph; every other row shows exactly one. -->
 							{#if i > 0}<p class="idea-or">or</p>{/if}

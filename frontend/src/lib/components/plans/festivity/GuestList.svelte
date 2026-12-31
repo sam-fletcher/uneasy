@@ -77,7 +77,7 @@
 	{:else}
 		<ul class="fest-scorecard">
 			{#each orderedGuests as gid (gid)}
-				{@const e = entryFor(gid)}
+				{const e = $derived(entryFor(gid))}
 				<li>
 					<div class="who">
 						<PlayerName {players} id={gid} label />

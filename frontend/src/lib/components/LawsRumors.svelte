@@ -378,8 +378,8 @@
 				<RecordHeading title="Laws" count={laws.length} />
 				<ul class="lr-list">
 					{#each laws as law (law.id)}
-						{@const proposerID = preparerOf(law.origin_plan_id)}
-						{@const when = whenOf(law.origin_plan_id)}
+						{const proposerID = $derived(preparerOf(law.origin_plan_id))}
+						{const when = $derived(whenOf(law.origin_plan_id))}
 						<li class="lr-item">
 							{#if isEditing('law', law.id)}
 								{@render lawForm(law)}
@@ -429,8 +429,8 @@
 				</div>
 				<ul class="lr-list">
 					{#each treaties as treaty (treaty.id)}
-						{@const warPlan = warPlanOf(treaty)}
-						{@const endedOn = onRow(treaty.ended_at_row)}
+						{const warPlan = $derived(warPlanOf(treaty))}
+						{const endedOn = $derived(onRow(treaty.ended_at_row))}
 						<li class="lr-item">
 							<div class="lr-body">
 								<p class="lr-text">{treaty.terms}</p>
@@ -473,8 +473,8 @@
 				<RecordHeading title="Rumors" count={rumors.length} />
 				<ul class="lr-list">
 					{#each rumors as rumor (rumor.id)}
-						{@const hidden = rumor.source_player_id == null}
-						{@const about = aboutOf(rumor)}
+						{const hidden = $derived(rumor.source_player_id == null)}
+						{const about = $derived(aboutOf(rumor))}
 						<li class="lr-item">
 							{#if isEditing('rumor', rumor.id)}
 								{@render textForm('Rumor text')}
@@ -524,9 +524,9 @@
 				</div>
 				<ul class="lr-list">
 					{#each truths as truth (truth.id)}
-						{@const by = truthBylineOf(truth)}
-						{@const mine = editable.truths.includes(truth.id)}
-						{@const open = isEditing('truth', truth.id)}
+						{const by = $derived(truthBylineOf(truth))}
+						{const mine = $derived(editable.truths.includes(truth.id))}
+						{const open = $derived(isEditing('truth', truth.id))}
 						<li class="lr-item" class:lr-bare={by == null && !mine && !open}>
 							{#if open}
 								<!-- The question was asked by someone else and isn't edited. -->

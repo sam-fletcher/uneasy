@@ -40,7 +40,7 @@
 </script>
 
 {#if plan && scene}
-	{@const body = propagandaBody(scene, rollOutcome)}
+	{const body = $derived(propagandaBody(scene, rollOutcome))}
 	<ResolvingCard {plan} {players} error={line.text} showNotes={false} step={body}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 		<!-- How hard the roll is, for everyone, until the dice land. -->

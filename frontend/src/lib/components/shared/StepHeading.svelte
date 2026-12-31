@@ -87,7 +87,7 @@
 			/>{/if}{#if tail}{@render tail()}{/if}
 	</span>{/snippet}
 
-{#snippet whoWords(line: StepHeading)}{@const last = line.who.length - 1}{#if line.yours}<span class="who-you">
+{#snippet whoWords(line: StepHeading)}{const last = $derived(line.who.length - 1)}{#if line.yours}<span class="who-you">
 			Your move
 		</span>{#if line.yoursDemandedFrom}{' '}{@render demandedWords(
 				line,

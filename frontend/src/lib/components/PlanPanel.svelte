@@ -539,7 +539,7 @@
 
 <!-- ── Resolution dispatch ───────────────────────────────────────────────── -->
 {#if resolvingPlan}
-	{@const entry = REGISTRY[resolvingPlan.plan_type]}
+	{const entry = $derived(REGISTRY[resolvingPlan.plan_type])}
 	<!-- A card per plan. One plan resolving and the next starting can arrive in one frame
 	     (ADR-010, lib/sync/handOff.ts), with no moment without a card: unkeyed, the next plan would be handed the
 	     last one's panel, with its picks and busy buttons. -->
@@ -674,11 +674,11 @@
 <!-- One plan's row. The focus player's open row carries the form; any other open
      row (a watcher's, opened to read) carries the plan's summary (lib/plans/planSummaries.ts). -->
 {#snippet planRow(pt: PlanType, track: RankingCategory)}
-	{@const cell = planCells.get(pt)}
-	{@const holders = tokenHoldersByType.get(pt) ?? []}
-	{@const open = rowIsOpen(pt)}
-	{@const pinned = !isFocusPlayer && displaySelectedPlanType === pt}
-	{@const word = cell?.eligible ? delayWord(pt, cell.finaleBonus) : null}
+	{const cell = $derived(planCells.get(pt))}
+	{const holders = $derived(tokenHoldersByType.get(pt) ?? [])}
+	{const open = $derived(rowIsOpen(pt))}
+	{const pinned = $derived(!isFocusPlayer && displaySelectedPlanType === pt)}
+	{const word = $derived(cell?.eligible ? delayWord(pt, cell.finaleBonus) : null)}
 	<PlanRow
 		id="plan-row-{pt}"
 		title={PLAN_SHORT[pt]}
@@ -734,7 +734,7 @@
 				<PlanSummaryLines planType={pt} />
 			</HelpDisclosure>
 			{#if displaySelectedPlanType === pt}
-				{@const PrepForm = REGISTRY[pt].prepForm}
+				{const PrepForm = $derived(REGISTRY[pt].prepForm)}
 				<PrepForm {ctx} />
 				<ReadPanelAhead planType={pt} />
 			{/if}

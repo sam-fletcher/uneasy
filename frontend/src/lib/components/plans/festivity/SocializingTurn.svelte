@@ -317,8 +317,8 @@
 		</div>
 		<!-- Until the dice land the roll is the open step and carries its own heading. -->
 	{:else if myEffectiveOutcome != null}
-		{@const opts = myEffectiveOutcome === 'make' ? MAKE_OPTS : GUEST_MAR_OPTS}
-		{@const slotIDs = { guest: currentPlayerID }}
+		{const opts = $derived(myEffectiveOutcome === 'make' ? MAKE_OPTS : GUEST_MAR_OPTS)}
+		{const slotIDs = $derived({ guest: currentPlayerID })}
 		<p class="choices-header">
 			<span class="outcome-{myEffectiveOutcome}">
 				{myEffectiveOutcome === 'make' ? 'Make' : 'Mar'}
@@ -327,7 +327,7 @@
 		<FormField label="Pick one option">
 			<div class="chip-row">
 				{#each opts as o (o.key)}
-					{@const refused = optionRefusal(o.key)}
+					{const refused = $derived(optionRefusal(o.key))}
 					<Chip
 						selected={pickedChoice === o.key}
 						class={refused != null ? 'unavailable' : undefined}
@@ -344,7 +344,7 @@
 				{/each}
 			</div>
 			{#each opts as o (o.key)}
-				{@const refused = optionRefusal(o.key)}
+				{const refused = $derived(optionRefusal(o.key))}
 				{#if refused != null}<p class="choices-note muted">
 						<SlotText text={o.label} {players} ids={slotIDs} reader /> — {refused}.
 					</p>{/if}
@@ -407,9 +407,11 @@
 			/>
 			{#if breakSelfWarn}<Notice tone="warning">{breakSelfWarn}</Notice>{/if}
 		{:else if pickedChoice === 'challenge_duel'}
-			{@const duelTargetPlayers = otherGuests
-				.map((gid) => players.find((p) => p.id === gid))
-				.filter((p): p is (typeof players)[number] => p != null)}
+			{const duelTargetPlayers = $derived(
+				otherGuests
+					.map((gid) => players.find((p) => p.id === gid))
+					.filter((p): p is (typeof players)[number] => p != null),
+			)}
 			<FormField label="Challenge">
 				<PlayerChips
 					players={duelTargetPlayers}
@@ -418,7 +420,7 @@
 					onSelect={(p) => (pickedDuelTargetID = pickedDuelTargetID === p.id ? null : p.id)}
 				/>
 				{#each duelTargetPlayers as p (p.id)}
-					{@const refused = refusalOf(fest, 'challenge_target', p.id)}
+					{const refused = $derived(refusalOf(fest, 'challenge_target', p.id))}
 					{#if refused != null}
 						<p class="choices-note muted"><PlayerName {players} id={p.id} /> — {refused}.</p>
 					{/if}

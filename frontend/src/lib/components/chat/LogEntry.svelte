@@ -97,9 +97,10 @@
 -->
 {#snippet claimLine(line: Exclude<ClaimLine, { kind: 'other' }>)}
 	<!-- A title's note goes on the main character, who is always a peer. -->
-	{@const assetType =
-		line.kind === 'asset' ? (line.from === 'title' ? 'peer' : assetTypeForLogPost(line.post, assets)) : null}
-	{@const words = claimLineWords(line, assetType)}
+	{const assetType = $derived(
+		line.kind === 'asset' ? (line.from === 'title' ? 'peer' : assetTypeForLogPost(line.post, assets)) : null,
+	)}
+	{const words = $derived(claimLineWords(line, assetType))}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div
 		class={['log', 'claim-line', line.kind, line.kind === 'asset' && `from-${line.from}`]}
@@ -146,9 +147,9 @@
 	line's height doesn't change when it does.
 -->
 {#snippet logLine(post: ChatPost, continuesRun: boolean)}
-	{@const roll = rollsSeen ? rollLine(post, plans, currentPlayerID) : null}
-	{@const rollState = roll ? rollsSeen?.state(roll.rollID) : undefined}
-	{@const keptBack = rollState === 'unseen' || rollState === 'asking' ? (roll?.keptBack ?? null) : null}
+	{const roll = $derived(rollsSeen ? rollLine(post, plans, currentPlayerID) : null)}
+	{const rollState = $derived(roll ? rollsSeen?.state(roll.rollID) : undefined)}
+	{const keptBack = $derived(rollState === 'unseen' || rollState === 'asking' ? (roll?.keptBack ?? null) : null)}
 	<!-- Tap-to-reveal the timestamp; supplementary metadata only (the
 	     full date also lives in `title`), so the row stays a plain div. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -225,8 +226,8 @@
 		{/each}
 	</div>
 {:else if item.kind === 'claim-group'}
-	{@const claim = readClaim(item.posts)}
-	{@const isOpen = openClaims.has(claim.postID)}
+	{const claim = $derived(readClaim(item.posts))}
+	{const isOpen = $derived(openClaims.has(claim.postID))}
 	<!-- The row carries the first post's id, so a claim is seen, jumped to and held in place as
 	     one; its lines, drawn only when it is open, carry their own. -->
 	<div class="claim disclosure" class:has-body={isOpen} class:after-claim={item.afterClaim}>

@@ -196,8 +196,8 @@
 						<div class="mention-heading" role="presentation" id={`${id}-group-${g}`}>{group.heading}</div>
 					{/if}
 					{#each group.options as o, j (`${o.kind}-${o.id}`)}
-						{@const i = starts[g] + j}
-						{@const owner = players.find((p) => p.id === o.ownerID) ?? null}
+						{const i = $derived(starts[g] + j)}
+						{const owner = $derived(players.find((p) => p.id === o.ownerID) ?? null)}
 						<!-- Taps keep the message box's focus (mousedown is swallowed), so the
 						     keyboard stays up on a phone and a pick lands at the caret. The keys are
 						     the message box's (it owns the listbox with aria-activedescendant), not

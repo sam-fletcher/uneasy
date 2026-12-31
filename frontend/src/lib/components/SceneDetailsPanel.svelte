@@ -275,7 +275,7 @@
 				/>
 			{/if}
 			{#each peers as p (p.peer_asset_id)}
-				{@const asset = assetByID(p.peer_asset_id)}
+				{const asset = $derived(assetByID(p.peer_asset_id))}
 				{#if asset && !asset.is_destroyed && asset.id !== focusMainCharacter?.id}
 					{#snippet controllerNote()}{@render playedBy(p.controller_player_id, 'someone')}{/snippet}
 					<!-- A peer wears its OWNING retinue's colour regardless of who currently
