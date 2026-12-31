@@ -15,6 +15,7 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { leaveWithin } from '#lib/boot/leaveWithin.js';
 	import { onMount, onDestroy, untrack } from 'svelte';
 	import { getRoll } from '#lib/api/index.js';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
@@ -422,8 +423,8 @@
 		muteMarks: waiting.muteMarks,
 		dots,
 		// Each is awaited, so the page is still loading until it is left.
-		signIn: () => goto(resolve(`/?next=/table/${gameID}`)),
-		noSeat: () => goto(resolve('/profile')),
+		signIn: () => leaveWithin(goto(resolve(`/?next=/table/${gameID}`))),
+		noSeat: () => leaveWithin(goto(resolve('/profile'))),
 	});
 
 	// The table's one title ("Row 6 · Seek Answers", "Row 6 · Scene"). The row's

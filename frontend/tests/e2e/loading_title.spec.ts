@@ -9,6 +9,7 @@ import {
 } from './fixtures';
 import { cleanupGameAfterEach, visitTable } from './helpers';
 import { E2E } from './baseUrl';
+import { LEAVE_MS } from '../../src/lib/boot/leaveWithin';
 
 // The title that stands in while the app opens and while a page's first data loads
 // (docs/style/loading-title.md). It is one element of app.html, and CSS alone shows and hides
@@ -351,6 +352,9 @@ test("a table's load error replaces the title", async ({ page }) => {
 	let calls = 0;
 	let release!: () => void;
 	const gate = new Promise<void>((resolve) => (release = resolve));
+	// The account check is held, so the page is still loading when its read fails: the error
+	// alone has to take the title away.
+	const me = await hold(page, '**/api/accounts/me');
 	// The first read of the state fails; the ones the page asks again with are held.
 	await page.route(`**/api/tables/${gameID}/state`, async (route) => {
 		if (++calls === 1) return route.fulfill({ status: 500, json: { error: 'No table today.' } });
@@ -361,7 +365,9 @@ test("a table's load error replaces the title", async ({ page }) => {
 	// eslint-disable-next-line no-restricted-syntax -- the table's read is made to fail, so it never draws
 	await page.goto(`/table/${gameID}`);
 	await expect(page.getByRole('alert').filter({ hasText: 'No table today.' })).toBeVisible();
+	await expect(page.getByText('Loading…', { exact: true })).toHaveCSS('opacity', '1');
 	await expect(title(page)).toBeHidden();
+	me.release();
 	release();
 });
 
@@ -558,5 +564,39 @@ test('a redirect that cannot be made does not leave the title up', async ({ page
 	);
 	me.release();
 	await expect(page.getByText('Internal Error')).toBeVisible();
+	await expect(title(page)).toBeHidden();
+});
+
+/** Opens `path` signed out and leaves it redirecting to home for good: the page's own code
+ *  is in, and what home needs is asked for and never sent. */
+async function openRedirectThatHangs(page: Page, path: string) {
+	await page.clock.install();
+	const me = await hold(page, '**/api/accounts/me');
+	// eslint-disable-next-line no-restricted-syntax -- the redirect hangs, so no page is ever drawn here
+	await page.goto(path);
+	await expect.poll(() => me.count).toBeGreaterThan(0);
+	let asked = 0;
+	await page.route(SCRIPTS, () => void asked++);
+	me.release();
+	await expect.poll(() => asked).toBeGreaterThan(0);
+	await expectTitleStandsIn(page);
+}
+
+test('a redirect from Profile that hangs gives way to its Retry', async ({ page }) => {
+	expectFailedRequest({ status: 401, path: /\/api\/accounts\/me\/tables$/ });
+	expectFailedRequest({ status: 401, path: /\/api\/passkeys$/ });
+	await openRedirectThatHangs(page, '/profile');
+	await page.clock.runFor(LEAVE_MS);
+	await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+	await expect(title(page)).toBeHidden();
+});
+
+test('a redirect from a table that hangs stops the loading', async ({ page }) => {
+	const gameID = await seedTable();
+	await noSocket(page);
+	await openRedirectThatHangs(page, `/table/${gameID}`);
+	await page.clock.runFor(LEAVE_MS);
+	// Not the title alone, which a connection notice would also hide.
+	await expect(page.getByText('Loading…', { exact: true })).toHaveCount(0);
 	await expect(title(page)).toBeHidden();
 });

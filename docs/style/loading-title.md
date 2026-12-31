@@ -29,11 +29,21 @@ paint to the first page and can't jump or restart.
 | pulse | from 1.5s, between full and 45%, 2.4s a cycle |
 | reduced motion | the fade only, `linear` ([Motion](motion.md)) |
 
+The fade eases in, against [Motion](../decisions/screen-anatomy/motion.md)'s
+"Arriving eases out". That is the coordinator's exception for this title, not an
+owner ruling: the slow start stands in for the 0.3s wait the owner questioned,
+so a quick load barely shows it.
+
 ## When it shows
 
 It is up until the app has drawn. After that it is up only while the page holds
 an element with `data-page-loading`, and never beside the connection notice or
-the update banner.
+the update banner. A browser that cannot read `:has()` never shows it, or the
+long-wait line: every rule that takes them away needs it.
+
+An invite link shows the title, then the join page's "Taking your seat…", then
+the title again for the table. Accepted (the coordinator): those words are a
+screen of their own that says what the title can't.
 
 A table in two columns has a line between them that crosses the title at some
 widths, so the table page makes it clear for as long as the title is up.
@@ -47,7 +57,10 @@ keeps what is on screen. A page painted from its saved copy
 (`lib/sync/pageCache`) draws no "Loading…", so shows no title.
 
 **A page that redirects after its check** stays loading until it has left:
-`await goto(…)`, so that the flag clears only afterwards.
+`await leaveWithin(goto(…))` (`lib/boot/leaveWithin`), so that the flag clears
+only afterwards. The wait ends after ten seconds, because a destination whose
+code hangs would otherwise leave the title up with nothing to tap; the page then
+draws what it has.
 
 **The home page** holds itself behind the title when this device was last
 signed in (`lib/boot/signedInMark`), since the installed app opens there and is
@@ -63,8 +76,9 @@ link show and the pulse stops.
 A stylesheet in `<head>` holds back the first paint, title and all. So the
 built page loads each as a print stylesheet and switches it on when it arrives
 (`lib/boot/appStyles`, from `hooks.server.ts`), and the root layout's `load`
-waits for them, so no screen is drawn unstyled. Keep new render-blocking
-`<link>` or `<script src>` tags out of `app.html`.
+waits for them, so no screen is drawn unstyled. A stylesheet that never arrives
+leaves the app waiting behind the title, and the long-wait line takes over. Keep
+new render-blocking `<link>` or `<script src>` tags out of `app.html`.
 
 **iOS Safari** has a rule of its own: with under 200 characters of text on the
 page it paints nothing while a stylesheet or font above its lowest priority is

@@ -69,7 +69,7 @@
 				font-size: 1.875rem;
 				position: fixed;
 				inset: 0;
-				display: flex;
+				display: none;
 				align-items: center;
 				justify-content: center;
 				color: #c8a96e;
@@ -102,6 +102,7 @@
 			}
 			/* For an app whose code never arrives. */
 			#loading-stalled {
+				display: none;
 				position: fixed;
 				inset: auto 0 15%;
 				text-align: center;
@@ -115,6 +116,16 @@
 				min-width: 44px;
 				line-height: 44px;
 				color: #c8a96e;
+			}
+			/* Shown only to a browser that can read :has(), since every rule that takes them
+			   away again needs it: without it they would stay over the app for good. */
+			@supports selector(:has(*)) {
+				#loading-title {
+					display: flex;
+				}
+				#loading-stalled {
+					display: block;
+				}
 			}
 			body:has(#app > :not(script)) #loading-stalled {
 				display: none;

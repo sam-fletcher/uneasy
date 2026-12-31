@@ -4,6 +4,7 @@
 	import '#lib/components/shared/statusText.css';
 	import { goto, preloadCode } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { leaveWithin } from '#lib/boot/leaveWithin.js';
 	import { patchProfileSnapshot, readProfileSnapshot, writeProfileSnapshot } from '#lib/sync/pageCache.js';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import {
@@ -421,7 +422,7 @@
 			const acct = await withTimeout(getMe());
 			if (!acct) {
 				// Awaited, so the page is still loading until it is left.
-				await goto(resolve('/'));
+				await leaveWithin(goto(resolve('/')));
 				return;
 			}
 			applyAccount(acct);

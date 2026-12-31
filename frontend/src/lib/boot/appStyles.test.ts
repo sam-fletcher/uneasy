@@ -29,6 +29,14 @@ describe('deferStylesheets', () => {
 		expect(page).not.toMatch(/fetchpriority|rel="preload"/);
 	});
 
+	// A stylesheet can finish, either way, before the app's code is there to hear it.
+	it.each(['onload', 'onerror'])('leaves a note on the link from %s, for an app that starts later', (event) => {
+		const handler = new RegExp(`${event}="([^"]*)"`).exec(out)![1];
+		const sheet = link(false);
+		new Function(handler).call(sheet);
+		expect(sheet.dataset.settled).toBe('');
+	});
+
 	it('puts them ahead of the scripts, in their own order', () => {
 		expect(out.indexOf('/one.css')).toBeLessThan(out.indexOf('/two.css'));
 		expect(out.indexOf('/two.css')).toBeLessThan(out.indexOf('/a.js'));

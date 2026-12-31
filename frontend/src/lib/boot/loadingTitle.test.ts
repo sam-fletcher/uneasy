@@ -35,6 +35,22 @@ describe("the loading title's copies of the app's colours", () => {
 	});
 });
 
+describe('a browser that cannot read :has()', () => {
+	// Every rule that takes the title and the long-wait line away needs :has(), so anywhere
+	// else they would stay over the app for good. No browser this suite runs lacks it.
+	const supported = /@supports selector\(:has\(\*\)\) \{(?:[^{}]*\{[^{}]*\})*\s*\}/;
+	const elsewhere = style.replace(supported, '').replace(/\/\*[\s\S]*?\*\//g, '');
+
+	it.each(['#loading-title', '#loading-stalled'])('never shows %s', (selector) => {
+		const displays = [...elsewhere.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+			.filter(([, list]) => list.split(',').some((one) => one.trim() === selector))
+			.map(([, , body]) => body.match(/(?<![\w-])display:\s*([\w-]+)/)?.[1])
+			.filter(Boolean);
+		expect(displays).toEqual(['none']);
+		expect(style.match(supported)![0]).toContain(`${selector} {`);
+	});
+});
+
 describe('the classes it steps aside for', () => {
 	it.each([
 		['update-banner', 'lib/components/UpdateBanner.svelte'],

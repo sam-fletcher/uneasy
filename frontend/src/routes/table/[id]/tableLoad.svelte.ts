@@ -49,9 +49,9 @@ export interface TableLoadDeps {
 	assetNews: Pick<AssetNewsState, 'refresh'>;
 	muteMarks: ReturnType<typeof createMuteMarks>;
 	dots: Pick<ReturnType<typeof createSeenDots>, 'landMarkers' | 'rereadSeenMarkers'>;
-	/** The visitor is signed out. Resolves once the page has been left. */
+	/** The visitor is signed out. Resolves once the page has been left, or given up on. */
 	signIn: () => Promise<void>;
-	/** The account has no seat at this table. Resolves once the page has been left. */
+	/** The account has no seat at this table. Resolves as `signIn` does. */
 	noSeat: () => Promise<void>;
 }
 
