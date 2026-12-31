@@ -16,6 +16,7 @@
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/statusText.css';
+	import { fromAction } from 'svelte/attachments';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import type { Asset, Plan, Player, Ranking } from '#lib/api/index.js';
 	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
@@ -258,7 +259,7 @@
 	onBackdrop={tapOutside}
 	onEscape={escape}
 >
-	<div class="roll-sheet" tabindex="-1" bind:this={body} use:onScreen>
+	<div class="roll-sheet" tabindex="-1" bind:this={body} {@attach fromAction(onScreen)}>
 		<h3 class="sheet-title title">
 			<DieMark size={20} />
 			<span>
@@ -322,7 +323,7 @@
 						type="button"
 						class="action-btn primary not-a-move"
 						bind:this={leaveButton}
-						use:leaveAppears
+						{@attach fromAction(leaveAppears)}
 						onclick={leave}
 					>
 						{button.label}

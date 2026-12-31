@@ -45,6 +45,7 @@
   since it is on screen. The retinue is the only place these dots are drawn.
 -->
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
@@ -861,7 +862,7 @@
 											void saveEdit(asset); /* catches its own errors */
 										}
 									}}
-									use:focusOnMount></textarea>
+									{@attach fromAction(focusOnMount)}></textarea>
 							</RecordField>
 							{#if editedNoteLost(asset)}
 								<!-- Torn (or destroyed) under you: the words stay in the field,
@@ -999,7 +1000,7 @@
 									void saveRename(asset); /* catches its own errors */
 								}
 							}}
-							use:focusOnMount
+							{@attach fromAction(focusOnMount)}
 						/>
 					{/snippet}
 
@@ -1060,7 +1061,7 @@
 															void saveRevision(s); /* catches its own errors */
 														}
 													}}
-													use:focusOnMount></textarea>
+													{@attach fromAction(focusOnMount)}></textarea>
 												{#if revisionError}<ErrorText message={revisionError} />{/if}
 												<div class="editor-actions">
 													<button
@@ -1143,7 +1144,7 @@
 														void saveSecret(asset); /* catches its own errors */
 													}
 												}}
-												use:focusOnMount></textarea>
+												{@attach fromAction(focusOnMount)}></textarea>
 											{#if secretError}<ErrorText message={secretError} />{/if}
 											<!-- The book's three conditions for a secret, as one sentence: they sit
 												     here, not in the placeholder, because a placeholder vanishes as the

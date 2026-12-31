@@ -26,6 +26,7 @@
   activeRoll.
 -->
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import {
 		getPlanEligibility,
 		type Plan,
@@ -561,7 +562,7 @@
 		<!-- The switch (app.css, [data-watching]): a viewer the game isn't waiting on sees the
 	     focus player's screen as a faded copy. From the heading's waitees, the same ones
 	     as its who-line; with no heading, from who the focus player is. -->
-		<div data-watching={prepWatching} use:copyGuard={prepWatching}>
+		<div data-watching={prepWatching} {@attach fromAction(copyGuard, () => prepWatching)}>
 			<!-- Preparing is the open step: its heading is the current ask, for the
 		     focus player ("Your move", "Prepare a plan, or refresh 2 assets") and for
 		     everyone watching them ("Waiting on otto"). -->
@@ -577,7 +578,7 @@
 			{:else if planCells.size === 0}
 				<p class="muted">No plans available to prepare this turn.</p>
 			{:else}
-				<div class="step-arrives prep-rows" use:riseIn={rowsRise}>
+				<div class="step-arrives prep-rows" {@attach fromAction(riseIn, () => rowsRise)}>
 					<!-- The help row for the whole stage, shut, above the plans. It shows while an
 				     update is ahead: the same rows the rank marks are drawn on. -->
 					{#if updateAhead}

@@ -12,6 +12,7 @@
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/modalShell.css';
 	import '#lib/components/shared/statusText.css';
+	import { fromAction } from 'svelte/attachments';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -591,10 +592,10 @@
 			<div
 				class={['phase-column play-steps', { covered: rollSheet.covered }]}
 				inert={rollSheet.covered}
-				use:copyPresence={(now) => {
+				{@attach fromAction(copyPresence, () => (now) => {
 					copy = now;
-				}}
-				use:copyDim={() => ownMove.active() && motion.gate.watching()}
+				})}
+				{@attach fromAction(copyDim, () => () => ownMove.active() && motion.gate.watching())}
 			>
 				<!-- The first line of the play area: for a viewer looking at a copy on a device that won't get
 				     a push, one row to fix it. Outside every copy, so it is never faded (WatcherPingRow). -->

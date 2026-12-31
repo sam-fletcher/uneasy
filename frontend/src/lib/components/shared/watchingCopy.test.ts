@@ -183,7 +183,9 @@ describe('the preparation page and scene setup read the same flag', () => {
 		);
 		expect(page.match(/<div data-watching=\{stepCopy\}>/g)).toHaveLength(1);
 		expect(page).toMatch(/const stepCopy = \$derived\(sceneCopy \|\| mcCopy \|\| takeoverCopy\)/);
-		expect(page.match(/<div data-watching=\{sceneCopy\} use:copyGuard=\{sceneCopy\}>/g)).toHaveLength(1);
+		expect(
+			page.match(/<div data-watching=\{sceneCopy\} \{@attach fromAction\(copyGuard, \(\) => sceneCopy\)\}>/g),
+		).toHaveLength(1);
 	});
 });
 
@@ -202,7 +204,9 @@ describe('the page’s own takeovers are a copy of the first waitee', () => {
 	});
 
 	it('wraps each takeover in the switch and the guard', () => {
-		expect(page.match(/<div data-watching=\{takeoverCopy\} use:copyGuard=\{takeoverCopy\}>/g)).toHaveLength(3);
+		expect(
+			page.match(/<div data-watching=\{takeoverCopy\} \{@attach fromAction\(copyGuard, \(\) => takeoverCopy\)\}>/g),
+		).toHaveLength(3);
 		// …and no takeover panel is handed the viewer's own context any more.
 		const takeovers = page.slice(page.indexOf('{:else if warGateTakeover}'), page.indexOf('{:else if activeScene'));
 		expect(takeovers).not.toContain('ctx={warCtx}');

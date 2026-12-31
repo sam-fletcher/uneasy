@@ -24,6 +24,7 @@
   (docs/style/components/prologue.md, "The Prologue").
 -->
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import InControl from '#lib/components/shared/InControl.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
@@ -703,7 +704,7 @@
 		<!-- Ordered by the decision (a choice of tile): the status (the ask and your
 		     pips), then the rules (a shut disclosure) and the Rankings row, then the
 		     three categories, which are the choice. -->
-		<div data-watching={copy} use:copyGuard={copy}>
+		<div data-watching={copy} {@attach fromAction(copyGuard, () => copy)}>
 			<div class="choosing-stack">
 				<ChoiceStatus isMyTurn={isScreenTurn} unspent={screenPlayerID == null ? null : 3 - spent.total} />
 

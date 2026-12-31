@@ -20,6 +20,7 @@
   gone; the lines say it in words.
 -->
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import Quote from '#lib/components/shared/Quote.svelte';
 	import './planPanel.css';
@@ -132,7 +133,7 @@
 	     above stay outside it. -->
 	<!-- Two boxes under the one switch: the body settles in on its own (StepCell), under a heading
 	     that turns over on its own. -->
-	<div data-watching={watching} use:copyGuard={watching}>
+	<div data-watching={watching} {@attach fromAction(copyGuard, () => watching)}>
 		{#if f && !f.rollOpen}
 			<StepHeading heading={f.heading} />
 		{/if}

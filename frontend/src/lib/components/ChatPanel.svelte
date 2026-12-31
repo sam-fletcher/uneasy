@@ -33,6 +33,7 @@
 	import '#lib/components/shared/tapRow.css';
 	import '#lib/components/shared/jumpPulse.css';
 	import '#lib/components/shared/inlineText.css';
+	import { fromAction } from 'svelte/attachments';
 	import { onMount, onDestroy, tick, untrack, type ComponentProps } from 'svelte';
 	import type { Asset, ChatPost, Plan, PlanType, Player, Scene, ScenePeerView } from '#lib/api/index.js';
 	import { Attempt } from '#lib/sync/attempt.svelte.js';
@@ -84,7 +85,7 @@
 	// chat messages do NOT pass through it; their asterisks show verbatim.
 	// Bound here to the roster so the template can call it with the post,
 	// and so `players` is read during render and stays reactive. A name the post
-	// can place opens its asset's card (the feed's `use:logPeek`).
+	// can place opens its asset's card (the feed's `logPeek` action).
 	function renderBody(post: ChatPost): string {
 		return renderLogBody(post.body, players, {
 			refs: parseAssetRefs(post.system_data),
@@ -1022,7 +1023,13 @@
 	{/snippet}
 
 	<div class="feed-wrap">
-		<div class="feed" bind:this={feedEl} onscroll={onScroll} onscrollend={endJumpSettle} use:logPeek={peekLayer}>
+		<div
+			class="feed"
+			bind:this={feedEl}
+			onscroll={onScroll}
+			onscrollend={endJumpSettle}
+			{@attach fromAction(logPeek, () => peekLayer)}
+		>
 			{#if feed.hasMoreBefore && olderFailedAt != null && olderFailedAt === posts[0]?.id}
 				<div class="older-retry">
 					<Chip compact onclick={() => void loadOlder()}>

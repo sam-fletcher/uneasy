@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
 	import '#lib/components/chat/timeChip.css';
+	import { fromAction } from 'svelte/attachments';
 	import type { Asset, ChatPost, Player, Scene, ScenePeerView } from '#lib/api/index.js';
 	import type { ChatEdit } from '#lib/chat/chatEditState.svelte.js';
 	import { asVoice, mentionsPlayer, saysFrame } from '#lib/chat/chatMentions.js';
@@ -151,10 +152,10 @@
 					// A name in the words opens its own card.
 					else if (!(e.target as Element).closest('button, a')) openUnsentSheet(failed.id);
 				}}
-		use:longPress={{
+		{@attach fromAction(longPress, () => ({
 			onLongPress: () => (failed ? openUnsentSheet(failed.id) : openSheet(post.id)),
 			enabled: failed != null || (!editingThis && listed),
-		}}
+		}))}
 	>
 		{#if editingThis && edit.editing}
 			{const ed = $derived(edit.editing)}
@@ -302,7 +303,7 @@
 		gap: var(--space-1);
 		/* A long-press opens the message's sheet, so the browser's own callout menu
 		   must not open over it. Text selection is off only while a touch is held
-		   (use:longPress sets data-pressing), so reading, copying by selection with a
+		   (longPress sets data-pressing), so reading, copying by selection with a
 		   mouse, and a drag to scroll all behave as before. */
 		-webkit-touch-callout: none;
 	}

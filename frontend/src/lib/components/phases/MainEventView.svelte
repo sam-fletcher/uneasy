@@ -11,6 +11,7 @@
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/modalShell.css';
 	import '#lib/components/shared/statusText.css';
+	import { fromAction } from 'svelte/attachments';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
 	import { useLandRead, useReadAhead } from '#lib/sync/handOffContext.js';
 	import { loadPanel, loadedPanel } from '#lib/components/plans/registry.js';
@@ -469,7 +470,7 @@
 	const stepCopy = $derived(sceneCopy || mcCopy || takeoverCopy);
 
 	// ── The next step's panel rising in ──────────────────────────────────────
-	// Each panel below that takes another's place rises as it mounts (`use:riseIn`, and a plan's card
+	// Each panel below that takes another's place rises as it mounts (the `riseIn` action, and a plan's card
 	// in its StepCell). Whether the step on screen is the viewer's is noted here as their move goes
 	// out: a turn scene answers with its own copy rule, everything else with the heading's.
 	const stepRise = provideStepRise(() => (activeScene?.kind === 'turn' ? playCopy : !!heading?.watching));
@@ -661,7 +662,7 @@
 {#snippet rollStep()}
 	{#if activeRoll}
 		<!-- A grey, inert copy while the viewer is done with nothing to add (rollCopyOfID); adds no box. -->
-		<div data-watching={rollCopy} use:copyGuard={rollCopy}>
+		<div data-watching={rollCopy} {@attach fromAction(copyGuard, () => rollCopy)}>
 			<DiceRollPanel
 				bind:roll={activeRoll}
 				bind:dice={activeRollDice}
@@ -729,12 +730,12 @@
 				identity; non-participants watch.
 			-->
 			{#if endgameVoteActive}
-				<div class="step-arrives" use:riseIn={stepRise.due}>
+				<div class="step-arrives" {@attach fromAction(riseIn, () => stepRise.due)}>
 					<EndgameVotePanel gameID={game.id} {players} {currentPlayerID} facilitatorID={game.facilitator_id} />
 				</div>
 			{:else if mcChoiceActive}
-				<div data-watching={mcCopy} use:copyGuard={mcCopy}>
-					<div class="step-arrives" use:riseIn={stepRise.due}>
+				<div data-watching={mcCopy} {@attach fromAction(copyGuard, () => mcCopy)}>
+					<div class="step-arrives" {@attach fromAction(riseIn, () => stepRise.due)}>
 						<MainCharacterChoicePanel
 							gameID={game.id}
 							{assets}
@@ -753,8 +754,8 @@
 					puts this above plan resolution and the scene, so it is the
 					whole play area, not a card under one.
 				-->
-				<div data-watching={takeoverCopy} use:copyGuard={takeoverCopy}>
-					<div class="step-arrives" use:riseIn={stepRise.due}>
+				<div data-watching={takeoverCopy} {@attach fromAction(copyGuard, () => takeoverCopy)}>
+					<div class="step-arrives" {@attach fromAction(riseIn, () => stepRise.due)}>
 						<!-- Not keyed on whose copy it is: when the first payer pays and the copy moves to the next, the
 					     panel draws its copy fresh itself and leaves the viewer's own move (the Join pick) alone
 					     (MakeWarPanel's copyOfKey). -->
@@ -772,8 +773,8 @@
 					</div>
 				</div>
 			{:else if delayRevealActive && delayRevealPlan}
-				<div data-watching={takeoverCopy} use:copyGuard={takeoverCopy}>
-					<div class="step-arrives" use:riseIn={stepRise.due}>
+				<div data-watching={takeoverCopy} {@attach fromAction(copyGuard, () => takeoverCopy)}>
+					<div class="step-arrives" {@attach fromAction(riseIn, () => stepRise.due)}>
 						{#if delayRevealPlan.plan_type === 'make_war'}
 							<!-- Not keyed: the war's panel draws its copy fresh itself and leaves the viewer's own move
 							     (the Join pick) alone when whose copy it is changes (MakeWarPanel's copyOfKey). -->
@@ -797,10 +798,10 @@
 					</div>
 				</div>
 			{:else if lateArrival}
-				<div data-watching={takeoverCopy} use:copyGuard={takeoverCopy}>
+				<div data-watching={takeoverCopy} {@attach fromAction(copyGuard, () => takeoverCopy)}>
 					<!-- Keyed: two can be due on one row, and the second is another player's step. -->
 					{#key lateArrival.id}
-						<div class="step-arrives" use:riseIn={stepRise.due}>
+						<div class="step-arrives" {@attach fromAction(riseIn, () => stepRise.due)}>
 							<LateArrivalStep
 								gameID={game.id}
 								row={game.current_row}
@@ -813,8 +814,8 @@
 					{/key}
 				</div>
 			{:else if activeScene && activeScene.kind === 'turn'}
-				<div data-watching={playCopy} use:copyGuard={playCopy}>
-					<div class="step-arrives" use:riseIn={stepRise.due}>
+				<div data-watching={playCopy} {@attach fromAction(copyGuard, () => playCopy)}>
+					<div class="step-arrives" {@attach fromAction(riseIn, () => stepRise.due)}>
 						<SceneDetailsPanel
 							gameID={game.id}
 							scene={activeScene}
@@ -833,8 +834,8 @@
 				</div>
 			{:else if rowState?.kind === 'scene_setting' && game.focus_player_id != null}
 				{#key sceneFormKey}
-					<div data-watching={sceneCopy} use:copyGuard={sceneCopy}>
-						<div class="step-arrives" use:riseIn={stepRise.due}>
+					<div data-watching={sceneCopy} {@attach fromAction(copyGuard, () => sceneCopy)}>
+						<div class="step-arrives" {@attach fromAction(riseIn, () => stepRise.due)}>
 							<SceneSetupForm
 								gameID={game.id}
 								{assets}

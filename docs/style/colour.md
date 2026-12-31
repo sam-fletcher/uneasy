@@ -127,7 +127,7 @@ acting](../decisions/screen-anatomy/several-players-acting.md), "Watching and ha
   `viewerOf(ctx)`: what the viewer may not read (decide it from the viewer's own payload, never from
   the drawn-as id: a copy lists secrets by existence, not by what the actor has read) and the viewer's
   own optional move, which sits below the copy under its own sub-heading in `data-watching='off'`.
-- **Its controls do nothing.** `use:copyGuard` (`lib/plans/copyGuard.ts`) on the switch's container swallows
+- **Its controls do nothing.** `copyGuard` (`lib/plans/copyGuard.ts`) on the switch's container swallows
   every press, keystroke and change on a control inside a copy, except anything that only reads (a
   disclosure, `aria-expanded`, or `data-reads`) and anything inside a `data-watching='off'` wrapper.
   The guard also marks each blocked control `aria-disabled` and `data-copy-inert`, for assistive tech;
