@@ -85,7 +85,8 @@ sub-heading written the old way.
 **Two exceptions to those sizes** (2026-12-31, [Preparing a plan](../../decisions/screen-anatomy/preparing-a-plan.md)):
 on a preparation form each field is a part of the form, so its label is drawn as the gold
 sub-heading, 16px from the field above (`.plan-form-fieldset .form-label-text`); and the plan
-list's track names are 16px, because they divide a long list and don't name a part of a step.
+list's track names are ruled 16px (built with the plan list's own work, after this), because they
+divide a long list and don't name a part of a step.
 
 **A set piece** stages the moment the game brings two named pieces face to face: Clandestinely
 Liaise's meeting and Propose Duel's pairing (`plans/shared/SetPiece.svelte`). It is centred: the
