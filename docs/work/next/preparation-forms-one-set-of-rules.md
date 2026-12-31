@@ -9,13 +9,15 @@ rules for the twelve forms" (2026-12-31). The words are each form's (`plans/*/Pr
 confirmed them; the PR stays a draft until they answer.**
 
 **For the owner, in one go.** Each is built as recommended:
-1. The labels over each field, and the hint in each box.
+1. The labels over each field, the hint in each box, and the notes and lines under them.
 2. Make Demands, a target with no rank behind its difficulty (Make Introductions, Clandestinely Liaise): shut, no
    number; open, the difficulty row, and for a liaison with no gap the words "This plan has no roll of its own".
 3. Spread Rumors: a watcher sees the ordinary empty box, with no line saying the preparer is writing or keeping it
    secret.
 4. The plan a watcher keeps open shows a blank form (`plan-list-holds-still` builds it).
 5. Make War's Involves line: "Any number of opponents and allies; others can join later".
+6. A partner's name in a label is drawn in capitals, "BOB'S PEER", as other gold sub-headings draw names. Recommended:
+   keep it; the other choice is a style rule that keeps a name's own case.
 
 **Once answered:**
 - Make any changes, and record the final words in "One set of rules for the twelve forms".
