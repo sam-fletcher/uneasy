@@ -15,6 +15,8 @@
 // combinators), classes, attributes, pseudo-classes and :not(). It is not a
 // CSS engine, and it throws on a selector it can't read rather than guess.
 
+import { parse } from 'svelte/compiler';
+
 /** Remove /* … *\/ and <!-- … --> comments, keeping newlines so line numbers hold. */
 export function stripComments(source: string): string {
 	return source
@@ -22,20 +24,76 @@ export function stripComments(source: string): string {
 		.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ' '));
 }
 
-/** A `{…}` in markup, with up to two levels of braces inside it, as regex source. */
-export const BRACED = String.raw`\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}`;
-
-/** Every `class=` attribute in some markup, quoted or `{…}`, whole: a check that reads one
- *  sees each name in it, whether it is a plain word, an array entry or an object key. */
-export function classAttrs(markup: string): string[] {
-	const attr = String.raw`(?<![\w-])class\s*=\s*(?:"[^"]*"|'[^']*'|${BRACED})`;
-	return markup.match(new RegExp(attr, 'g')) ?? [];
+/** An element or component as Svelte's own parser reads it. */
+export interface Tag {
+	name: string;
+	/** Its opening tag, as written. */
+	open: string;
+	/** What is written between the opening and closing tags. */
+	inner: string;
+	/** Its `class=` attributes, whole, as written. */
+	classes: string[];
 }
 
-/** Does any `class=` attribute in some markup name `name`? */
-export function usesClass(markup: string, name: string): boolean {
-	const word = new RegExp(`(?<![\\w-])${name}(?![\\w-])`);
-	return classAttrs(markup).some((attr) => word.test(attr));
+interface Node {
+	type?: string;
+	name?: unknown;
+	start: number;
+	end: number;
+	attributes?: Node[];
+}
+
+const parsed = new Map<string, Tag[]>();
+
+/** Every tag in some Svelte source or markup, in the order written. Read with the parser, not a
+ *  pattern: a `>`, a quote or a brace inside an expression can't cut a tag short and drop it from
+ *  a check. Throws on markup that doesn't parse, so made-up input has to close its tags. */
+export function tagsOf(source: string): Tag[] {
+	const known = parsed.get(source);
+	if (known) return known;
+	// Markup whose script was cut out still holds TypeScript in its expressions.
+	const lead = source.includes('<script') ? '' : '<script lang="ts"></script>';
+	const text = lead + source;
+	const tags: Tag[] = [];
+	const visit = (node: unknown): void => {
+		if (!node || typeof node !== 'object') return;
+		const n = node as Node;
+		if (typeof n.name === 'string' && Array.isArray(n.attributes)) {
+			const afterAttrs = n.attributes.at(-1)?.end ?? n.start + 1 + n.name.length;
+			const openEnd = text.indexOf('>', afterAttrs) + 1;
+			const close = text.lastIndexOf('</', n.end - 1);
+			tags.push({
+				name: n.name,
+				open: text.slice(n.start, openEnd),
+				inner: close >= openEnd ? text.slice(openEnd, close) : '',
+				classes: n.attributes
+					.filter((a) => a.type === 'Attribute' && a.name === 'class')
+					.map((a) => text.slice(a.start, a.end)),
+			});
+		}
+		Object.values(node).forEach(visit);
+	};
+	visit(parse(text, { modern: true }).fragment);
+	parsed.set(source, tags);
+	return tags;
+}
+
+/** Every `class=` attribute in some Svelte source, quoted or `{…}`, whole: a check that reads one
+ *  sees each name in it, whether it is a plain word, an array entry or an object key. */
+export function classAttrs(source: string): string[] {
+	return tagsOf(source).flatMap((tag) => tag.classes);
+}
+
+const word = (name: string) => new RegExp(`(?<![\\w-])${name}(?![\\w-])`);
+
+/** Does this tag's `class=` name `name`? */
+export function hasClass(tag: Tag, name: string): boolean {
+	return tag.classes.some((attr) => word(name).test(attr));
+}
+
+/** Does any `class=` attribute in some Svelte source name `name`? */
+export function usesClass(source: string, name: string): boolean {
+	return tagsOf(source).some((tag) => hasClass(tag, name));
 }
 
 /** The CSS of a .svelte file: its <style> blocks, comments removed. */

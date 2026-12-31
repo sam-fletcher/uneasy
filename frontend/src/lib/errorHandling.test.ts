@@ -29,7 +29,12 @@ describe('errors render through ErrorText', () => {
 	it('has no raw error-text / res-error elements outside ErrorText itself', () => {
 		const offenders = files
 			.filter(([path]) => !path.endsWith('shared/ErrorText.svelte'))
-			.filter(([, src]) => usesClass(src, 'error-text') || usesClass(src, 'res-error'))
+			.filter(([path, src]) =>
+				// A .ts module can hold markup only as a string, which the parser can't read.
+				path.endsWith('.ts')
+					? /class="(error-text|res-error)[^"]*"/.test(src)
+					: usesClass(src, 'error-text') || usesClass(src, 'res-error'),
+			)
 			.map(([path]) => path);
 
 		expect(offenders, 'render these through <ErrorText> — see docs/style/errors.md "Errors"').toEqual([]);

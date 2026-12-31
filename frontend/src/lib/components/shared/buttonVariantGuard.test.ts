@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { BRACED, classAttrs, stripComments } from './cssTestKit';
+import { classAttrs, hasClass, stripComments, tagsOf } from './cssTestKit';
 
 /*
  * Every square button is one of six looks (docs/style/components/recipes.md "Buttons"): main
@@ -45,18 +45,13 @@ function markupOf(source: string): string {
 		.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '');
 }
 
-// A tag runs to its first `>` outside a quote or a brace. The bare `{…}` alternative keeps a tag
-// whose braces go deeper than BRACED reads, rather than dropping it from the check.
-const TAG = new RegExp(String.raw`<[a-zA-Z][\w-]*\b(?:"[^"]*"|'[^']*'|${BRACED}|\{[^}]*\}|[^>"'{])*>`, 'g');
-const IS_ACTION_BTN = /(?<![\w-])action-btn(?![\w-])/;
 const VARIANT = /(?<![\w-])(?:primary|secondary|submitted|quiet)(?![\w-])/;
 
 /** Every element in some markup with the `.action-btn` class and no variant, as its tag text. */
 export function bareActionButtons(markup: string): string[] {
-	return (markup.match(TAG) ?? []).filter((tag) => {
-		if (!classAttrs(tag).some((attr) => IS_ACTION_BTN.test(attr))) return false;
-		return !VARIANT.test(tag);
-	});
+	return tagsOf(markup)
+		.filter((tag) => hasClass(tag, 'action-btn') && !VARIANT.test(tag.open))
+		.map((tag) => tag.open);
 }
 
 const FILES = walk(SRC);
@@ -101,16 +96,27 @@ describe('every .action-btn is one of the looks', () => {
 						{ primary: !(mode === 'login' && passkeyLogin), secondary: mode === 'login' && passkeyLogin },
 					]}
 					type="submit"
-				>`),
+				>Sign in</button>`),
 			).toEqual([]);
 			expect(
-				bareActionButtons(`<button class="action-btn {scene.canBreakFirst ? 'secondary' : 'primary'}" onclick={go}>`),
+				bareActionButtons(
+					`<button class="action-btn {scene.canBreakFirst ? 'secondary' : 'primary'}" onclick={go}>Go</button>`,
+				),
 			).toEqual([]);
 		});
 
 		it('finds a bare one whose base word sits in an array, after an object included', () => {
 			expect(bareActionButtons("<button class={['action-btn', { gone: answered }]}>Back</button>")).toHaveLength(1);
 			expect(bareActionButtons("<button class={[{ gone: answered }, 'action-btn']}>Back</button>")).toHaveLength(1);
+		});
+
+		it('reads past a `>`, a brace in a quote and braces three deep', () => {
+			const tags = [
+				"<button class={['action-btn', { late: n > 0 }]}>Back</button>",
+				"<button onclick={() => go('}')} class='action-btn'>Back</button>",
+				'<button class={{ [`${a ? `${b}` : c}`]: n > 0, "action-btn": true }}>Back</button>',
+			];
+			for (const tag of tags) expect(bareActionButtons(tag), tag).toHaveLength(1);
 		});
 
 		it('ignores another class that only contains the word, and elements without the class', () => {
@@ -122,7 +128,7 @@ describe('every .action-btn is one of the looks', () => {
 		let variants = 0;
 		for (const file of FILES) {
 			const attrs = classAttrs(markupOf(readFileSync(file, 'utf8')));
-			variants += attrs.filter((attr) => IS_ACTION_BTN.test(attr)).length;
+			variants += attrs.filter((attr) => /(?<![\w-])action-btn(?![\w-])/.test(attr)).length;
 		}
 		// A regression in the file walk or the markup strip would pass the offenders test with nothing to look at.
 		expect(variants).toBeGreaterThan(40);
