@@ -589,16 +589,14 @@
 
 					<!-- Twelve disclosure rows in three tracks, in the order the rankings update
 				     them and the plans in the order the book's sheets print them. The
-				     headings share Power's line: RANK at the left over the marks, DELAY at
+				     headings share Power's line: Rank at the left over the marks, Delay at
 				     the right over the delay words. -->
 					{#each TRACKS as track, trackIdx (track)}
 						<div class="plan-track">
 							<div class="track-line">
 								<span class="column-word">{trackIdx === 0 ? 'Rank' : ''}</span>
 								<span class="track-name">
-									<span class="rule"></span>
 									<h3 class="sub-heading">{TRACK_LABEL[track]}</h3>
-									<span class="rule"></span>
 								</span>
 								<span class="column-word end">{trackIdx === 0 ? 'Delay' : ''}</span><span class="caret-slot"></span>
 							</div>
@@ -619,12 +617,10 @@
 					<div class="track-line">
 						<span class="column-word"></span>
 						<span class="track-name">
-							<span class="rule"></span>
 							<!-- The die is the Refresh mark: the same die the leveraged card and the
 							     log's refresh line wear. It inherits the heading's gold; aria-hidden,
 							     since the word says it. -->
 							<h3 class="sub-heading refresh-heading"><DieMark size={16} />Refresh</h3>
-							<span class="rule"></span>
 						</span>
 						<span class="column-word end"></span><span class="caret-slot"></span>
 					</div>
