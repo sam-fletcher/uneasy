@@ -960,8 +960,8 @@
 				<div class="sg-col">
 					<Checkbox
 						bind:checked={ticked.explained}
-						label="Keep it secret for now"
-						description="Pick one of your assets to hold it as a secret until you spread it."
+						label="Surrender after this payment"
+						description="Each opponent who hasn't surrendered takes one asset of their choice from you."
 					/>
 				</div>
 			</Cell>

@@ -798,9 +798,8 @@ func (c *Client) handleCommand(data []byte) {
 //
 // THE RULE: a draft must never carry text that could become a secret. Showing the words
 // as they are typed is the least important thing a watcher's read-only screen does, and it
-// must not cost anything else. A Spread Rumors rumor can be kept secret, and the box that
-// says so can be ticked after the text is typed, by which time every watcher would already
-// have read it. So the rumor's text is never part of its draft. That a secret exists, and
+// must not cost anything else. A Spread Rumors rumor can be kept secret, and a player may
+// choose that after typing, by which time every watcher would already have read it. So the rumor's text is never part of its draft. That a secret exists, and
 // which asset holds it, is public, so the flag and the holder pass. The text reaches the
 // table when the plan is prepared. Every other plan's prep text is posted in full in
 // plan.prepared at that moment, so its draft may carry it. A Make War or Clandestinely

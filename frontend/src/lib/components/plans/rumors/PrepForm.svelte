@@ -1,18 +1,20 @@
 <!-- Rumors/PrepForm.svelte
-  Prep: target asset (any asset at the table) + the rumor text (a DRAFT, and
-  optionally kept secret for now). An open rumor's text may be left blank and stated
-  at the pre-roll; a secret one needs its words.
+  Prep: target asset (any asset at the table) + when the rumor is written: "At the roll"
+  (the default: stated at the pre-roll, and the form sends no text) or "Now, as a secret",
+  which shows the box and the asset that holds it (owner, 2026-12-31; book p.59 asks for the
+  text at preparation only "if you'd like to keep it secret for now"). The server still takes
+  an open rumor's text: plans already prepared that way, and tabs on older code.
 
   The rumor's text never goes into the live draft (lib/plans/prepDraft.ts): the draft
-  is read by the whole table as it is typed, and the box that keeps the rumor secret
-  can be ticked after the words are. A watcher's copy shows the empty box.
+  is read by the whole table as it is typed, and the words are a secret. A watcher's copy
+  shows the empty box.
 -->
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { preparePlan } from '#lib/api/index.js';
 	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { sendingAll, useSavedPrepText } from '#lib/savedText.svelte.js';
-	import { spreadRumorsPrepDraft } from '#lib/plans/prepDraft.js';
+	import { spreadRumorsPrepBody, spreadRumorsPrepDraft } from '#lib/plans/prepDraft.js';
 	import PlayerChips from '../PlayerChips.svelte';
 	import CardPicker from '../CardPicker.svelte';
 	import DifficultyList from '../DifficultyList.svelte';
@@ -26,7 +28,7 @@
 	import { readsAsYou } from '#lib/plans/copyContext.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import FormField from '../FormField.svelte';
-	import Checkbox from '#lib/components/shared/Checkbox.svelte';
+	import Chip from '#lib/components/shared/Chip.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 
@@ -54,11 +56,10 @@
 	let prepBusy = $state(false);
 	let prepError = $state('');
 
-	// "Keep it secret for now": the rumor text is written on the underside of one
-	// of the preparer's own assets instead of announced openly. prepSecretAssetID
-	// is which own asset holds it.
-	// Saved with the words, though it is a tick and not typing: a secret rumor restored with
-	// the box unticked would go out to the whole table on the next tap.
+	// "Now, as a secret": the rumor text is written on the underside of one of the preparer's
+	// own assets. prepSecretAssetID is which own asset holds it.
+	// Saved with the words, though it is a chip and not typing: restored secret words come back
+	// on "Now, as a secret", in their box.
 	const keptSecret = useSavedPrepText(() => ctx, 'spread_rumors:secret');
 	const prepKeepSecret = $derived(keptSecret.value === 'yes');
 	const setKeepSecret = (on: boolean) => (keptSecret.value = on ? 'yes' : '');
@@ -104,9 +105,7 @@
 			prepError = 'Pick a target asset.';
 			return;
 		}
-		// An open rumor may be left unwritten: it is stated at the pre-roll (book p.59;
-		// rulings, Spread Rumors, 2026-11-26). A secret one always has words, so the
-		// server refuses it blank too.
+		// A secret one always has words, so the server refuses it blank too.
 		if (prepKeepSecret && !prepNotes.value.trim()) {
 			prepError = 'Write the rumor you are keeping secret.';
 			return;
@@ -119,12 +118,15 @@
 		prepError = '';
 		try {
 			const sent = sendingAll(prepNotes, keptSecret);
-			await preparePlan(gameID, {
-				plan_type: 'spread_rumors',
-				target_asset_id: prepTargetAssetID,
-				preparation_notes: prepNotes.value.trim(),
-				secret_asset_id: prepKeepSecret ? prepSecretAssetID : undefined,
-			});
+			await preparePlan(
+				gameID,
+				spreadRumorsPrepBody({
+					targetAssetID: prepTargetAssetID,
+					keepSecret: prepKeepSecret,
+					secretAssetID: prepSecretAssetID,
+					text: prepNotes.value,
+				}),
+			);
 			prepTargetAssetID = null;
 			sent();
 			prepSecretAssetID = null;
@@ -232,10 +234,16 @@
 				{/if}
 			</FormField>
 		{/if}
-		<!-- A watcher's copy draws the box empty. They are never sent the rumor's text, kept secret
-		     or not: the draft is read by the whole table, and the box can be ticked after the words
-		     are typed. -->
-		<div class="prep-field">
+		<FormField label="Write the rumor">
+			<div class="chip-row">
+				<Chip selected={!prepKeepSecret} theirs={readOnly} onclick={() => setKeepSecret(false)}>At the roll</Chip>
+				<Chip selected={prepKeepSecret} theirs={readOnly} onclick={() => setKeepSecret(true)}>Now, as a secret</Chip>
+			</div>
+		</FormField>
+
+		{#if prepKeepSecret}
+			<!-- A watcher's copy draws the box empty. They are never sent the rumor's text: the
+			     draft is read by the whole table. -->
 			<RecordField>
 				<label class="form-label">
 					<span class="form-label-text">Rumor</span>
@@ -247,19 +255,7 @@
 						placeholder="What are people starting to say? A scandal, a curse, a forgery?"></textarea>
 				</label>
 			</RecordField>
-			<!-- An open rumor may be left unwritten until the roll (book p.59; rulings, Spread
-			     Rumors, 2026-11-26). -->
-			{#if !prepKeepSecret}<p class="choices-note muted">You can leave this blank until the roll.</p>{/if}
-		</div>
 
-		<Checkbox
-			bind:checked={() => prepKeepSecret, setKeepSecret}
-			theirs={readOnly}
-			label="Keep it secret for now"
-			description="Pick one of your assets to hold it as a secret until you spread it."
-		/>
-
-		{#if prepKeepSecret}
 			<!-- Which asset holds it is public (the draft carries the id), so a copy draws the same
 			     picker, with the preparer's pick marked. The text it holds is not: see above. -->
 			<!-- Who has no asset is a fact, so a copy names them (design principle 10). -->
@@ -288,7 +284,7 @@
 					prepTargetAssetID == null ||
 					(prepKeepSecret && (!prepNotes.value.trim() || prepSecretAssetID == null))}
 			>
-				{prepBusy ? '…' : 'Prepare Spread Rumors'}
+				{prepBusy ? '…' : 'Prepare to Spread Rumors'}
 			</button>
 		</div>
 	</div>

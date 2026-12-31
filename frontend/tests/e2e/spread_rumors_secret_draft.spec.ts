@@ -1,12 +1,11 @@
-import { test, expect } from './fixtures';
+import { test, expect, type Page } from './fixtures';
 import { cleanupGameAfterEach, visitTable } from './helpers';
 import { seedWarGame, runScene, closeContextsAfterEach } from './helpers/make_war';
 
 // Spread Rumors preparation: a rumor's text is never streamed to the table as it is typed.
 // While the preparer fills in the form, every other player's read-only mirror is fed a live
-// draft over the socket, so the draft is as public as anything the server says. The rumor can
-// be kept secret, and the box that says so can be ticked after the text is typed, by which
-// time every watcher would already have read it. Showing words as they are typed is the least
+// draft over the socket, so the draft is as public as anything the server says. The box shows
+// only under "Now, as a secret", and its words are the secret. Showing words as they are typed is the least
 // important thing a watcher's screen does, so the draft carries the target, the secret flag
 // and the holder, and never the text. The text reaches the table when the plan is prepared.
 //
@@ -23,7 +22,9 @@ const MORE = ' She keeps the cellar key on a chain.';
 // The form's draft debounce (plans/rumors/PrepForm.svelte emitTimer), and a little over.
 const DRAFT_DEBOUNCE_MS = 200;
 
-test("a rumor's text is never sent to a watcher: typed first, ticked after, or unticked again", async ({ browser }) => {
+test("a rumor's text is never sent to a watcher: typed under the secret chip, then switched away and back", async ({
+	browser,
+}) => {
 	const g = await seedWarGame(browser, PHONE);
 	track(g.gameID);
 	await runScene(g);
@@ -49,35 +50,36 @@ test("a rumor's text is never sent to a watcher: typed first, ticked after, or u
 
 	const aliceBox = alice.getByRole('textbox', { name: 'Rumor', exact: true });
 	const carolBox = carol.getByRole('textbox', { name: 'Rumor', exact: true });
-	// Carol's copy draws the box as alice has it, always empty. Its checkbox follows the draft,
-	// so it says which state has reached her.
-	const carolSecret = carol.getByRole('checkbox', { name: 'Keep it secret for now' });
+	// Carol's copy follows the chips, so they say which state has reached her.
+	const chip = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+	await expect(chip(carol, 'At the roll')).toHaveAttribute('aria-pressed', 'true', { timeout: 10_000 });
 
-	// Typing an open rumor: carol's box stays empty.
-	await aliceBox.fill(RUMOR);
+	// Secret: carol is drawn the box, empty, and the holder picker.
+	await chip(alice, 'Now, as a secret').click();
 	await alice.clock.runFor(DRAFT_DEBOUNCE_MS); // the draft a change sends has gone out
-	await expect(carol.getByRole('button', { name: 'bob', exact: true }).first()).toHaveAttribute(
-		'aria-pressed',
-		'true',
-		{
-			timeout: 10_000,
-		},
-	);
+	await expect(chip(carol, 'Now, as a secret')).toHaveAttribute('aria-pressed', 'true', { timeout: 10_000 });
+	await expect(carol.getByText('Held by', { exact: true })).toBeVisible();
 	await expect(carolBox).toHaveValue('');
-
-	// Ticking the box after typing: the tick reaches her, and the text was never there to wipe.
-	await alice.getByText('Keep it secret for now').click();
-	await expect(carolSecret).toBeChecked({ timeout: 10_000 });
-	await expect(carolBox).toHaveValue('');
-
-	// More typing while ticked, then unticking again: the text is still not sent.
-	await aliceBox.fill(RUMOR + MORE);
+	await aliceBox.fill(RUMOR);
 	await alice.clock.runFor(DRAFT_DEBOUNCE_MS); // were the text sent, it would have gone by now
-	await alice.getByText('Keep it secret for now').click();
-	await expect(carolSecret).not.toBeChecked({ timeout: 10_000 });
 	await expect(carolBox).toHaveValue('');
-	// No wait before the checks below: carol's socket delivers in order, and the draft that
-	// unticked the box has reached her, so every draft sent before it has too.
+
+	// Back to "At the roll": the box goes, on both screens.
+	await chip(alice, 'At the roll').click();
+	await alice.clock.runFor(DRAFT_DEBOUNCE_MS);
+	await expect(chip(carol, 'At the roll')).toHaveAttribute('aria-pressed', 'true', { timeout: 10_000 });
+	await expect(carolBox).toHaveCount(0);
+
+	// And to the secret again: the words are still alice's, and only hers.
+	await chip(alice, 'Now, as a secret').click();
+	await alice.clock.runFor(DRAFT_DEBOUNCE_MS);
+	await expect(aliceBox).toHaveValue(RUMOR);
+	await aliceBox.fill(RUMOR + MORE);
+	await alice.clock.runFor(DRAFT_DEBOUNCE_MS);
+	await expect(chip(carol, 'Now, as a secret')).toHaveAttribute('aria-pressed', 'true', { timeout: 10_000 });
+	await expect(carolBox).toHaveValue('');
+	// No wait before the checks below: carol's socket delivers in order, and the last chip's
+	// draft has reached her, so every draft sent before it has too.
 
 	// Every draft carol was sent, in every state, is free of the rumor. The flag still flows.
 	expect(

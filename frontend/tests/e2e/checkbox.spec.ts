@@ -1,13 +1,12 @@
 import { test, expect, type Page } from './fixtures';
 import { cleanupGameAfterEach, visitTable } from './helpers';
-import { seedWarGame, warAtCostRow, frontPayer, openAll, runScene, closeContextsAfterEach } from './helpers/make_war';
+import { seedWarGame, warAtCostRow, frontPayer, openAll, closeContextsAfterEach } from './helpers/make_war';
 
 // The house checkbox (shared/Checkbox.svelte): a drawn box over a real, hidden
 // <input type="checkbox">, its words beside it, and what ticking does in words
-// underneath. Its two users are driven here on a phone: Make War's surrender
-// row (an explanation that used to live in a `title`, and a lock with a reason)
-// and Spread Rumors' "Keep it secret for now" (and the inert mirror a watcher
-// sees). The look itself is held by Checkbox.test.ts and checkboxGuard.test.ts.
+// underneath. Its one user is driven here on a phone: Make War's surrender
+// row (an explanation that used to live in a `title`, and a lock with a reason).
+// The look itself is held by Checkbox.test.ts and checkboxGuard.test.ts.
 
 const track = cleanupGameAfterEach();
 closeContextsAfterEach();
@@ -79,36 +78,6 @@ test('surrender: tapping the words ticks it; the explanation is on screen; peace
 	await bob.getByRole('button', { name: 'Break an asset' }).click();
 	await expect(surrender).toBeEnabled();
 	await expect(reason).toHaveCount(0);
-});
-
-test("keep it secret: the preparer ticks it by its words; a watcher's copy shows it ticked and does not respond", async ({
-	browser,
-}) => {
-	const g = await seedWarGame(browser, PHONE);
-	track(g.gameID);
-	await runScene(g);
-	const { alice, bob } = await openAll(g);
-
-	await alice.getByText('Spread Rumors', { exact: true }).click();
-	await alice.getByRole('button', { name: 'bob', exact: true }).first().click();
-
-	const aliceBox = alice.getByRole('checkbox', { name: 'Keep it secret for now' });
-	await expect(aliceBox).not.toBeChecked();
-	await expect(alice.getByText(/as\s+a\s+secret\s+until\s+you\s+spread\s+it/)).toBeVisible();
-	await alice.getByText('Keep it secret for now').click();
-	await expect(aliceBox).toBeChecked();
-	await expect(alice.getByText('Held by', { exact: true })).toBeVisible();
-
-	// The watcher's copy follows the draft, but nothing on it can be pressed. It is the
-	// preparer's own screen drawn inert, so it says what alice's says; the old watcher-only
-	// "Hidden under:" line went when the copy did (#254).
-	const bobBox = bob.getByRole('checkbox', { name: 'Keep it secret for now' });
-	await expect(bobBox).toBeChecked({ timeout: 10_000 });
-	await expect(bobBox).toBeDisabled();
-	await bob.getByText('Keep it secret for now').click({ force: true });
-	await expect(bobBox).toBeChecked();
-	await expect(bob.getByText('Held by', { exact: true })).toBeVisible();
-	await expect(bob.getByText('Hidden under:')).toHaveCount(0);
 });
 
 test("an asset card's box is named by the card and lies beside its header: each keeps its own taps and keys", async ({
