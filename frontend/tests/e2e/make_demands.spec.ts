@@ -1176,3 +1176,32 @@ test('draft: a pick refused on a page that missed the draft’s turn moves the h
 	await expect(page.getByRole('alert')).toHaveCount(0); // the reason was about a pick the table is past
 	await context.close();
 });
+
+test('the prep list explains each difficulty: the gap says "you" only to the preparer, and a bare 1 says why', async ({
+	browser,
+}) => {
+	const liaison = (preparer_idx: number, row: number) => ({
+		preparer_idx,
+		plan_type: 'clandestinely_liaise',
+		category: 'esteem',
+		row,
+		row_order: 0,
+	});
+	// Power: bob, alice, carol. So bob's liaison has a gap of 1 over alice, and carol's none.
+	const f = { ...(await H.seedTable({ power: [1, 0, 2], plans: [liaison(1, 5), liaison(2, 6)] })) };
+	await H.runScene(f as H.MDFixture, 'alice');
+	const { alice, bob } = await H.openPages(browser, f as H.MDFixture);
+
+	await alice.getByText('Make Demands', { exact: true }).click();
+	const gapped = (page: Page) => page.locator('.difficulty-row', { hasText: 'Row 5' });
+	await gapped(alice).click();
+	await expect(gapped(alice)).toContainText('outranks you');
+	await expect(gapped(alice).locator('.row-note')).toHaveCount(0);
+	// The watcher's copy follows the pick, and names her.
+	await expect(gapped(bob)).toContainText('outranks alice', { timeout: 10_000 });
+	await expect(gapped(bob)).not.toContainText('outranks you');
+
+	const level = alice.locator('.difficulty-row', { hasText: 'Row 6' });
+	await level.click();
+	await expect(level.locator('.row-note')).toBeVisible();
+});

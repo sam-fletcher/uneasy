@@ -26,7 +26,19 @@ test('an open rumor is prepared blank and stated at the pre-roll; a secret one s
 	await visitTable(carol, g.gameID);
 
 	await alice.getByText('Spread Rumors', { exact: true }).click();
-	await alice.getByRole('button', { name: 'bob', exact: true }).first().click();
+	// Nobody is picked for her: the players are there, none pressed, and no assets yet.
+	const owner = (name: string) => alice.locator('.plan-form-fieldset').getByRole('button', { name, exact: true });
+	const assetRows = alice.locator('.plan-form-fieldset .difficulty-row');
+	await expect(owner('bob')).toBeVisible();
+	await expect(alice.locator('.plan-form-fieldset .chip[aria-pressed="true"]')).toHaveCount(0);
+	await expect(assetRows).toHaveCount(0);
+	// A second tap on a player undoes the pick, assets and all.
+	await owner('bob').click();
+	await expect(assetRows.first()).toBeVisible();
+	await owner('bob').click();
+	await expect(owner('bob')).toHaveAttribute('aria-pressed', 'false');
+	await expect(assetRows).toHaveCount(0);
+	await owner('bob').click();
 	await alice.locator('.difficulty-row', { hasText: "bob's holding" }).click();
 
 	const prepare = alice.getByRole('button', { name: 'Prepare Spread Rumors' });
