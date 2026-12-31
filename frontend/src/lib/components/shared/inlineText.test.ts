@@ -140,6 +140,8 @@ describe('one definition each', () => {
 			.join(' ');
 		expect(inherit).toContain('.action-btn .player-name');
 		expect(inherit).toContain('.chip .player-name:not(.fixed)');
+		// A name alone on its line in a choice card keeps its colour (owner, 2026-12-31).
+		expect(inherit).toContain('.option-card .player-name:not(.fixed)');
 		// fixed (a player chip) keeps its colour... until the chip is unavailable
 		expect(inherit).toContain('.chip.unavailable .player-name');
 	});

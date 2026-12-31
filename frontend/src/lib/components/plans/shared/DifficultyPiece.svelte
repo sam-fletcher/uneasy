@@ -236,6 +236,7 @@
 		width: fit-content;
 		font-size: var(--text-label);
 		color: var(--color-leveraged);
+		overflow-wrap: anywhere; /* a long unbroken name, at 320px */
 	}
 	/* Left of the bracket's start, or (far right) ending at the bracket's end. */
 	.words {

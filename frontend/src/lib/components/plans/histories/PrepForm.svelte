@@ -78,7 +78,7 @@
 			<div class="prep-field">
 				<DifficultyPiece {view} players={ctx.players} />
 				<!-- The roll is set at the higher of the Knowledge rank and the artifacts invoked
-				     (game/difficulty.go). 6 is the most there is, so there it can't rise. -->
+				     (rulebook p.54). 6 is the most there is, so there it can't rise. -->
 				{#if view.value < MAX_DIFFICULTY}
 					<p class="choices-note">
 						If more than {view.value}

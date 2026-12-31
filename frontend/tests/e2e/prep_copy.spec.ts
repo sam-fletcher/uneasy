@@ -92,3 +92,27 @@ test("a watcher's copy of a preparation form mirrors the preparer and never emit
 		'a watcher submits nothing',
 	).toHaveLength(0);
 });
+
+// The number guests roll against is blue, since a high one is the host's gain (owner,
+// 2026-12-31). The rule reaches into the piece's number, so only a browser can see it apply.
+test("Host Festivity's guest difficulty is blue, and no other form's is", async ({ browser }) => {
+	const g = await seedECGame(browser, { viewport: { width: 375, height: 812 } });
+	track(g.gameID);
+	await runScene(g);
+	const alice = await g.ctx.alice.newPage();
+	await visitTable(alice, g.gameID);
+	const number = alice.locator('.plan-row.open .piece .num.is-value');
+	const colorOf = (token: string) =>
+		alice.evaluate((t) => {
+			const probe = document.body.appendChild(document.createElement('span'));
+			probe.style.color = `var(${t})`;
+			const color = getComputedStyle(probe).color;
+			probe.remove();
+			return color;
+		}, token);
+
+	await alice.getByText('Host Festivity', { exact: true }).click();
+	await expect(number).toHaveCSS('color', await colorOf('--color-highlight'));
+	await alice.getByText('Seek Answers', { exact: true }).click();
+	await expect(number).toHaveCSS('color', await colorOf('--color-leveraged'));
+});
