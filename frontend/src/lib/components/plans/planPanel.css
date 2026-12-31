@@ -353,20 +353,22 @@
 	gap: var(--space-3);
 }
 
-/* A track (or Refresh): its heading line, then its rows. */
+/* A track (or Refresh): its heading line, then its rows. 24px above the heading (the 12px
+   gap round it, and 12px more) and 8px below it. */
 .plan-track {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-1);
+	gap: var(--space-2);
+	margin-top: var(--space-3);
 }
 
-/* The heading line: the track's name centred in deep gold between two hairlines,
-   and on POWER's line only, RANK at the left (over the marks) and DELAY at the
-   right (over the delay words), in secondary like the words beneath them. The
-   plan-name column has no heading, since the names explain themselves. A
-   variant of the sub-heading for this screen: the rules are what keep Power
-   reading as the track between two column labels. The empty side cells keep the
-   name centred on every line. */
+/* The heading line: the track's name centred, and on Power's line only, "Rank" at the left
+   (over the marks) and "Delay" at the right (over the delay words), small and faint so they
+   recede. The plan-name column has no heading, since the names explain themselves. A variant
+   of the sub-heading for this screen: the name is 16px, under the step heading's 18, and its
+   size, colour and capitals are what keep "Power" from reading as a third column label, so
+   there are no rules beside it. The empty side cells keep the name centred on every line.
+   Owner, 2026-12-31 (decisions: "Preparing a plan" > "Larger track names"). */
 .track-line {
 	display: flex;
 	align-items: center;
@@ -375,29 +377,23 @@
 .track-name {
 	flex: 1 1 auto;
 	display: flex;
-	align-items: center;
 	justify-content: center;
-	gap: var(--space-2);
 	min-width: 0;
 }
+.track-name .sub-heading {
+	font-size: var(--text-body);
+}
 /* The Refresh heading carries the die before its word, in the heading's own gold:
-   a flex row so the 16px die centres on the 12px capitals. */
+   a flex row so the die centres on the capitals. */
 .refresh-heading {
 	display: flex;
 	align-items: center;
 	gap: var(--space-1);
 }
-.track-name .rule {
-	flex: 1;
-	height: 1px;
-	background: var(--color-border);
-}
 .column-word {
 	flex: 0 0 4.5rem;
 	font-size: var(--text-label);
-	letter-spacing: 0.1em;
-	text-transform: uppercase;
-	color: var(--color-text-secondary);
+	color: var(--color-text-faint);
 }
 /* DELAY ends where the delay words end: a slot as wide as the row's caret keeps
    it off the right edge. */

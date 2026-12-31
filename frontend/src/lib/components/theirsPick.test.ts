@@ -170,6 +170,8 @@ describe("the preparation rows' watcher mirror", () => {
 
 	it("a watcher's copy of the open form is the read-only mirror of the focus player's", () => {
 		expect(PLAN_PANEL).toContain('readOnly: !isFocusPlayer');
-		expect(PLAN_PANEL).toContain('<PrepForm {ctx} />');
+		// The focus player's row gets their context; a watcher's own row the same one, blank.
+		expect(PLAN_PANEL).toContain('<PrepForm ctx={displaySelectedPlanType === pt ? ctx : blankCtx} />');
+		expect(PLAN_PANEL).toContain('({ ...ctx, prepDraft: null })');
 	});
 });

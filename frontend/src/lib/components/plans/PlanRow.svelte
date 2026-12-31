@@ -44,7 +44,8 @@
 		open: boolean;
 		/** A watcher's copy of the focus player's open row can't be shut by the watcher. */
 		pinned?: boolean;
-		onToggle: () => void;
+		/** The row head was pressed; it is handed over so the caller can hold it in place. */
+		onToggle: (head: HTMLElement) => void;
 		onHover?: () => void;
 		onLeave?: () => void;
 		/** Unique on the page: the aria-controls target. */
@@ -77,8 +78,8 @@
 		aria-expanded={open}
 		aria-controls={open ? id : undefined}
 		aria-disabled={pinned || undefined}
-		onclick={() => {
-			if (!pinned) onToggle();
+		onclick={(e) => {
+			if (!pinned) onToggle(e.currentTarget);
 		}}
 		onmouseenter={onHover}
 		onmouseleave={onLeave}

@@ -44,4 +44,19 @@ describe('holdInPlace', () => {
 		settle();
 		expect(s.scrollBy).not.toHaveBeenCalled();
 	});
+
+	it('scrolls nothing for a pressed control that has gone', () => {
+		const s = screen(300, 413);
+		let isConnected = true;
+		const control = {
+			getBoundingClientRect: () => ({ top: 300, bottom: 344 }),
+			get isConnected() {
+				return isConnected;
+			},
+		};
+		const settle = holdInPlace(control as unknown as Element);
+		isConnected = false;
+		settle();
+		expect(s.scrollBy).not.toHaveBeenCalled();
+	});
 });

@@ -43,7 +43,8 @@
 		type PlanEligibilityResponse,
 	} from '#lib/api/index.js';
 
-	import { untrack, type Snippet } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
+	import { holdInPlace, holdTop } from '#lib/holdInPlace.js';
 	import './plans/planPanel.css';
 	import '#lib/components/shared/subHeading.css';
 	import { PLAN_SHORT, PLAN_DELAY, TRACK_ORDER } from './plans/shared';
@@ -247,9 +248,9 @@
 	// IS the pick. `'refresh'` is the Refresh row, which shares the accordion.
 	let openRow = $state<PlanType | 'refresh' | null>(null);
 	const selectedPlanType = $derived<PlanType | null>(openRow && openRow !== 'refresh' ? openRow : null);
-	// A watcher may open other rows to read about a plan, without shutting the
-	// focus player's. Local to the watcher; the focus player's open row stays.
-	let readerOpen = $state<Set<PlanType | 'refresh'>>(new Set());
+	// A watcher sees the focus player's open row and at most one more, the one they
+	// are reading: one they opened, or the one the focus player just left (below).
+	let readerOpen = $state<PlanType | 'refresh' | null>(null);
 
 	// How the answers are fetched and when they go stale: lib/plans/planEligibility.ts.
 	const loader = new EligibilityLoader(
@@ -312,15 +313,87 @@
 		return cell?.eligible && cell.targetRow > 0 ? cell.targetRow : null;
 	}
 
-	function toggleRow(row: PlanType | 'refresh') {
+	// ── Holding still ────────────────────────────────────────────────────────
+	// Opening a row shuts another, and the focus player's changes reach a watcher's
+	// screen: what the viewer is looking at must not move (owner, 2026-12-31;
+	// decisions: "Preparing a plan" > "Nothing jumps when a row opens").
+	let section = $state<HTMLElement>();
+	const scroller = () => section?.closest<HTMLElement>('.scene-panel') ?? null;
+
+	// One correction is pending at a time: a second change settles the first before
+	// measuring. A precaution, so that two landing in one frame could not correct over
+	// each other; no case is known where it matters.
+	let pending: (() => void) | null = null;
+	function hold(take: () => () => void): () => void {
+		pending?.();
+		const settle = take();
+		const run = () => {
+			if (pending !== run) return;
+			pending = null;
+			settle();
+		};
+		pending = run;
+		return run;
+	}
+
+	// A press inside an open row's body (a form picking a target shuts the open one
+	// above it). Caught on the way down, before the form hears it, so no form needs
+	// to know. Settled in the next frame: a microtask would run before Svelte's
+	// delegated handler has. A press that focuses a text box is left alone: the
+	// browser scrolls the box into view, and holding would undo that.
+	function holdPresses(node: HTMLElement) {
+		const press = (e: Event) => {
+			const control = (e.target as Element).closest('button, label, input, [role="button"]');
+			if (!control?.closest('.row-body')) return;
+			const field = control instanceof HTMLLabelElement ? control.control : control;
+			if (field?.matches('textarea, select, input:not([type="radio"], [type="checkbox"], [type="button"])')) return;
+			requestAnimationFrame(hold(() => holdInPlace(control, scroller())));
+		};
+		node.addEventListener('click', press, true);
+		return () => node.removeEventListener('click', press, true);
+	}
+
+	// Whether a watcher is reading a row: scrolled into it past its title, or with
+	// its "About this plan" open. One left open further down doesn't count while the
+	// watcher's own plan is the first row on their screen.
+	function reading(pt: PlanType): boolean {
+		const row = section?.querySelector(`#plan-row-${pt}`)?.closest('.plan-row');
+		const top = scroller()?.getBoundingClientRect().top;
+		if (!row || top == null) return false;
+		const head = row.querySelector('.row-head')!.getBoundingClientRect();
+		if (head.bottom <= top && row.getBoundingClientRect().bottom > top) return true;
+		if (!row.querySelector(`[aria-controls="about-plan-${pt}"][aria-expanded="true"]`)) return false;
+		// A sliver of the row above, under a pixel, is not on screen.
+		const first = [...section!.querySelectorAll('.plan-row')].find((r) => r.getBoundingClientRect().bottom > top + 1);
+		return !(readerOpen && first?.querySelector(`#plan-row-${readerOpen}`));
+	}
+
+	// The broadcast draft is how the focus player's changes arrive. Before the page
+	// redraws: keep the row they are leaving if the watcher is reading it, and note
+	// what is at the top of the watcher's screen.
+	let focusPlan: PlanType | null = null;
+	$effect.pre(() => {
+		const draft = preparePlanDraft;
+		untrack(() => {
+			const left = focusPlan;
+			focusPlan = ((draft?.plan_type ?? '') as PlanType) || null;
+			const box = scroller();
+			if (isFocusPlayer || !box) return;
+			const settle = hold(() => holdTop(box, '.row-head'));
+			// No draft at all is the plan having been prepared (or a fresh read of the
+			// table), not the focus player moving on: a row shut sends an empty one.
+			if (draft && left && left !== focusPlan && reading(left)) readerOpen = left;
+			void tick().then(settle);
+		});
+	});
+
+	function toggleRow(row: PlanType | 'refresh', head: HTMLElement) {
+		const settle = hold(() => holdInPlace(head, scroller()));
+		void tick().then(settle);
 		if (!isFocusPlayer) {
 			// A watcher's rows open for reading only, and never shut the focus
 			// player's own open row. (Refresh opens on a sentence.)
-			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a copy, reassigned to the $state: the update is immutable, so a plain Set already re-renders
-			const next = new Set(readerOpen);
-			if (next.has(row)) next.delete(row);
-			else next.add(row);
-			readerOpen = next;
+			readerOpen = readerOpen === row ? null : row;
 			return;
 		}
 		openRow = openRow === row ? null : row;
@@ -349,7 +422,7 @@
 		untrack(() => {
 			loader.reset();
 			openRow = null;
-			readerOpen = new Set();
+			readerOpen = null;
 			highlightedRow.set(null);
 		});
 	});
@@ -386,13 +459,13 @@
 	});
 
 	// What the rows show as open: the focus player reads their own state; a
-	// watcher reads the broadcast draft (the focus player's open row), plus any row
-	// they opened to read.
+	// watcher reads the broadcast draft (the focus player's open row), plus the one
+	// they are reading.
 	const displaySelectedPlanType = $derived<PlanType | null>(
 		isFocusPlayer ? selectedPlanType : ((preparePlanDraft?.plan_type ?? '') as PlanType) || null,
 	);
 	function rowIsOpen(pt: PlanType): boolean {
-		return displaySelectedPlanType === pt || (!isFocusPlayer && readerOpen.has(pt));
+		return displaySelectedPlanType === pt || (!isFocusPlayer && readerOpen === pt);
 	}
 
 	// ── The help row's window (rows 1 to 12) ────────────────────────────────
@@ -454,7 +527,7 @@
 	$effect.pre(() => {
 		if (prepShown) untrack(() => (rowsArrive = stepRise.later()));
 	});
-	const rowsRise = () => openRow !== 'refresh' && !readerOpen.has('refresh') && rowsArrive();
+	const rowsRise = () => openRow !== 'refresh' && readerOpen !== 'refresh' && rowsArrive();
 
 	provideStepFrame(() => ({
 		plans,
@@ -503,6 +576,10 @@
 			copyOfID,
 		),
 	);
+
+	// The form in a watcher's own row: the same copy, blank, so no picks of the
+	// focus player's show on a plan they are not on.
+	const blankCtx = $derived<PlanContext>({ ...ctx, prepDraft: null });
 
 	// The preparation step and the Refresh row are a copy for every viewer but the focus
 	// player, whatever the heading says: this is what keeps a watcher's controls inert
@@ -558,7 +635,7 @@
 
 <!-- ── Preparation dispatch ─────────────────────────────────────────────── -->
 {#if prepEnabled && !needsResolution && !suppressPrep}
-	<div class="prep-section">
+	<div class="prep-section" bind:this={section} {@attach holdPresses}>
 		<!-- The switch (app.css, [data-watching]): a viewer the game isn't waiting on sees the
 	     focus player's screen as a faded copy. From the heading's waitees, the same ones
 	     as its who-line; with no heading, from who the focus player is. -->
@@ -589,16 +666,14 @@
 
 					<!-- Twelve disclosure rows in three tracks, in the order the rankings update
 				     them and the plans in the order the book's sheets print them. The
-				     headings share Power's line: RANK at the left over the marks, DELAY at
+				     headings share Power's line: Rank at the left over the marks, Delay at
 				     the right over the delay words. -->
 					{#each TRACKS as track, trackIdx (track)}
 						<div class="plan-track">
 							<div class="track-line">
 								<span class="column-word">{trackIdx === 0 ? 'Rank' : ''}</span>
 								<span class="track-name">
-									<span class="rule"></span>
 									<h3 class="sub-heading">{TRACK_LABEL[track]}</h3>
-									<span class="rule"></span>
 								</span>
 								<span class="column-word end">{trackIdx === 0 ? 'Delay' : ''}</span><span class="caret-slot"></span>
 							</div>
@@ -619,12 +694,10 @@
 					<div class="track-line">
 						<span class="column-word"></span>
 						<span class="track-name">
-							<span class="rule"></span>
 							<!-- The die is the Refresh mark: the same die the leveraged card and the
 							     log's refresh line wear. It inherits the heading's gold; aria-hidden,
 							     since the word says it. -->
 							<h3 class="sub-heading refresh-heading"><DieMark size={16} />Refresh</h3>
-							<span class="rule"></span>
 						</span>
 						<span class="column-word end"></span><span class="caret-slot"></span>
 					</div>
@@ -637,8 +710,8 @@
 							title="Refresh {refresh.max} asset{refresh.max === 1 ? '' : 's'}"
 							word="Now"
 							markSlot={false}
-							open={isFocusPlayer ? openRow === 'refresh' : readerOpen.has('refresh')}
-							onToggle={() => toggleRow('refresh')}
+							open={isFocusPlayer ? openRow === 'refresh' : readerOpen === 'refresh'}
+							onToggle={(head) => toggleRow('refresh', head)}
 						>
 							<!-- Instead of preparing a plan: the book's refresh step (up to as many
 						     leveraged assets as the row number). It always ends the turn, even
@@ -672,8 +745,8 @@
 	</div>
 {/if}
 
-<!-- One plan's row. The focus player's open row carries the form; any other open
-     row (a watcher's, opened to read) carries the plan's summary (lib/plans/planSummaries.ts). -->
+<!-- One plan's row. An open one the player can pick carries the plan's summary (lib/plans/planSummaries.ts) and its
+     form: on a watcher's screen the focus player's picks in theirs, and blank in the other. -->
 {#snippet planRow(pt: PlanType, track: RankingCategory)}
 	{const cell = $derived(planCells.get(pt))}
 	{const holders = $derived(tokenHoldersByType.get(pt) ?? [])}
@@ -689,7 +762,7 @@
 		preparedBy={holders}
 		{open}
 		{pinned}
-		onToggle={() => toggleRow(pt)}
+		onToggle={(head) => toggleRow(pt, head)}
 		onHover={() => onRowHover(pt)}
 		onLeave={onRowLeave}
 	>
@@ -730,13 +803,13 @@
 			{/if}
 			<!-- Its own title: "What can happen?" is the longer reference shown while a plan
 			     resolves. One per open row, so the id carries the plan: a watcher can have
-			     several open. -->
+			     two open. -->
 			<HelpDisclosure title={PLAN_SUMMARY_LABELS.about} id="about-plan-{pt}">
 				<PlanSummaryLines planType={pt} />
 			</HelpDisclosure>
+			{const PrepForm = $derived(REGISTRY[pt].prepForm)}
+			<PrepForm ctx={displaySelectedPlanType === pt ? ctx : blankCtx} />
 			{#if displaySelectedPlanType === pt}
-				{const PrepForm = $derived(REGISTRY[pt].prepForm)}
-				<PrepForm {ctx} />
 				<ReadPanelAhead planType={pt} />
 			{/if}
 		{/if}

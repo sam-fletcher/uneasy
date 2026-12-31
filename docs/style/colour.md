@@ -42,7 +42,7 @@ uses a cool grey.
 | main | `--color-text` | 13.7:1 | 12.2:1 | 10.7:1 |
 | secondary: secondary lines, log lines, tab labels | `--color-text-secondary` | 9.1:1 | 8.1:1 | 7.1:1 |
 | faint: timestamps, captions | `--color-text-faint` | 5.9:1 | 5.2:1 | 4.6:1 |
-| deep gold as text: a step's heading, a sub-heading, a field label | `--color-text-gold` | 7.8:1 | 6.9:1 | 6.1:1 |
+| deep gold as text: a step's heading, a sub-heading (the plan list's 16px track names among them), a field label | `--color-text-gold` | 7.8:1 | 6.9:1 | 6.1:1 |
 | someone else's pick: its frame, tick and chip words | `--color-theirs` | 9.1:1 | 8.1:1 | 7.1:1 |
 
 The last two are aliases of values above (`--color-text-gold` is deep gold, `--color-theirs` is the
