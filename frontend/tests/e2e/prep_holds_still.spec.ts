@@ -185,6 +185,50 @@ test('a watcher part-way down a form that grows with the draft keeps their place
 	await bobCtx.close();
 });
 
+test('a watcher keeps a title the top edge has partly cut off where it is', async ({ browser }) => {
+	const gameID = await seed();
+	const aliceCtx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	const bobCtx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	const alice = await seat(aliceCtx, gameID, 'alice');
+	const bob = await seat(bobCtx, gameID, 'bob');
+
+	await head(alice, 'Seek Answers').click();
+	await expect(bob.locator('#plan-row-seek_answers')).toBeVisible();
+	const title = head(bob, 'Seek Answers');
+	await scrollTo(title, -30);
+	const before = await topOf(title);
+
+	await head(alice, 'Host Festivity').click();
+	await expect(bob.locator('#plan-row-host_festivity')).toBeVisible();
+	await expect(bob.locator('#plan-row-seek_answers')).toHaveCount(0);
+	expect(Math.abs((await topOf(title)) - before)).toBeLessThan(1);
+
+	await aliceCtx.close();
+	await bobCtx.close();
+});
+
+test('pressing into a text box near the foot keeps the browser’s scroll to it', async ({ browser }) => {
+	const gameID = await seed();
+	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	const page = await seat(ctx, gameID, 'alice');
+
+	await head(page, 'Seek Answers').click();
+	const label = page.locator('#plan-row-seek_answers label.form-label');
+	const box = label.locator('textarea');
+	const pane = page.locator('.scene-panel');
+	const footOf = (el: Locator) => el.evaluate((e) => e.getBoundingClientRect().bottom);
+
+	// The label's words, with the box itself below the foot.
+	await scrollTo(label, (await pane.evaluate((e) => e.clientHeight)) - 30);
+	const at = (await label.boundingBox())!;
+	await page.mouse.click(at.x + 20, at.y + 8);
+	await expect(box).toBeFocused();
+	// Past the frame a held press is corrected in.
+	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+	expect(await footOf(box)).toBeLessThanOrEqual(await footOf(pane));
+	await ctx.close();
+});
+
 test('a watcher’s own tap is held, and their plan on screen beats an “About” left open below', async ({ browser }) => {
 	const gameID = await seed();
 	const aliceCtx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
@@ -240,12 +284,22 @@ test('preparing a plan doesn’t leave it open as the watcher’s own', async ({
 	await head(alice, 'Seek Answers').click();
 	const seek = bob.locator('#plan-row-seek_answers');
 	await seek.getByRole('button', { name: 'About this plan' }).click();
+	// bob's screen is inside the row, so what is at its top goes with the row: the next title,
+	// the first thing to survive, is what stays.
+	const next = head(bob, 'Chronicle Histories');
+	await scrollTo(seek.locator('textarea'), 40);
+	const before = await topOf(next);
+	const seekHead = head(bob, 'Seek Answers');
+	const height = () => seekHead.evaluate((e) => e.getBoundingClientRect().height);
+	const short = await height();
 	preparing = true;
 	await alice.locator('#plan-row-seek_answers textarea').fill('Quietly.');
 	await alice.getByRole('button', { name: 'Prepare Seek Answers' }).click();
 	// Its row is shut, so the head is all there is.
 	await expect(head(bob, 'Seek Answers')).toContainText('Prepared by');
 	await expect(seek).toHaveCount(0);
+	// Less what its "Prepared by" line adds above: that arrives by its own read, afterwards.
+	expect(Math.abs((await topOf(next)) - before - ((await height()) - short))).toBeLessThan(1);
 
 	await aliceCtx.close();
 	await bobCtx.close();

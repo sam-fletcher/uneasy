@@ -321,7 +321,8 @@
 	const scroller = () => section?.closest<HTMLElement>('.scene-panel') ?? null;
 
 	// One correction is pending at a time. A second change settles the first before
-	// measuring, or the two would both correct for the same movement.
+	// measuring. Two can land in one frame (a press in a form, then a draft before it
+	// is drawn), and the second, measured first, would scroll the first's back out.
 	let pending: (() => void) | null = null;
 	function hold(take: () => () => void): () => void {
 		pending?.();
@@ -338,11 +339,14 @@
 	// A press inside an open row's body (a form picking a target shuts the open one
 	// above it). Caught on the way down, before the form hears it, so no form needs
 	// to know. Settled in the next frame: a microtask would run before Svelte's
-	// delegated handler has.
+	// delegated handler has. A press that focuses a text box is left alone: the
+	// browser scrolls the box into view, and holding would undo that.
 	function holdPresses(node: HTMLElement) {
 		const press = (e: Event) => {
 			const control = (e.target as Element).closest('button, label, input, [role="button"]');
 			if (!control?.closest('.row-body')) return;
+			const field = control instanceof HTMLLabelElement ? control.control : control;
+			if (field?.matches('textarea, select, input:not([type="radio"], [type="checkbox"], [type="button"])')) return;
 			requestAnimationFrame(hold(() => holdInPlace(control, scroller())));
 		};
 		node.addEventListener('click', press, true);
@@ -375,7 +379,7 @@
 			focusPlan = ((draft?.plan_type ?? '') as PlanType) || null;
 			const box = scroller();
 			if (isFocusPlayer || !box) return;
-			const settle = hold(() => holdTop(box));
+			const settle = hold(() => holdTop(box, '.row-head'));
 			// No draft at all is the plan having been prepared (or a fresh read of the
 			// table), not the focus player moving on: a row shut sends an empty one.
 			if (draft && left && left !== focusPlan && reading(left)) readerOpen = left;
