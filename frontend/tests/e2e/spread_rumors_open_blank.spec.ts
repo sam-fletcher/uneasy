@@ -110,6 +110,8 @@ test('"At the roll" sends no rumor, the rumor is stated at the pre-roll, and typ
 	const how = alice.getByRole('textbox', { name: 'How you are spreading it', exact: true });
 	const cast = alice.getByRole('button', { name: 'Post & open the roll' });
 	await expect(rumorField).toHaveValue('');
+	await expect(alice.getByText('State the rumor you plan to spread')).toBeVisible();
+	await expect(alice.getByText('You can edit your draft.'), 'there is no draft to edit').toHaveCount(0);
 	await how.fill('Over every tavern table.');
 	await expect(cast, 'the rumor is still required before the roll').toBeDisabled();
 	if (shots) {
@@ -140,4 +142,38 @@ test('an open rumor sent with its words is accepted, and the pre-roll starts fro
 	expect(adv.ok(), `advance-row failed: ${await adv.text()}`).toBeTruthy();
 	await reloadTable(alice);
 	await expect(alice.getByRole('textbox', { name: 'The rumor', exact: true })).toHaveValue('He sells the grain twice.');
+	await expect(alice.getByText('You can edit your draft.')).toBeVisible();
+});
+
+// A secret rumor's words reach the box only through the preparer's own fetch of the secret.
+test("a secret rumor's pre-roll offers the draft to the preparer, and to no watcher", async ({ browser }) => {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	await runScene(g);
+	const alice = await g.ctx.alice.newPage();
+	const carol = await g.ctx.carol.newPage();
+	await visitTable(alice, g.gameID);
+	await visitTable(carol, g.gameID);
+	const assets = await assetsOf(g);
+	const target = assets.find((a) => a.name === "bob's holding")!;
+	const holder = assets.find((a) => a.name === "alice's artifact")!;
+	const res = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/prepare-plan`, {
+		data: {
+			plan_type: 'spread_rumors',
+			target_asset_id: target.id,
+			preparation_notes: 'He keeps a second ledger.',
+			secret_asset_id: holder.id,
+		},
+	});
+	expect(res.status(), `prepare-plan failed: ${await res.text()}`).toBe(201);
+	const { plan } = (await res.json()) as { plan: { id: number } };
+	const adv = await g.ctx.alice.request.post('/api/dev/advance-row', { data: { plan_id: plan.id } });
+	expect(adv.ok(), `advance-row failed: ${await adv.text()}`).toBeTruthy();
+	await reloadTable(alice);
+	await reloadTable(carol);
+	const box = (p: typeof alice) => p.getByRole('textbox', { name: 'The rumor', exact: true });
+	await expect(box(alice)).toHaveValue('He keeps a second ledger.');
+	await expect(alice.getByText('You can edit your draft.')).toBeVisible();
+	await expect(box(carol)).toHaveValue('');
+	await expect(carol.getByText('You can edit your draft.'), "a copy's box is empty").toHaveCount(0);
 });
