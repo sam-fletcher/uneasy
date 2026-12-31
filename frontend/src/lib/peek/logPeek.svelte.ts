@@ -7,7 +7,7 @@ import { closePeek, nameClick, nameKeyDown, nameMouseDown, openedPeek, togglePee
 
 let pressed = 0;
 
-/** `use:logPeek={layer}`: `layer` is where the card is drawn (useAssetPeekLayer). */
+/** `{@attach fromAction(logPeek, () => layer)}`: `layer` is where the card is drawn (useAssetPeekLayer). */
 export function logPeek(node: HTMLElement, layer: symbol | undefined) {
 	const nameAt = (target: EventTarget | null) =>
 		target instanceof Element ? target.closest<HTMLElement>('[data-asset-id]') : null;

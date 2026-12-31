@@ -675,8 +675,8 @@ test('phone: a jump to a line inside a claim lands on the claim’s row, which s
 
 	await openPane(page, 'Public Record');
 	await pip.click();
-	// The page's clock is stopped, so the flash's class stays until it is run on.
-	await expect(row).toHaveClass(/jump-pulse/);
+	// The page's clock is stopped, so the flash's mark stays until it is run on.
+	await expect(row).toHaveAttribute('data-jump-pulse');
 	await expectLanded(feed, row);
 	await expect(row).toHaveAttribute('aria-expanded', 'false');
 	await close();

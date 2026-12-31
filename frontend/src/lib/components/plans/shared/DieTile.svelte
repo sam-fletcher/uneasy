@@ -47,10 +47,7 @@
 </script>
 
 <span
-	class="die-tile"
-	class:cancelled
-	class:duplicate
-	class:compact={status != null}
+	class={['die-tile', { cancelled, duplicate, compact: status != null }]}
 	data-status={status}
 	style:border-color={status == null ? color : undefined}
 	role="img"

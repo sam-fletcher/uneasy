@@ -466,8 +466,7 @@
 					<div class="token-head"><code>{t.name}</code></div>
 					{#if t.name === '--color-border-piece' || t.name.startsWith('--color-border-control')}
 						<span
-							class="box-sample"
-							class:piece={t.name === '--color-border-piece'}
+							class={['box-sample', { piece: t.name === '--color-border-piece' }]}
 							style:border="1px solid var({t.name})"
 						></span>
 					{:else}

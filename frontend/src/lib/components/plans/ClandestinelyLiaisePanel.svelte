@@ -50,11 +50,11 @@
 {#if mode === 'delayReveal' && plan}
 	<DelayReveal {ctx} {plan} />
 {:else if plan}
-	{@const seats = liaiseSeats(ctx, plan, clState)}
+	{const seats = $derived(liaiseSeats(ctx, plan, clState))}
 	<!-- The viewer's own seats, for their own settled part inside a copy (drawn from the viewer, not
 	     from the player the screen is drawn as). -->
-	{@const mine = ctx.copy ? liaiseSeats({ ...ctx, currentPlayerID: viewerOf(ctx) }, plan, clState) : null}
-	{@const body = liaiseBody(aimSettler == null, seats, clState.phase)}
+	{const mine = $derived(ctx.copy ? liaiseSeats({ ...ctx, currentPlayerID: viewerOf(ctx) }, plan, clState) : null)}
+	{const body = $derived(liaiseBody(aimSettler == null, seats, clState.phase))}
 	<ResolvingCard {plan} {players} error={line.text} step={body}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 		{#if body === ''}

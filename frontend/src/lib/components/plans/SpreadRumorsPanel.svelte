@@ -110,19 +110,21 @@
 </script>
 
 {#if plan}
-	{@const scene = rumorScene(ctx, plan, srData)}
-	{@const pendingConsent = srData.pending_take_consent ?? null}
-	{@const choicesDone = hasCommittedChoices}
-	{@const body = rumorBody({
-		preRollDone,
-		choicesDone,
-		mar: scene.mar,
-		isActor: scene.isActor,
-		countered: !!srData.counter_rumor_text,
-		consentAsked: pendingConsent != null,
-		rollOutcome,
-		choosingAssets: picks.takeStep === 'assets',
-	})}
+	{const scene = $derived(rumorScene(ctx, plan, srData))}
+	{const pendingConsent = $derived(srData.pending_take_consent ?? null)}
+	{const choicesDone = $derived(hasCommittedChoices)}
+	{const body = $derived(
+		rumorBody({
+			preRollDone,
+			choicesDone,
+			mar: scene.mar,
+			isActor: scene.isActor,
+			countered: !!srData.counter_rumor_text,
+			consentAsked: pendingConsent != null,
+			rollOutcome,
+			choosingAssets: picks.takeStep === 'assets',
+		}),
+	)}
 
 	{#snippet aboutTarget()}about <AssetName {assets} id={plan.target_asset_id} />{/snippet}
 	<!-- What the rumor was prepared about stays in the preparation line in a mar too: it is a fact

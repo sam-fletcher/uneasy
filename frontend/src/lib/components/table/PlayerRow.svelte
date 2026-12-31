@@ -137,20 +137,19 @@
 	});
 </script>
 
-<div class="player-row" class:fade-left={fadeLeft} class:fade-right={fadeRight}>
+<div class={['player-row', { 'fade-left': fadeLeft, 'fade-right': fadeRight }]}>
 	<nav
-		class="players"
-		class:crowded={players.length >= CROWDED_AT}
+		class={['players', { crowded: players.length >= CROWDED_AT }]}
 		aria-label="Players"
 		bind:this={rowEl}
 		onscroll={updateFade}
 	>
 		{#each players as player (player.id)}
-			{@const isMe = player.id === currentPlayerID}
-			{@const waiting = waitingPlayerIDs.has(player.id)}
-			{@const muted = !isMe && mutedPlayerIDs.has(player.id)}
-			{@const atRisk = isMe && (atRiskByPlayer.get(player.id) ?? 0) > 0}
-			{@const isNew = !atRisk && newByPlayer.has(player.id)}
+			{const isMe = $derived(player.id === currentPlayerID)}
+			{const waiting = $derived(waitingPlayerIDs.has(player.id))}
+			{const muted = $derived(!isMe && mutedPlayerIDs.has(player.id))}
+			{const atRisk = $derived(isMe && (atRiskByPlayer.get(player.id) ?? 0) > 0)}
+			{const isNew = $derived(!atRisk && newByPlayer.has(player.id))}
 			<button
 				type="button"
 				class="chip compact row-chip"

@@ -103,7 +103,7 @@
 			<p class="choices-note">{single ? 'Choose one option:' : 'Select options to apply:'}</p>
 			<div class="option-list">
 				{#each options as opt (opt.key)}
-					{@const isLocked = disabledKeys.includes(opt.key)}
+					{const isLocked = $derived(disabledKeys.includes(opt.key))}
 					{#snippet desc()}{#if slots}<SlotText
 								text={opt.desc ?? ''}
 								players={slots.players}
@@ -121,7 +121,7 @@
 							onclick={() => onToggle(opt.key)}
 						/>
 					{/snippet}
-					{@const gain = demand?.optionGain?.(opt.key)}
+					{const gain = $derived(demand?.optionGain?.(opt.key))}
 					{#if demand && gain}
 						<DemandHandBeside plan={demand.plan} plans={demand.plans} players={demand.players} {gain}>
 							{@render card()}

@@ -33,7 +33,7 @@
 
 <div class="record-field">
 	{@render children()}
-	<div class="record-line" class:left>
+	<div class={['record-line', { left }]}>
 		{#if left}<RecordLink />{/if}
 		{#if hint}<div class="record-hint">{@render hint()}</div>{/if}
 		{#if !left}<RecordLink />{/if}

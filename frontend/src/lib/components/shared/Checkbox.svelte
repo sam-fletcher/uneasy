@@ -76,7 +76,7 @@
 			aria-describedby={describedBy}
 			{...rest}
 		/>
-		<span class="check-box" class:theirs={checked && theirs} aria-hidden="true">
+		<span class={['check-box', { theirs: checked && theirs }]} aria-hidden="true">
 			{#if checked}<ToneMark tone="success" />{/if}
 		</span>
 	</span>

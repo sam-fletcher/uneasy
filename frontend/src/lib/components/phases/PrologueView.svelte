@@ -24,6 +24,7 @@
   (docs/style/components/prologue.md, "The Prologue").
 -->
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import InControl from '#lib/components/shared/InControl.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
@@ -660,8 +661,8 @@
 <!-- One slot per card (TileSlot), on an unclaimed tile only: a claimed tile shows
      who claimed it in the slots' place. -->
 {#snippet cardChip(card: { suit: string; value: string })}
-	{@const hold = stateOf(card.suit, card.value)}
-	{@const holderID = holderOf(card.suit, card.value)}
+	{const hold = $derived(stateOf(card.suit, card.value))}
+	{const holderID = $derived(holderOf(card.suit, card.value))}
 	<TileSlot
 		suit={card.suit}
 		state={hold}
@@ -703,7 +704,7 @@
 		<!-- Ordered by the decision (a choice of tile): the status (the ask and your
 		     pips), then the rules (a shut disclosure) and the Rankings row, then the
 		     three categories, which are the choice. -->
-		<div data-watching={copy} use:copyGuard={copy}>
+		<div data-watching={copy} {@attach fromAction(copyGuard, () => copy)}>
 			<div class="choosing-stack">
 				<ChoiceStatus isMyTurn={isScreenTurn} unspent={screenPlayerID == null ? null : 3 - spent.total} />
 
@@ -724,11 +725,11 @@
 
 				<div class="sheet-accordion">
 					{#each sheets as sheet (sheet.type)}
-						{@const isOpen = openSheets.has(sheet.type)}
-						{@const profile = sheetTrackProfile(sheet)}
+						{const isOpen = $derived(openSheets.has(sheet.type))}
+						{const profile = $derived(sheetTrackProfile(sheet))}
 
-						{@const spentHere = spent.bySheet.get(sheet.type) ?? 0}
-						<section class="sheet-panel disclosure" class:open={isOpen} class:has-body={isOpen}>
+						{const spentHere = $derived(spent.bySheet.get(sheet.type) ?? 0)}
+						<section class={['sheet-panel disclosure', { open: isOpen, 'has-body': isOpen }]}>
 							<button
 								type="button"
 								class="tap-row sheet-header"
@@ -769,14 +770,17 @@
 								<span class="sheet-desc">{SHEET_DESCRIPTIONS[sheet.type]}</span>
 							</button>
 							{#if isOpen}
-								{@const expandedIndex = sheet.choices.findIndex((c) => `${sheet.type}::${c.id}` === expandedBox)}
-								{@const rowEnd =
+								{const expandedIndex = $derived(
+									sheet.choices.findIndex((c) => `${sheet.type}::${c.id}` === expandedBox),
+								)}
+								{const rowEnd = $derived(
 									expandedIndex === -1
 										? -1
 										: Math.min(
 												Math.floor(expandedIndex / TILE_COLS) * TILE_COLS + TILE_COLS - 1,
 												sheet.choices.length - 1,
-											)}
+											),
+								)}
 								<div
 									class="sheet-body disclosure-body"
 									id={`sheet-body-${sheet.type}`}
@@ -785,17 +789,15 @@
 								>
 									<div class="tile-grid" style:--tile-cols={TILE_COLS}>
 										{#each sheet.choices as choice, i (choice.id)}
-											{@const existingClaim = claimMap.get(`${sheet.type}::${choice.id}`)}
-											{@const boxKey = `${sheet.type}::${choice.id}`}
-											{@const isExpanded = expandedBox === boxKey}
-											{@const tileID = `choice-${sheet.type}-${choice.id}`}
+											{const existingClaim = $derived(claimMap.get(`${sheet.type}::${choice.id}`))}
+											{const boxKey = $derived(`${sheet.type}::${choice.id}`)}
+											{const isExpanded = $derived(expandedBox === boxKey)}
+											{const tileID = $derived(`choice-${sheet.type}-${choice.id}`)}
 											<button
 												type="button"
 												id={tileID}
 												data-tile-key={boxKey}
-												class="choice-btn"
-												class:claimed={!!existingClaim}
-												class:expanded={isExpanded}
+												class={['choice-btn', { claimed: !!existingClaim, expanded: isExpanded }]}
 												aria-expanded={isExpanded}
 												aria-controls={isExpanded ? `${tileID}-detail` : undefined}
 												aria-label={existingClaim
@@ -806,7 +808,7 @@
 												<span class="choice-name">
 													{choice.name}
 													{#if sheet.type === 'titles'}
-														{@const crown = prologueCrown(choice.id)}
+														{const crown = $derived(prologueCrown(choice.id))}
 														{#if crown}<CrownGlyph mark={crown} size={13} />{/if}
 													{/if}
 												</span>
@@ -821,7 +823,7 @@
 												     *reason* the tile can't be picked, which is wrong: it can't be
 												     picked because it's taken. The claimer's shape and name say
 												     who, so the tile needs no left-edge colour. -->
-													<span class="choice-note" class:landing={landedOn === boxKey}>
+													<span class={['choice-note', { landing: landedOn === boxKey }]}>
 														Claimed by <PlayerName {players} id={existingClaim.player_id} label size={12} />
 													</span>
 												{:else}
@@ -833,10 +835,10 @@
 												{/if}
 											</button>
 											{#if i === rowEnd}
-												{@const expChoice = sheet.choices[expandedIndex]}
-												{@const expClaim = claimMap.get(`${sheet.type}::${expChoice.id}`)}
-												{@const expTileID = `choice-${sheet.type}-${expChoice.id}`}
-												{@const ownRow = ownAssetRow(profile, expClaim != null)}
+												{const expChoice = $derived(sheet.choices[expandedIndex])}
+												{const expClaim = $derived(claimMap.get(`${sheet.type}::${expChoice.id}`))}
+												{const expTileID = $derived(`choice-${sheet.type}-${expChoice.id}`)}
+												{const ownRow = $derived(ownAssetRow(profile, expClaim != null))}
 												<div class="choice-detail" id={`${expTileID}-detail`} role="region" aria-labelledby={expTileID}>
 													{#if expChoice.description}
 														<p class="detail-desc">{expChoice.description}</p>
@@ -852,7 +854,9 @@
 													     said here once per tile, on the one track the category's codes leave out. A
 													     claimed tile keeps the track word and no number, as its card rows do. -->
 														{#if ownRow}
-															{@const made = expClaim ? ownAssetOf(expClaim, claims, assets, ownRow.assetType) : null}
+															{const made = $derived(
+																expClaim ? ownAssetOf(expClaim, claims, assets, ownRow.assetType) : null,
+															)}
 															<div class="detail-card-row">
 																<AssetTypeIcon type={ownRow.assetType} size={13} />
 																<span class="detail-card-text">
@@ -880,13 +884,13 @@
 															</div>
 														{/if}
 														{#each expChoice.cards as c (`${c.suit}${c.value}`)}
-															{@const preview = stealPreview(c.suit, c.value, cards, assets, players)}
-															{@const state = stateOf(c.suit, c.value)}
-															{@const track = trackLabel(c.suit)}
+															{const preview = $derived(stealPreview(c.suit, c.value, cards, assets, players))}
+															{const state = $derived(stateOf(c.suit, c.value))}
+															{const track = $derived(trackLabel(c.suit))}
 															<!-- Both state markings are about what claiming would do,
 														     so a claimed tile shows neither — its rows say where the
 														     card sits now instead. -->
-															<div class="detail-card-row" class:take={!expClaim && state === 'take'}>
+															<div class={['detail-card-row', { take: !expClaim && state === 'take' }]}>
 																{#if expClaim || state !== 'any'}
 																	<AssetTypeIcon type={assetTypeFor(c.suit)} size={13} />
 																{:else}
@@ -956,7 +960,7 @@
 																	{#if expClaim}
 																		{track || 'ANY TRACK'}
 																	{:else}
-																		{@const points = pointsFor(c.suit, c.value, state)}
+																		{const points = $derived(pointsFor(c.suit, c.value, state))}
 																		{#if points != null}<span class="detail-points">
 																				+{points}
 																			</span>{' '}{/if}{slotTrackWord(c.suit, state)}

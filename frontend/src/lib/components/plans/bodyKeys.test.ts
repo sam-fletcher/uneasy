@@ -306,7 +306,7 @@ describe('each step hands its key to the box that settles it', () => {
 	});
 
 	it.each(Object.entries(keys))("%s: the key is its plan's, %s", (file, key) => {
-		expect(read(file)).toMatch(new RegExp(`const body = [^\\n]*\\b${key}\\(`));
+		expect(read(file)).toMatch(new RegExp(`const body = (?:\\$derived\\(\\s*)?[^\\n]*\\b${key}\\(`));
 	});
 
 	it('and the Shake-Up', () => {

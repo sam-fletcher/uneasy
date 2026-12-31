@@ -45,6 +45,7 @@
   since it is on screen. The retinue is the only place these dots are drawn.
 -->
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
@@ -740,7 +741,7 @@
 				</div>
 				{#if !isSelf}
 					<p class="presence">
-						<span class="dot" class:online={presence?.online}></span>
+						<span class={['dot', { online: presence?.online }]}></span>
 						<span class="status">{presenceLabel}</span>
 					</p>
 				{/if}
@@ -774,8 +775,7 @@
 			     orange from 1, as the die on a card is orange only while leveraged. -->
 			<p class="header-status">
 				<span
-					class="status-word"
-					class:lev-word={leveragedCount > 0}
+					class={['status-word', { 'lev-word': leveragedCount > 0 }]}
 					title={`${leveragedCount} of ${ownedAssets.length} assets leveraged: spent for a roll until refreshed`}
 				>
 					<DieMark size={14} />{leveragedCount}/{ownedAssets.length} leveraged assets
@@ -826,20 +826,20 @@
 					<!-- A destroyed asset is a read-only tombstone: nothing to edit
 					     (canEdit), faint words, "Destroyed" under the name. It affects
 					     no counts. -->
-					{@const dead = asset.is_destroyed}
-					{@const canEdit = isSelf && !dead && !sealed}
-					{@const isSwapCard = mcSwapTo != null && currentMC?.id === asset.id}
-					{@const renaming = renamingAssetId === asset.id}
-					{@const editedHere = editingAssetId === asset.id}
-					{@const known = secretsForAsset(asset.id)}
-					{@const revisedHere = known.some((s) => s.id === revisingSecretID)}
-					{@const writingHere = writingSecretFor === asset.id && !dead}
-					{@const hiddenSecrets = hiddenSecretsFor(asset)}
+					{const dead = $derived(asset.is_destroyed)}
+					{const canEdit = $derived(isSelf && !dead && !sealed)}
+					{const isSwapCard = $derived(mcSwapTo != null && currentMC?.id === asset.id)}
+					{const renaming = $derived(renamingAssetId === asset.id)}
+					{const editedHere = $derived(editingAssetId === asset.id)}
+					{const known = $derived(secretsForAsset(asset.id))}
+					{const revisedHere = $derived(known.some((s) => s.id === revisingSecretID))}
+					{const writingHere = $derived(writingSecretFor === asset.id && !dead)}
+					{const hiddenSecrets = $derived(hiddenSecretsFor(asset))}
 					<!-- Room kept on a card asset for the takes still possible: its "+" stands, blocked, and says
 					     when it opens. Full is full (four): no "+" at all. -->
-					{@const addBlocked = canEdit && !isSwapCard ? addBlockedReason(asset, prologueRound) : null}
-					{@const canAdd = canEdit && asset.marginalia.length < MAX_MARGINALIA && addBlocked == null}
-					{@const lines = openedLines[asset.id] ?? NO_LINES}
+					{const addBlocked = $derived(canEdit && !isSwapCard ? addBlockedReason(asset, prologueRound) : null)}
+					{const canAdd = $derived(canEdit && asset.marginalia.length < MAX_MARGINALIA && addBlocked == null)}
+					{const lines = $derived(openedLines[asset.id] ?? NO_LINES)}
 
 					<!-- The note being edited, in place of its line. -->
 					{#snippet noteEditor(_m: Marginalium)}
@@ -862,7 +862,7 @@
 											void saveEdit(asset); /* catches its own errors */
 										}
 									}}
-									use:focusOnMount></textarea>
+									{@attach fromAction(focusOnMount)}></textarea>
 							</RecordField>
 							{#if editedNoteLost(asset)}
 								<!-- Torn (or destroyed) under you: the words stay in the field,
@@ -938,8 +938,8 @@
 								</span>
 							</li>
 						{:else if canAdd}
-							{@const risky = isNeedlesslyAtRisk(asset)}
-							<li class="card-line add" class:at-risk={risky}>
+							{const risky = $derived(isNeedlesslyAtRisk(asset))}
+							<li class={['card-line add', { 'at-risk': risky }]}>
 								<button type="button" class="card-line-btn" onclick={() => startAdd(asset)}>
 									<span class="card-line-glyph" aria-hidden="true">+</span>
 									{risky ? `Add a marginalia — one break could destroy ${pronoun(asset)}` : 'Add a marginalia'}
@@ -1000,7 +1000,7 @@
 									void saveRename(asset); /* catches its own errors */
 								}
 							}}
-							use:focusOnMount
+							{@attach fromAction(focusOnMount)}
 						/>
 					{/snippet}
 
@@ -1061,7 +1061,7 @@
 															void saveRevision(s); /* catches its own errors */
 														}
 													}}
-													use:focusOnMount></textarea>
+													{@attach fromAction(focusOnMount)}></textarea>
 												{#if revisionError}<ErrorText message={revisionError} />{/if}
 												<div class="editor-actions">
 													<button
@@ -1144,7 +1144,7 @@
 														void saveSecret(asset); /* catches its own errors */
 													}
 												}}
-												use:focusOnMount></textarea>
+												{@attach fromAction(focusOnMount)}></textarea>
 											{#if secretError}<ErrorText message={secretError} />{/if}
 											<!-- The book's three conditions for a secret, as one sentence: they sit
 												     here, not in the placeholder, because a placeholder vanishes as the

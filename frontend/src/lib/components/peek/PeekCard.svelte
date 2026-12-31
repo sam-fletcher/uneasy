@@ -40,7 +40,7 @@
 	const dead = $derived(asset.is_destroyed);
 </script>
 
-<div class="peek-card" class:destroyed={dead} style:max-height={maxHeight == null ? undefined : `${maxHeight}px`}>
+<div class={['peek-card', { destroyed: dead }]} style:max-height={maxHeight == null ? undefined : `${maxHeight}px`}>
 	<div class="title" data-peek-title>
 		<span class="lead">
 			{#if owner}
@@ -73,8 +73,7 @@
 		{#if asset.marginalia.length > 0}
 			<p class="senses">
 				{#each asset.marginalia as m, i (m.id)}<span class="number">{i + 1}</span><span
-						class="note"
-						class:torn={m.is_torn}
+						class={['note', { torn: m.is_torn }]}
 					>
 						{#if m.is_torn}<span class="said">torn: </span>{/if}{m.text}
 					</span>{' '}{/each}

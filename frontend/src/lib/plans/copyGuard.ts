@@ -68,7 +68,7 @@ function markInert(root: HTMLElement, on: boolean): void {
 	}
 }
 
-/** Svelte action: `use:copyGuard={watching}`. While on, a copy's controls swallow every way
+/** Svelte action: `{@attach fromAction(copyGuard, () => watching)}`. While on, a copy's controls swallow every way
  *  of pressing, typing in or changing them. */
 export function copyGuard(node: HTMLElement, on: boolean) {
 	let active = on;

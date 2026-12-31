@@ -267,8 +267,7 @@
 		<div
 			bind:this={pop}
 			id={open.id}
-			class="asset-peek"
-			class:placed={current != null}
+			class={['asset-peek', { placed: current != null }]}
 			role="group"
 			aria-label={asset?.name ??
 				dice?.title ??
@@ -285,8 +284,7 @@
 			}}
 		>
 			<span
-				class="arrow"
-				class:above={current?.side === 'above'}
+				class={['arrow', { above: current?.side === 'above' }]}
 				style:left={current ? `${current.arrowX}px` : undefined}
 				aria-hidden="true"
 			></span>

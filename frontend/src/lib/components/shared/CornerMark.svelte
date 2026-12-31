@@ -44,9 +44,8 @@
 </script>
 
 <span
-	class="corner-mark"
+	class={['corner-mark', { small }]}
 	data-tone={tone}
-	class:small
 	role={label ? 'img' : undefined}
 	aria-label={label}
 	aria-hidden={label ? undefined : 'true'}

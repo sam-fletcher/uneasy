@@ -139,8 +139,8 @@
 	</p>
 	<div class="chip-row">
 		{#each MI_MAR_OPTIONS as opt (opt.key)}
-			{@const used = usedOutcomes.has(opt.key)}
-			{@const receiver = usedOutcomes.get(opt.key)}
+			{const used = $derived(usedOutcomes.has(opt.key))}
+			{const receiver = $derived(usedOutcomes.get(opt.key))}
 			<!-- Owner ruling 2026-12-03 (Make Introductions): a fate already given is greyed,
 			     with its reason naming the peer who received it. Not struck through: that
 			     means destroyed or cancelled in this app. -->

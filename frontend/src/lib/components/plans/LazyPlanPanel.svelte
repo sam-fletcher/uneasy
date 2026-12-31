@@ -89,7 +89,7 @@
 		onRollCreated={ctx.onRollCreated}
 	/>
 {:else if Comp}
-	{@const Panel = Comp}
+	{const Panel = $derived(Comp)}
 	<Panel {ctx} {plan} {mode} />
 {:else if failed}
 	<!-- The chunk could not be fetched, most often because the tab is older than the

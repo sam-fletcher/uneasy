@@ -105,7 +105,7 @@
 	{#if tally}
 		<span class="tally">
 			{#each RETINUE_TYPE_ORDER as type (type)}
-				<span class="tally-count" class:zero={tally.counts[type] === 0}>
+				<span class={['tally-count', { zero: tally.counts[type] === 0 }]}>
 					<AssetTypeIcon {type} size={14} />
 					<span class="tally-num">{tally.counts[type]}</span>
 				</span>

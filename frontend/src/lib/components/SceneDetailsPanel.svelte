@@ -275,7 +275,7 @@
 				/>
 			{/if}
 			{#each peers as p (p.peer_asset_id)}
-				{@const asset = assetByID(p.peer_asset_id)}
+				{const asset = $derived(assetByID(p.peer_asset_id))}
 				{#if asset && !asset.is_destroyed && asset.id !== focusMainCharacter?.id}
 					{#snippet controllerNote()}{@render playedBy(p.controller_player_id, 'someone')}{/snippet}
 					<!-- A peer wears its OWNING retinue's colour regardless of who currently
@@ -311,9 +311,7 @@
 		{#if turn}
 			<button
 				type="button"
-				class="action-btn reply-own"
-				class:primary={myMove && !endIsNext}
-				class:secondary={!(myMove && !endIsNext)}
+				class={['action-btn reply-own', { primary: myMove && !endIsNext, secondary: !(myMove && !endIsNext) }]}
 				onclick={() => onOpenChat(false)}
 			>
 				Reply in chat
@@ -336,15 +334,13 @@
 					bind:value={recordLine.value}
 					disabled={copy}
 					maxlength={TEXT_LIMITS.RECORD_LINE}
-					class:selected={hasLine}></textarea>
+					class={{ selected: hasLine }}></textarea>
 				<CharCounter value={recordLine.value} max={TEXT_LIMITS.RECORD_LINE} warnWithin={20} />
 			</div>
 			<div class="end-bar">
 				<button
 					type="button"
-					class="action-btn end-btn"
-					class:primary={endIsNext}
-					class:secondary={!endIsNext}
+					class={['action-btn end-btn', { primary: endIsNext, secondary: !endIsNext }]}
 					onclick={onEndScene}
 					disabled={copy || endingScene || !hasLine}
 				>
@@ -358,17 +354,14 @@
 			<div class="move-row">
 				<button
 					type="button"
-					class="action-btn reply"
-					class:primary={myMove}
-					class:secondary={!myMove}
+					class={['action-btn reply', { primary: myMove, secondary: !myMove }]}
 					onclick={() => onOpenChat(mayClaim)}
 				>
 					{mayClaim ? 'Claim a character' : 'Reply in chat'}
 				</button>
 				<button
 					type="button"
-					class="action-btn secondary done-btn answer"
-					class:active={pressed}
+					class={['action-btn secondary done-btn answer', { active: pressed }]}
 					aria-pressed={pressed}
 					onclick={onAnswer}
 					disabled={answering}

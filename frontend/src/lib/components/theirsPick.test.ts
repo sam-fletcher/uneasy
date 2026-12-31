@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from 'svelte/server';
 import SceneSetupForm from './SceneSetupForm.svelte';
-import { compoundOnly, styleOf, winning, type El } from './shared/cssTestKit';
+import { usesClass, compoundOnly, styleOf, winning, type El } from './shared/cssTestKit';
 import type { Asset, Player, SceneSetupDraft } from '#lib/api/index.js';
 
 /*
@@ -129,10 +129,10 @@ describe('scene setup, as the focus player: a typed answer wears the selected bo
 		// The focus player's own fields are live; typing is not reachable in a
 		// render, so the rule is read from the source: the class follows the text
 		// and is gold for the viewer, never theirs.
-		expect(SCENE_SOURCE).toContain('class:selected={displayHasLocationText && !readOnly}');
-		expect(SCENE_SOURCE).toContain('class:selected={displayHasTimeText && !readOnly}');
-		expect(SCENE_SOURCE).toContain('class:theirs={displayHasLocationText && readOnly}');
-		expect(SCENE_SOURCE).toContain('class:theirs={displayHasTimeText && readOnly}');
+		expect(SCENE_SOURCE).toContain('selected: displayHasLocationText && !readOnly');
+		expect(SCENE_SOURCE).toContain('selected: displayHasTimeText && !readOnly');
+		expect(SCENE_SOURCE).toContain('theirs: displayHasLocationText && readOnly');
+		expect(SCENE_SOURCE).toContain('theirs: displayHasTimeText && readOnly');
 	});
 
 	it('the selected field draws the 2px bright gold frame; the theirs field draws the grey one', () => {
@@ -163,8 +163,8 @@ describe("the preparation rows' watcher mirror", () => {
 		// and asset card states tested above.
 		expect(PLAN_ROW).not.toContain('theirs');
 		expect(PLAN_ROW).not.toContain('ToneMark tone="success"');
-		expect(PLAN_PANEL).not.toContain('class:theirs');
-		expect(PLAN_PANEL).not.toContain('class:selected');
+		expect(usesClass(PLAN_PANEL, 'theirs')).toBe(false);
+		expect(usesClass(PLAN_PANEL, 'selected')).toBe(false);
 		expect(PLAN_PANEL).not.toContain('mirrored');
 	});
 

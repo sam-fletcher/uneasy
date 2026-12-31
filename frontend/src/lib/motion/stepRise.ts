@@ -89,7 +89,7 @@ export function animationsOver(node: HTMLElement): Promise<unknown> {
 	return Promise.allSettled(node.getAnimations().map((a) => a.finished));
 }
 
-/** `use:riseIn={rise.due}`: a step's panel rises as it mounts, if the answer is yes. */
+/** `{@attach fromAction(riseIn, () => rise.due)}`: a step's panel rises as it mounts, if the answer is yes. */
 export function riseIn(node: HTMLElement, drawn: () => boolean) {
 	if (drawn()) playRise(node);
 }

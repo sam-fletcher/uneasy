@@ -134,12 +134,11 @@
 	});
 </script>
 
-<div class="done-step" class:disclosure={pressable} class:has-body={!!detail && open} tabindex="-1" bind:this={stepEl}>
+<div class={['done-step', { disclosure: pressable, 'has-body': !!detail && open }]} tabindex="-1" bind:this={stepEl}>
 	{#if pressable}
 		<button
 			type="button"
-			class="tap-row done-line"
-			class:expanded={open && cut}
+			class={['tap-row done-line', { expanded: open && cut }]}
 			aria-expanded={open}
 			aria-controls={open && detail ? `done-detail-${uid}` : undefined}
 			onclick={() => (open = !open)}

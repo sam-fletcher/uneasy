@@ -131,7 +131,7 @@
 		</span>
 		<span class="players">
 			{#each t.players as p (p.id)}
-				{@const waited = !over && t.waiting_on_player_ids.includes(p.id)}
+				{const waited = $derived(!over && t.waiting_on_player_ids.includes(p.id))}
 				<span class="player">
 					<PlayerName player={p} label />
 					{#if waited}
@@ -144,8 +144,7 @@
 	</a>
 	{#if bell}
 		<button
-			class="bell"
-			class:muted={bell.struck}
+			class={['bell', { muted: bell.struck }]}
 			type="button"
 			aria-haspopup="dialog"
 			title={bell.title}

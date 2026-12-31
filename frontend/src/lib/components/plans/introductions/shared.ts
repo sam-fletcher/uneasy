@@ -8,7 +8,7 @@
 // arrive, and arriving is what creates them. So the steps address peers by draft id,
 // and read their names out of resolution_data rather than the asset list.
 //
-// Plain data, no runes: the panel calls it inside a template `{@const}`, so it is
+// Plain data, no runes: the panel calls it inside a template `{const}` tag, so it is
 // recomputed whenever the context or the plan changes, as the `$derived`s it replaces
 // were.
 

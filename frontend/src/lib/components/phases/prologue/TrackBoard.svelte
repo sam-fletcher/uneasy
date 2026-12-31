@@ -191,7 +191,7 @@
 		<div class="gutter" aria-hidden="true">
 			<span class="gutter-head"></span>
 			{#each RANKS as r (r)}
-				<span class="rank-num" class:dummy={dummyBand.has(r)}>{r}</span>
+				<span class={['rank-num', { dummy: dummyBand.has(r) }]}>{r}</span>
 			{/each}
 		</div>
 
@@ -209,11 +209,11 @@
 						     own rank where the reading order needs it. -->
 						<span class="sr-rank">rank {row.rank}{row.isDummy ? ', unclaimed' : ''}</span>
 						{#if row.playerID != null}
-							{@const pid = row.playerID}
-							{@const move = marks?.get(markKey(c.t.id as RankingCategory, pid))}
-							{@const pts = pointsOf(pid, c.t.id)}
-							{@const sealedHere = pid === currentPlayerID ? (ownSealed[c.t.id] ?? 0) : 0}
-							<div class="rank-piece" class:marked={marks != null}>
+							{const pid = $derived(row.playerID)}
+							{const move = $derived(marks?.get(markKey(c.t.id as RankingCategory, pid)))}
+							{const pts = $derived(pointsOf(pid, c.t.id))}
+							{const sealedHere = $derived(pid === currentPlayerID ? (ownSealed[c.t.id] ?? 0) : 0)}
+							<div class={['rank-piece', { marked: marks != null }]}>
 								{#if move}
 									<!-- Secondary ink, at the piece's right edge, out of the flow so
 									     it moves nothing. Named by RankMark, never a bare arrow. -->
@@ -229,7 +229,7 @@
 									<span class="chip-name"><PlayerName {players} id={pid} label size={12} /></span>
 								</div>
 								{#if pts != null}
-									<span class="chip-num" class:own={pid === currentPlayerID}>
+									<span class={['chip-num', { own: pid === currentPlayerID }]}>
 										<span data-points={pts}>{boardNumber(pts)}</span>
 										{#if sealedHere > 0}
 											<span class="sealed-own" role="img" aria-label={`plus ${sealedHere} when the round ends`}>

@@ -249,18 +249,18 @@
 
 		<!-- Keyed by position: a fixed run of rows 1..N, never reordered. -->
 		{#each Array(TOTAL_ROWS) as _, i (i)}
-			{@const n = i + 1}
-			{@const row = rowAt(n)}
-			<li class="record-row" data-state={rowState(n)} class:highlighted={$highlightedRow === n}>
-				<span class="row-num" class:with-lines={hasLines(row)}>
+			{const n = $derived(i + 1)}
+			{const row = $derived(rowAt(n))}
+			<li class={['record-row', { highlighted: $highlightedRow === n }]} data-state={rowState(n)}>
+				<span class={['row-num', { 'with-lines': hasLines(row) }]}>
 					<span class="sr-only">Row&nbsp;</span>{n}
 				</span>
 				{#if row && hasLines(row)}
 					<div class="lines">
 						<!-- First, as they come first on the row. -->
 						{#each row.arrivals ?? [] as arrival (arrival.id)}
-							{@const verb = arrival.asset_id == null ? 'arrives' : 'arrived'}
-							{@const busy = waiting === `arrival:${arrival.id}`}
+							{const verb = $derived(arrival.asset_id == null ? 'arrives' : 'arrived')}
+							{const busy = $derived(waiting === `arrival:${arrival.id}`)}
 							<button
 								class="tap-row line"
 								aria-busy={busy ? 'true' : undefined}
@@ -274,8 +274,8 @@
 							</button>
 						{/each}
 						{#each row.plans as plan (plan.id)}
-							{@const word = planStatusWord(plan)}
-							{@const busy = waiting === `plan:${plan.id}`}
+							{const word = $derived(planStatusWord(plan))}
+							{const busy = $derived(waiting === `plan:${plan.id}`)}
 							<button
 								class="tap-row line"
 								aria-busy={busy ? 'true' : undefined}
@@ -285,11 +285,7 @@
 								<PlayerShape player={playerOf(plan.preparer_id)} />
 								<span class="line-text">{planLabel(plan)}</span>
 								{#if word}
-									<span
-										class="status-word"
-										class:success={word.tone === 'success'}
-										class:danger={word.tone === 'danger'}
-									>
+									<span class={['status-word', { success: word.tone === 'success', danger: word.tone === 'danger' }]}>
 										{word.text}
 									</span>
 								{/if}
@@ -297,8 +293,8 @@
 							</button>
 						{/each}
 						{#each row.entries as entry (entry.id)}
-							{@const scene = sceneSummary(entry.body)}
-							{@const busy = waiting === `entry:${entry.id}`}
+							{const scene = $derived(sceneSummary(entry.body))}
+							{const busy = $derived(waiting === `entry:${entry.id}`)}
 							<button
 								class="tap-row line"
 								aria-busy={busy ? 'true' : undefined}
@@ -309,7 +305,7 @@
 								{#if scene.isScene}
 									<span class="scene-mark"><LogMark family="scene" /></span>
 								{/if}
-								<span class="line-text" class:scene-line={scene.isScene}>{scene.text}</span>
+								<span class={['line-text', { 'scene-line': scene.isScene }]}>{scene.text}</span>
 								<RowMark kind="arrow" {busy} />
 							</button>
 						{/each}

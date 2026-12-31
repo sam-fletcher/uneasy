@@ -71,8 +71,7 @@
 
 <button
 	type="button"
-	class="help-button"
-	class:at-edge={atEdge}
+	class={['help-button', { 'at-edge': atEdge }]}
 	onclick={openFromButton}
 	aria-label="How to play & feedback"
 >

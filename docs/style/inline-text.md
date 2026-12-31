@@ -84,7 +84,7 @@ names are not unique.
 A **log line** is an HTML string, so its names get their ids another way: a server line marks a name
 with `assetMark(id, name)` (0 for a name with no asset yet), the post carries the ids in
 `system_data.asset_refs` with the body unchanged, `renderLogBody` draws the same span, and the feed's
-`use:logPeek` handles it. Lines written before the ids stay plain.
+`logPeek` action handles it. Lines written before the ids stay plain.
 
 - **It looks pressable**: a dotted underline in the text's own colour at half strength
   (not the faint text colour, which the ruling turned down:

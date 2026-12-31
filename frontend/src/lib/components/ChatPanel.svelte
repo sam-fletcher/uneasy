@@ -33,6 +33,7 @@
 	import '#lib/components/shared/tapRow.css';
 	import '#lib/components/shared/jumpPulse.css';
 	import '#lib/components/shared/inlineText.css';
+	import { fromAction } from 'svelte/attachments';
 	import { onMount, onDestroy, tick, untrack, type ComponentProps } from 'svelte';
 	import type { Asset, ChatPost, Plan, PlanType, Player, Scene, ScenePeerView } from '#lib/api/index.js';
 	import { Attempt } from '#lib/sync/attempt.svelte.js';
@@ -84,7 +85,7 @@
 	// chat messages do NOT pass through it; their asterisks show verbatim.
 	// Bound here to the roster so the template can call it with the post,
 	// and so `players` is read during render and stays reactive. A name the post
-	// can place opens its asset's card (the feed's `use:logPeek`).
+	// can place opens its asset's card (the feed's `logPeek` action).
 	function renderBody(post: ChatPost): string {
 		return renderLogBody(post.body, players, {
 			refs: parseAssetRefs(post.system_data),
@@ -819,12 +820,14 @@
 			// just arrives instead of travelling (lib/reducedMotion.ts). The
 			// flash below is guarded in shared/jumpPulse.css.
 			el.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
-			// Brief accent pulse so the user sees where they landed. Class
-			// is removed after the animation so a re-jump triggers it again.
-			el.classList.remove('jump-pulse');
-			void el.offsetWidth; // force reflow so the class re-application animates
-			el.classList.add('jump-pulse');
-			setTimeout(() => el.classList.remove('jump-pulse'), 800);
+			// Brief accent pulse so the user sees where they landed. The
+			// attribute is removed after the animation so a re-jump triggers it again.
+			// Not a class: a line's `class` is one string that Svelte rewrites whole,
+			// which would wipe a class added here.
+			delete el.dataset.jumpPulse;
+			void el.offsetWidth; // force reflow so setting it again animates
+			el.dataset.jumpPulse = '';
+			setTimeout(() => delete el.dataset.jumpPulse, 800);
 		});
 	});
 
@@ -980,7 +983,7 @@
 				{feedEntry}
 			/>
 		{:else}
-			{@const post = item.post}
+			{const post = $derived(item.post)}
 			{#if post.author_id == null && post.severity >= SEVERITY.BOUNDARY}
 				<!-- A row beginning (and the other structural boundaries: rankings,
 				     the Shake-Up's banners) is the deep gold weight of divider: the
@@ -1020,7 +1023,13 @@
 	{/snippet}
 
 	<div class="feed-wrap">
-		<div class="feed" bind:this={feedEl} onscroll={onScroll} onscrollend={endJumpSettle} use:logPeek={peekLayer}>
+		<div
+			class="feed"
+			bind:this={feedEl}
+			onscroll={onScroll}
+			onscrollend={endJumpSettle}
+			{@attach fromAction(logPeek, () => peekLayer)}
+		>
 			{#if feed.hasMoreBefore && olderFailedAt != null && olderFailedAt === posts[0]?.id}
 				<div class="older-retry">
 					<Chip compact onclick={() => void loadOlder()}>
@@ -1164,8 +1173,7 @@
 	}
 
 	/* The brief accent flash after a Public-Record jump lands here now lives in
-	   shared/jumpPulse.css, which carries the reduced-motion guard for both of
-	   its callers. */
+	   shared/jumpPulse.css, which carries its reduced-motion guard. */
 
 	/* "N new below" / "Return to now": a chip pinned over the foot of the feed.
 	   It is a control, so it is the house chip (raised fill, neutral border). Only

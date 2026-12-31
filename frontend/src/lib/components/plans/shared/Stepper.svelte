@@ -35,7 +35,7 @@
 	} = $props();
 </script>
 
-<div class="stepper-row" class:dimmed>
+<div class={['stepper-row', { dimmed }]}>
 	<button
 		type="button"
 		class="action-btn secondary not-a-move"

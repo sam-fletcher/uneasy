@@ -421,7 +421,7 @@
 			ghostScroll = el?.scrollTop ?? 0;
 		}}
 		style:text-indent={affix && prefixWidth > 0 ? `${prefixWidth}px` : undefined}
-		class:framed={affix != null}
+		class={{ framed: affix != null }}
 		rows={1}
 		maxlength={TEXT_LIMITS.LONG_TEXT}></textarea>
 	<!-- Tapping @ puts an "@" at the caret and opens the list. It swallows

@@ -88,7 +88,7 @@ still, and someone else's step rises already grey. The timings are in
 `motion/stepRise.css`.
 
 - **Mounting is the trigger,** so a new panel asks for it where it is drawn:
-  `use:riseIn={stepRise.due}` on a box of its own (`data-watching` has none
+  `{@attach fromAction(riseIn, () => stepRise.due)}` on a box of its own (`data-watching` has none
   to animate), inside any `{#key}` that means a new step and outside one that
   only means a new copy. A plan's card needs nothing: its `StepCell` does it,
   and a card that mounts with its roll open stays still.

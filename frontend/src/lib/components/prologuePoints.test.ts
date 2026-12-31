@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { usesClass } from './shared/cssTestKit';
 
 // The projection arrow is gone from the opened tile (DECISIONS, "Points replace ANY: the screens":
 // "No ↑ in the opened tile"). That is a rule about what appears, so it is checked in the source,
@@ -11,7 +12,7 @@ const view = readFileSync(join(__dirname, 'phases', 'PrologueView.svelte'), 'utf
 describe('no projection arrow (PrologueView source)', () => {
 	it('draws no ↑ anywhere, and no rise mark', () => {
 		expect(view).not.toContain('↑');
-		expect(view).not.toContain('class="rise"');
+		expect(usesClass(view, 'rise')).toBe(false);
 		expect(view).not.toMatch(/\.rise\s*\{/);
 	});
 });

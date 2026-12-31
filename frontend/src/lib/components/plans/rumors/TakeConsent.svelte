@@ -77,15 +77,17 @@
 </script>
 
 {#if isConsentVictim}
-	{@const takeCount = pendingConsent.asset_ids.length}
-	{@const breakCount = countIn(pendingConsent.choices, 'break_target')}
-	{@const leverageCount = countIn(pendingConsent.choices, 'leverage_target')}
-	{@const aboutID = scene.mar ? (scene.mcAsset?.id ?? null) : plan.target_asset_id}
-	{@const aboutName = scene.mar
-		? (scene.mcAsset?.name ?? null)
-		: plan.target_asset_id != null
-			? assetName(assets, plan.target_asset_id)
-			: null}
+	{const takeCount = $derived(pendingConsent.asset_ids.length)}
+	{const breakCount = $derived(countIn(pendingConsent.choices, 'break_target'))}
+	{const leverageCount = $derived(countIn(pendingConsent.choices, 'leverage_target'))}
+	{const aboutID = $derived(scene.mar ? (scene.mcAsset?.id ?? null) : plan.target_asset_id)}
+	{const aboutName = $derived(
+		scene.mar
+			? (scene.mcAsset?.name ?? null)
+			: plan.target_asset_id != null
+				? assetName(assets, plan.target_asset_id)
+				: null,
+	)}
 
 	<!-- Secondary effects hit the rumor's subject (the target asset on a make,
 	     the preparer's main character on a mar) but need no

@@ -36,7 +36,7 @@
 	const { kind, open = false, busy = false }: Props = $props();
 </script>
 
-<span class="row-mark" class:caret={kind === 'caret'} class:open class:busy data-kind={kind} aria-hidden="true">
+<span class={['row-mark', { caret: kind === 'caret', open, busy }]} data-kind={kind} aria-hidden="true">
 	{#if busy}
 		…
 	{:else}

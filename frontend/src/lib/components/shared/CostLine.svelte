@@ -96,7 +96,7 @@
 	{/if}
 
 	{#each model.arrows as a, i (i)}
-		{@const right = a.to > a.from}
+		{const right = $derived(a.to > a.from)}
 		<span
 			class={['arrow', right ? 'right' : 'left', a.dashed && 'dashed']}
 			data-arrow={`${a.dashed ? 'dashed' : 'solid'}:${a.from}..${a.to}`}

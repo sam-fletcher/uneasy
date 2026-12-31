@@ -17,7 +17,7 @@ import { hostMarDraft, hostMakeDraft } from '#lib/plans/festivityDraft.svelte.js
 import { MAR_OPTS, HOST_MAR_OPTS } from './festivity/options';
 import MakeDemandsPanel from './MakeDemandsPanel.svelte';
 import MakeWarPanel from './MakeWarPanel.svelte';
-import { declarations, styleOf } from '#lib/components/shared/cssTestKit.js';
+import { declarations, styleOf, usesClass } from '#lib/components/shared/cssTestKit.js';
 import type { PlanContext } from './types';
 import { copyContext } from '#lib/plans/copyContext.js';
 
@@ -64,9 +64,9 @@ describe('the three plans are on the redesign (source rules)', () => {
 	it.each(files)('%s uses the shared pieces, not the old class names', (rel) => {
 		const src = read(rel);
 		// A notice is <Notice>, a chip is <Chip>: the old markup names are gone.
-		expect(src, 'a .res-warning paragraph').not.toMatch(/class="[^"]*\bres-warning\b/);
-		expect(src, 'a .chip-btn chip').not.toMatch(/class="[^"]*\bchip-btn\b/);
-		expect(src, 'a .player-chip chip').not.toMatch(/class="[^"]*\bplayer-chip\b/);
+		expect(usesClass(src, 'res-warning'), 'a .res-warning paragraph').toBe(false);
+		expect(usesClass(src, 'chip-btn'), 'a .chip-btn chip').toBe(false);
+		expect(usesClass(src, 'player-chip'), 'a .player-chip chip').toBe(false);
 		// The file has been moved onto the scales, so it carries no marker.
 		expect(src.startsWith('<!-- tokens: not migrated -->')).toBe(false);
 	});

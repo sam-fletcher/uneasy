@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { usesClass } from '../shared/cssTestKit';
 import { stepFoldersImported } from './stepFolderKit';
 
 /*
@@ -35,7 +36,8 @@ const STEP_FOLDERS: Record<string, string> = {
 	'SpreadPropagandaPanel.svelte': 'propaganda',
 	'ChronicleHistoriesPanel.svelte': 'histories',
 };
-const source = (name: string) => {
+/** One entry a file: a class is asked about file by file, since two can't be parsed as one. */
+const sources = (name: string) => {
 	const folder = STEP_FOLDERS[name];
 	const files = [
 		name,
@@ -45,8 +47,9 @@ const source = (name: string) => {
 					.map((f) => `${folder}/${f}`)
 			: []),
 	];
-	return files.map((f) => readFileSync(join(__dirname, f), 'utf8')).join('\n');
+	return files.map((f) => readFileSync(join(__dirname, f), 'utf8'));
 };
+const source = (name: string) => sources(name).join('\n');
 const ownStyle = (s: string) => [...s.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n');
 
 describe.each(PANELS)('%s', (name) => {
@@ -87,13 +90,16 @@ describe('the house chip', () => {
 		const s = source('ChronicleHistoriesPanel.svelte');
 		expect(s).toMatch(/import Chip from '#lib\/components\/shared\/Chip\.svelte';/);
 		expect(s).not.toMatch(/chip-btn/);
-		expect(s).not.toMatch(/class:active=/);
+		expect(sources('ChronicleHistoriesPanel.svelte').some((file) => usesClass(file, 'active'))).toBe(false);
 		expect(s.match(/<Chip/g)?.length).toBe(2);
 	});
 
 	it('no panel of this piece draws the old chip markup', () => {
 		for (const name of PANELS) {
-			expect(source(name), name).not.toMatch(/class="chip-btn"/);
+			expect(
+				sources(name).some((file) => usesClass(file, 'chip-btn')),
+				name,
+			).toBe(false);
 		}
 	});
 });

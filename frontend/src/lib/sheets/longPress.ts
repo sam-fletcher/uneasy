@@ -103,7 +103,7 @@ export interface LongPressOptions {
 const OWN_TOUCH = 'button, a, input, textarea, select, [contenteditable="true"]';
 
 /**
- * `use:longPress={{ onLongPress }}` on a message. While a touch is held the node
+ * `{@attach fromAction(longPress, () => ({ onLongPress }))}` on a message. While a touch is held the node
  * wears `data-pressing` (the stylesheet turns text selection off for exactly that
  * long, so a drag-to-scroll or a tap still behaves normally), and a long-press
  * stops the browser's own callout menu and swallows the tap that ends it.

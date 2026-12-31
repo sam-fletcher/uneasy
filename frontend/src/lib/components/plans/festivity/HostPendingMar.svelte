@@ -200,7 +200,7 @@
 			<p class="choices-note muted">Pick one from the Mar list.</p>
 			<div class="option-list">
 				{#each HOST_MAR_OPTS as o (o.key)}
-					{@const reason = lockReason(o.key)}
+					{const reason = $derived(lockReason(o.key))}
 					{#snippet optTitle()}<SlotText text={o.label} {players} ids={slotIDs} reader />{/snippet}
 					{#snippet optDesc()}<SlotText text={o.desc} {players} ids={slotIDs} reader />{/snippet}
 					{#snippet optReason()}<SlotText text={reason ?? ''} {players} ids={slotIDs} reader />{/snippet}

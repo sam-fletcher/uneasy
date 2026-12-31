@@ -51,6 +51,7 @@
 
 <script lang="ts">
 	import '#lib/components/shared/modalShell.css';
+	import { fromAction } from 'svelte/attachments';
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
 	import { dismissOnBack } from '#lib/sheets/dismissOnBack.svelte.js';
@@ -215,11 +216,9 @@
 	<!-- The scope is the area the sheet may cover: a column, or the viewport.
 	     It passes touches through; its two children take them. -->
 	<div
-		use:portal
+		{@attach fromAction(portal)}
 		bind:this={scopeEl}
-		class="scope"
-		class:hosted={hostBox !== null}
-		class:above
+		class={['scope', { hosted: hostBox !== null, above }]}
 		style:left={hostBox ? `${hostBox.left}px` : undefined}
 		style:top={hostBox ? `${hostBox.top}px` : undefined}
 		style:width={hostBox ? `${hostBox.width}px` : undefined}
@@ -227,12 +226,11 @@
 	>
 		<div class="modal-backdrop backdrop" bind:this={backdropEl} onclick={onBackdrop} role="presentation"></div>
 		<div
-			class="sheet"
-			class:tall
+			class={['sheet', { tall }]}
 			role="dialog"
 			aria-modal="true"
 			bind:this={sheetEl}
-			use:swipeToDismiss={swipeOptions()}
+			{@attach fromAction(swipeToDismiss, swipeOptions)}
 		>
 			<div class="sheet-header">
 				<button class="modal-close close" onclick={onClose} aria-label="Close">

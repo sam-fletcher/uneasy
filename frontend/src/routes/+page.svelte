@@ -228,7 +228,7 @@
 	<p class="muted-text" data-page-loading>Loading…</p>
 {/if}
 
-<div class="screen" class:held>
+<div class={['screen', { held }]}>
 	<div class="top-actions">
 		<a
 			class="top-link"
@@ -308,8 +308,7 @@
 				<div class="toggle" role="tablist" aria-label="Log in or sign up">
 					<button
 						type="button"
-						class="chip"
-						class:selected={mode === 'login'}
+						class={['chip', { selected: mode === 'login' }]}
 						role="tab"
 						aria-selected={mode === 'login'}
 						onclick={() => setMode('login')}
@@ -319,8 +318,7 @@
 					</button>
 					<button
 						type="button"
-						class="chip"
-						class:selected={mode === 'signup'}
+						class={['chip', { selected: mode === 'signup' }]}
 						bind:this={signupTab}
 						role="tab"
 						aria-selected={mode === 'signup'}
@@ -398,9 +396,10 @@
 					<!-- Plain beside a passkey button on Log in, so a screen keeps one
 				     filled button; filled everywhere else, as before. -->
 					<button
-						class="action-btn"
-						class:primary={!(mode === 'login' && passkeyLogin)}
-						class:secondary={mode === 'login' && passkeyLogin}
+						class={[
+							'action-btn',
+							{ primary: !(mode === 'login' && passkeyLogin), secondary: mode === 'login' && passkeyLogin },
+						]}
 						type="submit"
 						disabled={loading}
 					>

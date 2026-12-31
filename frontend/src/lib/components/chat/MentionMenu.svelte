@@ -167,8 +167,7 @@
 				<button
 					type="button"
 					role="tab"
-					class="mention-tab"
-					class:open={layer.tab === tab}
+					class={['mention-tab', { open: layer.tab === tab }]}
 					aria-selected={layer.tab === tab}
 					aria-controls={id}
 					tabindex="-1"
@@ -196,8 +195,8 @@
 						<div class="mention-heading" role="presentation" id={`${id}-group-${g}`}>{group.heading}</div>
 					{/if}
 					{#each group.options as o, j (`${o.kind}-${o.id}`)}
-						{@const i = starts[g] + j}
-						{@const owner = players.find((p) => p.id === o.ownerID) ?? null}
+						{const i = $derived(starts[g] + j)}
+						{const owner = $derived(players.find((p) => p.id === o.ownerID) ?? null)}
 						<!-- Taps keep the message box's focus (mousedown is swallowed), so the
 						     keyboard stays up on a phone and a pick lands at the caret. The keys are
 						     the message box's (it owns the listbox with aria-activedescendant), not
@@ -205,10 +204,11 @@
 						<!-- svelte-ignore a11y_click_events_have_key_events -->
 						<div
 							id={mentionOptionID(id, i)}
-							class="mention-option {o.kind}"
-							class:active={i === activeIndex}
-							class:disabled={o.disabled}
-							class:destroyed={o.destroyed}
+							class={[
+								'mention-option',
+								o.kind,
+								{ active: i === activeIndex, disabled: o.disabled, destroyed: o.destroyed },
+							]}
 							role="option"
 							tabindex="-1"
 							aria-selected={i === activeIndex}

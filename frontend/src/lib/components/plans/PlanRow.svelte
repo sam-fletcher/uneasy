@@ -70,7 +70,7 @@
 	}: Props = $props();
 </script>
 
-<section class="plan-row disclosure" class:open class:has-body={open} class:faint>
+<section class={['plan-row disclosure', { open, 'has-body': open, faint }]}>
 	<button
 		type="button"
 		class="tap-row row-head"
@@ -98,7 +98,7 @@
 				</span>
 			{/if}
 		</span>
-		<span class="row-word status-word" class:warning={warn}>
+		<span class={['row-word status-word', { warning: warn }]}>
 			{#if warn}<ToneMark tone="warning" size={14} />{/if}{word}
 		</span>
 		<RowMark kind="caret" {open} />

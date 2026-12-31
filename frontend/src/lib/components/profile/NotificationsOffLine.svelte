@@ -20,7 +20,7 @@
 	const { held = false, onOpen }: Props = $props();
 </script>
 
-<button type="button" class="tap-row off-line" class:held onclick={onOpen}>
+<button type="button" class={['tap-row off-line', { held }]} onclick={onOpen}>
 	<BellGlyph size={16} struck />
 	<span class="off-words">Notifications are off</span>
 	<RowMark kind="arrow" />

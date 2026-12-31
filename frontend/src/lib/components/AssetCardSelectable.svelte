@@ -367,14 +367,18 @@
 {/snippet}
 
 <div
-	class="card"
-	class:selectable
-	class:selected={selectable && selected && !theirs}
-	class:theirs={(selectable && selected && theirs) || marginaliaTheirs}
-	class:marginalia-selectable={marginaliaSelectable}
-	class:has-leverage={leverageMode && !selectable && !marginaliaSelectable}
-	class:destroyed={dead}
-	class:disabled
+	class={[
+		'card',
+		{
+			selectable,
+			selected: selectable && selected && !theirs,
+			theirs: (selectable && selected && theirs) || marginaliaTheirs,
+			'marginalia-selectable': marginaliaSelectable,
+			'has-leverage': leverageMode && !selectable && !marginaliaSelectable,
+			destroyed: dead,
+			disabled,
+		},
+	]}
 >
 	{#if nameEditor}
 		<!-- Renaming: the name becomes a field across the row. No button, no
@@ -461,8 +465,7 @@
 					<!-- The note mark and the count of INTACT notes: torn ones show in the
 				     open list. -->
 					<span
-						class="count"
-						class:at-risk={atRisk}
+						class={['count', { 'at-risk': atRisk }]}
 						title={atRisk
 							? 'Too few notes — one break could destroy this asset'
 							: `${liveMarginalia.length} intact ${liveMarginalia.length === 1 ? 'note' : 'notes'}`}
@@ -472,7 +475,7 @@
 					</span>
 					{#if !marginaliaSelectable}
 						<!-- A caret: tapping the header expands the card in place. -->
-						<span class="caret-slot" class:at-risk={atRisk}><RowMark kind="caret" open={expanded} /></span>
+						<span class={['caret-slot', { 'at-risk': atRisk }]}><RowMark kind="caret" open={expanded} /></span>
 					{/if}
 				</span>
 			</button>
@@ -480,8 +483,7 @@
 				<!-- Beside the header button, never inside it (a button's children are not reliably
 				     offered to a screen reader), and named by its card. -->
 				<span
-					class="select-tap check-box"
-					class:theirs={selected && theirs}
+					class={['select-tap check-box', { theirs: selected && theirs }]}
 					role="checkbox"
 					aria-label={asset.name}
 					tabindex={disabled ? -1 : 0}
@@ -507,8 +509,7 @@
 				     can't be tapped or reached with Tab. Space and Enter are the button's own click: once. -->
 				<button
 					type="button"
-					class="lev-tap chip"
-					class:selected={leverageFilled}
+					class={['lev-tap chip', { selected: leverageFilled }]}
 					tabindex={leverageLocked ? -1 : 0}
 					aria-pressed={leverageFilled}
 					aria-disabled={leverageLocked}
@@ -551,10 +552,9 @@
 				<!-- Nothing to tear: the pick is the asset itself. Same checkbox
 				     affordance as a marginalia line so the row reads as one of them. -->
 				<ul class="card-lines marginalia">
-					<li class="card-line" class:picked={blankPicked && !theirs}>
+					<li class={['card-line', { picked: blankPicked && !theirs }]}>
 						<span
-							class="select-tap check-box m-tap"
-							class:theirs={blankPicked && theirs}
+							class={['select-tap check-box m-tap', { theirs: blankPicked && theirs }]}
 							role="checkbox"
 							aria-label={asset.name}
 							tabindex={disabled ? -1 : 0}
@@ -583,8 +583,8 @@
 			{:else}
 				<ul class="card-lines marginalia">
 					{#each asset.marginalia as m (m.id)}
-						{@const isPickable = marginaliaSelectable && !m.is_torn}
-						{@const isPicked = isPickable && selectedMarginaliaID === m.id}
+						{const isPickable = $derived(marginaliaSelectable && !m.is_torn)}
+						{const isPicked = $derived(isPickable && selectedMarginaliaID === m.id)}
 						{#if noteEditor && editingNoteID === m.id}
 							{#if m.is_torn}
 								<!-- Torn while it was being edited: the struck line stays above the
@@ -596,15 +596,14 @@
 							{/if}
 							<li class="card-line editing">{@render noteEditor(m)}</li>
 						{:else}
-							<li class="card-line" class:torn={m.is_torn} class:picked={isPicked && !theirs}>
+							<li class={['card-line', { torn: m.is_torn, picked: isPicked && !theirs }]}>
 								{#if m.is_torn}
 									<!-- The house tear, in red: a torn note is a loss. The line
 									     through the words says it too, without colour. -->
 									<span class="torn-mark" role="img" aria-label="torn"><LogMark family="tear" /></span>
 								{:else if marginaliaSelectable}
 									<span
-										class="select-tap check-box m-tap"
-										class:theirs={isPicked && theirs}
+										class={['select-tap check-box m-tap', { theirs: isPicked && theirs }]}
 										role="checkbox"
 										aria-label="{asset.name}: {m.text}"
 										tabindex={disabled ? -1 : 0}
@@ -635,7 +634,7 @@
 									>
 										<span class="m-text">{m.text}</span>
 										{#if m.title}
-											{@const crown = succession?.crown(m.id)}
+											{const crown = $derived(succession?.crown(m.id))}
 											{#if crown}<CrownGlyph mark={crown} size={14} />{/if}
 										{/if}
 										{#if newNoteIDs?.has(m.id)}<InControl>{@render lineNew(m)}</InControl>{/if}
@@ -646,7 +645,7 @@
 									<span class="m-line">
 										<span class="m-text">{m.text}</span>
 										{#if m.title}
-											{@const crown = succession?.crown(m.id)}
+											{const crown = $derived(succession?.crown(m.id))}
 											{#if crown}
 												<CrownGlyph mark={crown} size={14} />
 											{/if}

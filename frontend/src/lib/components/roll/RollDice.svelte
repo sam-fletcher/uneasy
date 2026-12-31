@@ -166,9 +166,7 @@
 </script>
 
 <div
-	class="stage"
-	class:running
-	class:measured={tops != null}
+	class={['stage', { running, measured: tops != null }]}
 	bind:this={stage}
 	style:width="min({STAGE_PX}px, 100%)"
 	style:--up-ms="{UP_MS}ms"
@@ -204,16 +202,14 @@
 	{/each}
 
 	{#each spots as spot (spot.die.id)}
-		{@const asset = assetOf(spot.die)}
-		{@const open = canOpen(spot)}
-		{@const edge = playerColorByID(spot.die.player_id, players)}
+		{const asset = $derived(assetOf(spot.die))}
+		{const open = $derived(canOpen(spot))}
+		{const edge = $derived(playerColorByID(spot.die.player_id, players))}
 		<div class="die in-{spot.zone}" style:transform={at(spot)} style:z-index={spot.z} style:--k={spot.die.id % 5}>
 			<svelte:element
 				this={open ? 'button' : 'span'}
 				type={open ? 'button' : undefined}
-				class="tile {spot.look}"
-				class:up-left={spot.paired === -1}
-				class:down-right={spot.paired === 1}
+				class={['tile', spot.look, { 'up-left': spot.paired === -1, 'down-right': spot.paired === 1 }]}
 				style:border-color={edge}
 				role={open ? undefined : 'img'}
 				aria-label={label(spot.die)}

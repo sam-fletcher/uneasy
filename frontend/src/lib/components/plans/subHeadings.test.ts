@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { render } from 'svelte/server';
 import type { Player } from '#lib/api/index.js';
-import { declarations, stripComments } from '#lib/components/shared/cssTestKit.js';
+import { declarations, hasClass, stripComments, tagsOf } from '#lib/components/shared/cssTestKit.js';
 import SetPiece from './shared/SetPiece.svelte';
 import QuotedText from './shared/QuotedText.svelte';
 import { createRawSnippet } from 'svelte';
@@ -65,15 +65,25 @@ describe('no plan panel writes a sub-heading the old way', () => {
 	const files = svelteFiles(HERE);
 	// <p class="choices-header">…</p>: the text between, tags dropped and each {expression}
 	// reduced to {} (a ternary's ? is not a question mark).
-	const headings = (file: string) =>
-		[...markupOf(file).matchAll(/<(p|span)\b[^>]*class="[^"]*\bchoices-header\b[^"]*"[^>]*>([\s\S]*?)<\/\1>/g)].map(
-			(m) =>
-				m[2]
+	const headingsIn = (markup: string) =>
+		tagsOf(markup)
+			.filter((tag) => (tag.name === 'p' || tag.name === 'span') && hasClass(tag, 'choices-header'))
+			.map((tag) =>
+				tag.inner
 					.replace(/<[^>]+>/g, '')
 					.replace(/\{[^}]*\}/g, '{}')
 					.replace(/\s+/g, ' ')
 					.trim(),
-		);
+			);
+
+	const headings = (file: string) => headingsIn(markupOf(file));
+
+	it('finds one whose class expression holds a `>`', () => {
+		expect(headingsIn("<p class={['choices-header', { late: n > 0 }]}>Take assets:</p>")).toEqual(['Take assets:']);
+		expect(headingsIn("<span class={{ late: n > 0, 'choices-header': true }}>Take assets:</span>")).toEqual([
+			'Take assets:',
+		]);
+	});
 
 	it('finds the sub-headings (the guard is not vacuous)', () => {
 		const all = files.flatMap(headings);
@@ -100,14 +110,19 @@ describe("a field's label carries no trailing colon", () => {
 	// The label over a field names what it takes; punctuation is for sentences. This reads
 	// <FormField label="…"> and the first line of a <label class="form-label">.
 	const files = svelteFiles(HERE);
-	const labels = (file: string) => {
-		const src = markupOf(file);
+	const labelsIn = (src: string) => {
 		const fromField = [...src.matchAll(/<FormField label="([^"]*)"/g)].map((m) => m[1]);
-		const fromLabel = [
-			...src.matchAll(/<label class="form-label[^"]*"[^>]*>\s*(?:<span class="form-label-text">)?([^<{]*)/g),
-		].map((m) => m[1].trim());
+		const fromLabel = tagsOf(src)
+			.filter((tag) => tag.name === 'label' && hasClass(tag, 'form-label'))
+			.map((tag) => (/^\s*(?:<span class="form-label-text">)?([^<{]*)/.exec(tag.inner)?.[1] ?? '').trim());
 		return [...fromField, ...fromLabel].filter(Boolean);
 	};
+
+	const labels = (file: string) => labelsIn(markupOf(file));
+
+	it('finds one whose class expression holds a `>`', () => {
+		expect(labelsIn("<label class={['form-label', { late: n > 0 }]}>Question:</label>")).toEqual(['Question:']);
+	});
 
 	it('finds the labels (the guard is not vacuous)', () => {
 		expect(files.flatMap(labels).length).toBeGreaterThan(40);

@@ -33,7 +33,7 @@
 {#if visible}
 	<!-- aria-live so a screen reader hears the field filling up; "polite" so
 	     it waits for a pause instead of interrupting every keystroke. -->
-	<span class="char-counter" class:at-limit={remaining <= 0} aria-live="polite">
+	<span class={['char-counter', { 'at-limit': remaining <= 0 }]} aria-live="polite">
 		{used}/{max}
 	</span>
 {/if}

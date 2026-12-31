@@ -137,7 +137,7 @@
 			<FormField label="Target plan">
 				<div class="option-list">
 					{#each targetablePlans as p (p.id)}
-						{@const picked = targetPlanID === p.id}
+						{const picked = $derived(targetPlanID === p.id)}
 						{#snippet planTitle()}{PLAN_SHORT[p.plan_type] ?? p.plan_type} by <PlayerName
 								{players}
 								id={p.preparer_id}

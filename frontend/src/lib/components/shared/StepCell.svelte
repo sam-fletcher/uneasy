@@ -15,6 +15,7 @@
   nothing below jumps twice. With no table page above (a test, the style guide) nothing moves.
 -->
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { untrack, type Snippet } from 'svelte';
 	import { copyGuard } from '#lib/plans/copyGuard.js';
 	import { ownMove } from '#lib/motion/ownMove.js';
@@ -105,8 +106,12 @@
 </script>
 
 <div class="step-cell" bind:this={cell}>
-	<div data-watching={watching} use:copyGuard={watching}>
-		<div class="step-live {extra}" bind:this={live} use:riseIn={() => rise.due() && !mountsStill}>
+	<div data-watching={watching} {@attach fromAction(copyGuard, () => watching)}>
+		<div
+			class="step-live {extra}"
+			bind:this={live}
+			{@attach fromAction(riseIn, () => () => rise.due() && !mountsStill)}
+		>
 			{@render children()}
 		</div>
 	</div>

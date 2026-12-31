@@ -52,7 +52,7 @@
 		<AssetTypeIcon type={assetTypeFor(suit)} size={13} />
 		<!-- A heart that makes or takes reads ANY (trackCode('H')): the peer's track is its holder's
 		     pick, made on the claim sheet. -->
-		<span class="track-code" class:take={hold === 'take'}>{trackCode(suit)}</span>
+		<span class={['track-code', { take: hold === 'take' }]}>{trackCode(suit)}</span>
 	{/if}
 	{#if hold === 'take' && holder}
 		<PlayerShape player={holder} size={12} label={`held by ${holder.display_name}`} />

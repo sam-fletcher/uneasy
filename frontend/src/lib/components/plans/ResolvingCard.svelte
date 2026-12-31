@@ -20,6 +20,7 @@
   gone; the lines say it in words.
 -->
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import Quote from '#lib/components/shared/Quote.svelte';
 	import './planPanel.css';
@@ -121,7 +122,7 @@
 
 		<!-- An open roll is the open step, so it takes the step gap above it, as every other open step does
 		     (planPanel.css .roll-slot.open). A finished roll is one of the lines above and takes none. -->
-		{#if f?.roll}<div class="roll-slot" class:open={f.rollOpen}>{@render f.roll()}</div>{/if}
+		{#if f?.roll}<div class={['roll-slot', { open: f.rollOpen }]}>{@render f.roll()}</div>{/if}
 	</div>
 
 	<!-- The open step: its heading, any error and the panel's body. While the roll is
@@ -132,7 +133,7 @@
 	     above stay outside it. -->
 	<!-- Two boxes under the one switch: the body settles in on its own (StepCell), under a heading
 	     that turns over on its own. -->
-	<div data-watching={watching} use:copyGuard={watching}>
+	<div data-watching={watching} {@attach fromAction(copyGuard, () => watching)}>
 		{#if f && !f.rollOpen}
 			<StepHeading heading={f.heading} />
 		{/if}

@@ -3,7 +3,7 @@ import { render } from 'svelte/server';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import SceneSetupForm from './SceneSetupForm.svelte';
-import { declarations, styleOf } from './shared/cssTestKit';
+import { hasClass, tagsOf, usesClass, declarations, styleOf } from './shared/cssTestKit';
 import type { Asset, Player, SceneSetupDraft } from '#lib/api/index.js';
 
 /*
@@ -352,7 +352,7 @@ describe('the stylesheet', () => {
 		// A watcher's copy is grey and inert through MainEventView's wrapper, not this file's styles.
 		expect(css).not.toContain('.readonly');
 		expect(css).not.toContain('opacity');
-		expect(SOURCE).not.toContain('class:readonly');
+		expect(usesClass(SOURCE, 'readonly')).toBe(false);
 	});
 
 	it('draws a field as a control: 16px type, 44px tall, the control border, the raised fill', () => {
@@ -371,7 +371,7 @@ describe('the stylesheet', () => {
 		// the heading, or the old secondary .label, is how it would drift from a plan's.
 		expect(SOURCE).toContain("import '#lib/components/plans/planPanel.css'");
 		expect(decls.filter((d) => /\.(label|choices-header)\b/.test(d.selector))).toEqual([]);
-		expect(SOURCE).not.toMatch(/<h3 class="label/);
+		expect(tagsOf(SOURCE).filter((tag) => tag.name === 'h3' && hasClass(tag, 'label'))).toEqual([]);
 	});
 
 	it('draws the idea as step text', () => {

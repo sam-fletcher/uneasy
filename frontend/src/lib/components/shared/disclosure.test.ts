@@ -72,7 +72,7 @@ describe('the closing line moves under the content when a disclosure opens', () 
 	it('the plan span folds in the feed move theirs to the foot of the span (render: chatFeed.render.test.ts)', () => {
 		const chat = read('..', 'chat', 'FeedSpan.svelte');
 		// A scene's fold is not reachable from a render here, so its wiring is read.
-		expect(chat).toMatch(/class:disclosure=\{!live\}\s+class:has-body=\{\(isExpanded && !live\) \|\| foldedToLine\}/);
+		expect(chat).toMatch(/disclosure: !live,\s+'has-body': \(isExpanded && !live\) \|\| foldedToLine,/);
 		const foot = declarations(styleOf(chat)).find((d) => d.selector === '.span.has-body' && d.prop === 'border-bottom');
 		expect(foot?.value).toBe('1px solid var(--color-border)');
 		// The body's hanging rule runs down to that line: no gap is left between them.
@@ -87,11 +87,11 @@ describe('the closing line moves under the content when a disclosure opens', () 
 
 	it('the claim steps and the Prologue category rows move theirs the same way', () => {
 		const claim = read('..', 'phases', 'ClaimChoiceModal.svelte');
-		expect(claim).toMatch(/class="step disclosure"[^>]*class:has-body=\{isOpen\}/);
+		expect(claim).toMatch(/class=\{\['step disclosure', \{[^}]*'has-body': isOpen \}\]\}/);
 		expect(claim).toMatch(/class="step-body disclosure-body" id=\{`step-body-\$\{idx\}`\} hidden=\{!isOpen\}/);
 		expect(claim).toMatch(/aria-controls=\{`step-body-\$\{idx\}`\}/);
 		const prologue = read('..', 'phases', 'PrologueView.svelte');
-		expect(prologue).toMatch(/class="sheet-panel disclosure"[^>]*class:has-body=\{isOpen\}/);
+		expect(prologue).toMatch(/class=\{\['sheet-panel disclosure', \{[^}]*'has-body': isOpen \}\]\}/);
 		expect(prologue).toMatch(/class="sheet-body disclosure-body"/);
 	});
 });

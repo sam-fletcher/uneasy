@@ -52,16 +52,19 @@
 </script>
 
 {#if currentPlayerID != null && (box.personae.length > 1 || box.claimable.length > 0)}
-	{@const selfPlayer = playerByID(players, currentPlayerID)}
-	{@const selfColor = playerColorByID(currentPlayerID, players)}
+	{const selfPlayer = $derived(playerByID(players, currentPlayerID))}
+	{const selfColor = $derived(playerColorByID(currentPlayerID, players))}
 	<!-- Shown only when there is a choice to make: outside a scene you simply
 	     speak as yourself. The name wears the speaker's full colour (the
 	     owner's, for a peer), with no muting: a peer's name is in italics,
 	     the way it reads everywhere else; yourself is upright. The visible
 	     label is gone, so the button names itself "Speaking as …". -->
-	{@const personaOwner = selectedPersona?.kind === 'asset' ? playerByID(players, selectedPersona.ownerID) : selfPlayer}
-	{@const personaColor =
-		selectedPersona?.kind === 'asset' ? playerColorByID(selectedPersona.ownerID, players) : selfColor}
+	{const personaOwner = $derived(
+		selectedPersona?.kind === 'asset' ? playerByID(players, selectedPersona.ownerID) : selfPlayer,
+	)}
+	{const personaColor = $derived(
+		selectedPersona?.kind === 'asset' ? playerColorByID(selectedPersona.ownerID, players) : selfColor,
+	)}
 	<div class="persona-row">
 		<div class="persona-bar">
 			<button
@@ -89,15 +92,15 @@
 			{#if open}
 				<ul class="persona-menu" role="listbox">
 					{#each box.personae as p (p.kind === 'self' ? 'self' : p.assetID)}
-						{@const isSelected =
+						{const isSelected = $derived(
 							(p.kind === 'self' && box.selectedPersonaID === 'self') ||
-							(p.kind === 'asset' && box.selectedPersonaID === p.assetID)}
-						{@const optionOwner = p.kind === 'asset' ? playerByID(players, p.ownerID) : selfPlayer}
+								(p.kind === 'asset' && box.selectedPersonaID === p.assetID),
+						)}
+						{const optionOwner = $derived(p.kind === 'asset' ? playerByID(players, p.ownerID) : selfPlayer)}
 						<li>
 							<button
 								type="button"
-								class="persona-option"
-								class:selected={isSelected}
+								class={['persona-option', { selected: isSelected }]}
 								style:--player-color={p.kind === 'asset' ? playerColorByID(p.ownerID, players) : selfColor}
 								onclick={() => {
 									box.pick(p.kind === 'self' ? 'self' : p.assetID);
@@ -120,7 +123,7 @@
 						<!-- Peers nobody plays: picking one claims them (lib/chat/chatBoxState). -->
 						<li role="presentation" class="persona-part">Claim and speak as</li>
 						{#each box.claimable as peer (peer.id)}
-							{@const owner = playerByID(players, peer.owner_id)}
+							{const owner = $derived(playerByID(players, peer.owner_id))}
 							<li>
 								<button
 									type="button"

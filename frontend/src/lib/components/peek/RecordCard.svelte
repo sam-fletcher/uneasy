@@ -103,7 +103,7 @@
 			{:else}
 				<ol class="entries">
 					{#each rumors as rumor, i (rumor.id)}
-						{@const about = aboutOf(rumor)}
+						{const about = $derived(aboutOf(rumor))}
 						<li>
 							<span class="number" aria-hidden="true">{i + 1}</span>
 							<span class="words">

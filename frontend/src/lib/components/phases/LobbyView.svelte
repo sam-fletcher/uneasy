@@ -276,10 +276,7 @@
 {#snippet inviteButton(main: boolean, underStart: boolean)}
 	<button
 		type="button"
-		class="action-btn"
-		class:primary={main}
-		class:secondary={!main}
-		class:not-a-move={!underStart}
+		class={['action-btn', { primary: main, secondary: !main, 'not-a-move': !underStart }]}
 		onclick={invite}
 	>
 		Invite friends
@@ -339,7 +336,7 @@
 		{#if seatsLeft > 0}
 			<div class="invite-lines" aria-live="polite">
 				<p class="invite-code">Or tell them the code <span class="code">{game.join_code}</span>.</p>
-				{#if inviteNote}<p class="invite-note" class:copied={inviteNote.copied}>{inviteNote.text}</p>{/if}
+				{#if inviteNote}<p class={['invite-note', { copied: inviteNote.copied }]}>{inviteNote.text}</p>{/if}
 			</div>
 		{/if}
 	</section>

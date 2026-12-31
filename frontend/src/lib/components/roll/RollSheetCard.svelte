@@ -16,6 +16,7 @@
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/statusText.css';
+	import { fromAction } from 'svelte/attachments';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import type { Asset, Plan, Player, Ranking } from '#lib/api/index.js';
 	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
@@ -258,7 +259,7 @@
 	onBackdrop={tapOutside}
 	onEscape={escape}
 >
-	<div class="roll-sheet" tabindex="-1" bind:this={body} use:onScreen>
+	<div class="roll-sheet" tabindex="-1" bind:this={body} {@attach fromAction(onScreen)}>
 		<h3 class="sheet-title title">
 			<DieMark size={20} />
 			<span>
@@ -322,7 +323,7 @@
 						type="button"
 						class="action-btn primary not-a-move"
 						bind:this={leaveButton}
-						use:leaveAppears
+						{@attach fromAction(leaveAppears)}
 						onclick={leave}
 					>
 						{button.label}
@@ -331,10 +332,7 @@
 					<!-- One button, so a focus on it stays as "See the roll" turns to "Skip". -->
 					<button
 						type="button"
-						class="action-btn not-a-move"
-						class:primary={now < 0}
-						class:secondary={now >= 0}
-						class:gone={answered}
+						class={['action-btn not-a-move', { primary: now < 0, secondary: now >= 0, gone: answered }]}
 						bind:this={diceButton}
 						onclick={now < 0 ? see : skip}
 					>
@@ -342,7 +340,7 @@
 					</button>
 					{#if !held.live && outcomes}
 						<!-- While they fall it keeps its row, shut and unseen, so "Skip" is where "See the roll" was. -->
-						<div class="outcomes" class:gone={now >= 0} inert={now >= 0}>
+						<div class={['outcomes', { gone: now >= 0 }]} inert={now >= 0}>
 							{#key now >= 0}<Buffet tabs={outcomes.tabs} slots={outcomes.slots} />{/key}
 						</div>
 					{/if}

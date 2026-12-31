@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { declarations, stripComments } from './cssTestKit';
+import { classAttrs, declarations, stripComments } from './cssTestKit';
 
 /*
  * There are no plain browser checkboxes or radios in the app: a tick-box is the
@@ -156,7 +156,7 @@ describe('the box is drawn once', () => {
 				/^(background|border|border-color|border-radius|box-shadow|outline|color)$/.test(d.prop),
 		);
 		expect(mine).toEqual([]);
-		const boxes = markupOf(file).match(/class="select-tap(?![\w-])[^"]*"/g) ?? [];
+		const boxes = classAttrs(markupOf(file)).filter((attr) => /(?<![\w-])select-tap(?![\w-])/.test(attr));
 		expect(boxes.length).toBeGreaterThan(0);
 		for (const b of boxes) expect(b, b).toContain('check-box');
 	});

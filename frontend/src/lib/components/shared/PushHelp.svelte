@@ -81,7 +81,7 @@
 		{/if}
 	{/if}
 	{#if offersCopy}
-		<p class="copy-note" class:copied={note?.copied} aria-live="polite">{note?.text ?? ''}</p>
+		<p class={['copy-note', { copied: note?.copied }]} aria-live="polite">{note?.text ?? ''}</p>
 	{/if}
 </div>
 

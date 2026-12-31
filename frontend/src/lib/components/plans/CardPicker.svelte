@@ -212,7 +212,7 @@
 	{:else}
 		<div class="peer-cards">
 			{#each items as a (a.id)}
-				{@const ownerWords = resolveOwnerLabel(a)}
+				{const ownerWords = $derived(resolveOwnerLabel(a))}
 				<!-- A snippet, not a string, because the owner's name is a component. -->
 				{#snippet ownedBy()}<OwnerLine {players} id={a.owner_id} verb={ownerVerb} />{/snippet}
 				{#if marginaliaMode}

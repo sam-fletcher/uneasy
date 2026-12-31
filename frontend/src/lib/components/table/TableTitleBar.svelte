@@ -101,7 +101,7 @@
 
 {#snippet titleWords(words: string)}<span class="title-words">{words}</span>{/snippet}
 
-<header class="title-bar" class:with-podium={showPodium}>
+<header class={['title-bar', { 'with-podium': showPodium }]}>
 	<a class="home" href={resolve('/profile')} aria-label="Home">
 		<svg
 			viewBox="0 0 24 24"
