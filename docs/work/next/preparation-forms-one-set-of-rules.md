@@ -23,6 +23,7 @@ confirmed them; the PR stays a draft until they answer.**
   which says there is a line, and the 2026-12-02 one, which has its exact words.
 - In [Difficulty without "status"](../../decisions/screen-anatomy/difficulty-without-status.md), replace "Still open:
   what Make Demands shows…" with the answer to 2.
+- If 2 stands, add to that file's "A closed row, in every such picker" bullet what a row with no rank shows while shut.
 - Delete this file.
 
 **This PR merges before `plan-list-holds-still`'s**, which draws a watcher's own plan with no draft, where the old
