@@ -17,7 +17,7 @@ import { text as htmlText } from '#lib/testing/html.js';
 // ("Your peer"), as alice's screen says them. Propose Duel's opponent list, Make War's
 // enemy chips and Make Demands' target plans work the same way. The preparer's own form is
 // unchanged. (prepCopy.test.ts pins that a copy is the same markup as the preparer's own, form by
-// form; this file pins what is on screen for the lists and the hidden-information line.)
+// form; this file pins what is on screen for the lists and the rumor's box.)
 //
 // svelte/server does not run $effect, so the chip that is picked (copied from the draft in an
 // effect) is not in these renders. What is pinned here is the list each viewer is given and the
@@ -179,9 +179,10 @@ describe('Make War: the enemy chips', () => {
 describe("Spread Rumors: a watcher never sees the rumor's text as it is typed", () => {
 	// The preparer's draft is read by the whole table, and a rumor's text may become a secret
 	// (the box can be ticked after it is typed), so the draft never carries it. A watcher's
-	// copy draws the box empty, kept secret or not, even if a draft wrongly carried words.
-	// svelte/server runs no $effect, so what a copy takes from the draft in an effect is
-	// checked in the browser (spread_rumors_secret_draft.spec.ts).
+	// copy draws the box empty, kept secret or not. This covers the markup before any effect
+	// only: svelte/server runs none, so it would not catch a form that copied words out of a
+	// draft. What keeps them from a watcher is that no draft carries them, pinned in
+	// lib/plans/prepDraft.test.ts and spread_rumors_secret_draft.spec.ts.
 	const render_ = (seat: number, draft: Record<string, unknown> | null) =>
 		render(RumorsForm, { props: { ctx: ctxFor(seat, draft) } }).body;
 

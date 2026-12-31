@@ -961,7 +961,7 @@
 					<Checkbox
 						bind:checked={ticked.explained}
 						label="Keep it secret for now"
-						description="One of your assets holds it as a secret until you spread it."
+						description="Pick one of your assets to hold it as a secret until you spread it."
 					/>
 				</div>
 			</Cell>

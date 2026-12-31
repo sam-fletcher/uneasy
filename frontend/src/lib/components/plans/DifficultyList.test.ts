@@ -4,6 +4,7 @@ import { render } from 'svelte/server';
 import DifficultyList from './DifficultyList.svelte';
 import CourtiersForm from './courtiers/PrepForm.svelte';
 import DuelPrepForm from './duel/PrepForm.svelte';
+import IntroductionsPrepForm from './introductions/PrepForm.svelte';
 import { piecesIn, listRowsIn } from './pieceTestKit';
 import { rumorRank, targetPlayerRank, viewAtStop } from '#lib/plans/difficulty.js';
 import type { PlanContext } from './types';
@@ -170,5 +171,15 @@ describe("Spread Rumors' rows: the piece turns round between two of one owner's 
 
 	it('is nothing until the rank is on this client', () => {
 		expect(rumorRank(mc, 1, [])).toBeNull();
+	});
+});
+
+describe('Make Introductions: the preparation form draws the difficulty of the number picked', () => {
+	it('is the DIFFICULTY row alone, 2 ringed and 1 more for the one peer it starts at', () => {
+		const ctx = { gameID: 1, players, currentPlayerID: 1, readOnly: false, rankings: ranks } as never as PlanContext;
+		const html = render(IntroductionsPrepForm, { props: { ctx } }).body;
+		expect(piecesIn(html)).toEqual([
+			expect.objectContaining({ value: 3, base: 2, ring: 2, from: undefined, pushes: ['peers:1'] }),
+		]);
 	});
 });

@@ -63,7 +63,9 @@
 
 	// One row per plan that can be demanded against, each with the difficulty the demand
 	// would roll at (the target's own, plus the gap in power). A liaison has no roll, so
-	// with no gap nothing on the piece would explain its 1: a few words do.
+	// with no gap the difficulty is 1, the lowest there is (decisions, "Difficulty without
+	// status": a demand on a Clandestinely Liaise), and nothing on the piece would say why:
+	// a few words do, in this list only.
 	const targetRows = $derived(
 		targetablePlans.map((p) => {
 			const view = demandPreview(p, currentPlayerID, {

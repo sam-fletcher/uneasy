@@ -22,6 +22,8 @@
 	import LogMark from '../../LogMark.svelte';
 	import { rumorRank, viewAtStop } from '#lib/plans/difficulty.js';
 	import type { PlanContext } from '../types';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { readsAsYou } from '#lib/plans/copyContext.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import FormField from '../FormField.svelte';
 	import Checkbox from '#lib/components/shared/Checkbox.svelte';
@@ -232,14 +234,14 @@
 		{/if}
 		<!-- A watcher's copy draws the box empty. They are never sent the rumor's text, kept secret
 		     or not: the draft is read by the whole table, and the box can be ticked after the words
-		     are typed. The getter also keeps their own saved words out of it. -->
+		     are typed. -->
 		<div class="prep-field">
 			<RecordField>
 				<label class="form-label">
 					<span class="form-label-text">Rumor</span>
 					<textarea
 						rows={3}
-						bind:value={() => (readOnly ? '' : prepNotes.value), (v) => (prepNotes.value = v)}
+						bind:value={prepNotes.value}
 						class="form-textarea"
 						maxlength={TEXT_LIMITS.NARRATIVE}
 						placeholder="What are people starting to say? A scandal, a curse, a forgery?"></textarea>
@@ -254,17 +256,23 @@
 			bind:checked={() => prepKeepSecret, setKeepSecret}
 			theirs={readOnly}
 			label="Keep it secret for now"
-			description="One of your assets holds it as a secret until you spread it."
+			description="Pick one of your assets to hold it as a secret until you spread it."
 		/>
 
 		{#if prepKeepSecret}
 			<!-- Which asset holds it is public (the draft carries the id), so a copy draws the same
 			     picker, with the preparer's pick marked. The text it holds is not: see above. -->
+			<!-- Who has no asset is a fact, so a copy names them (design principle 10). -->
+			{#snippet noHolder()}{#if readsAsYou(ctx, currentPlayerID)}You have{:else}<PlayerName
+						{players}
+						id={currentPlayerID}
+						start
+					/> has{/if} no intact asset to hold it.{/snippet}
 			<CardPicker
 				label="Held by"
 				items={ownIntactAssets}
 				{players}
-				emptyMessage="You have no intact asset to hold it."
+				emptyMessage={noHolder}
 				selected={prepSecretAssetID}
 				onSelect={(id) => (prepSecretAssetID = id)}
 				theirs={readOnly}

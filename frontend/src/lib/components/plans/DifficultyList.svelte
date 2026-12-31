@@ -3,7 +3,7 @@
   button (round 20, 2026-12-02; boards R20-72-pick-opens, R20-91-picker-chosen, R20-100 and
   R20-101). The chosen row opens to the same rank and difficulty piece the open step shows
   (DifficultyPiece); every other row is one line: the title, then the full rank chip and
-  "Diff." and the number (a row no rank sets is its title alone). So the rule is taught at the choice, on the target you are looking
+  "Diff." and the number (a row with no rank shows neither chip nor number). So the rule is taught at the choice, on the target you are looking
   at, and a closed row's chip says why its number differs from the next.
 
   Used by Exchange Courtiers and Propose Duel (the target player), Spread Rumors (the
