@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { usesClass } from '../shared/cssTestKit';
 import { stepFoldersImported } from './stepFolderKit';
 
 /*
@@ -87,13 +88,13 @@ describe('the house chip', () => {
 		const s = source('ChronicleHistoriesPanel.svelte');
 		expect(s).toMatch(/import Chip from '#lib\/components\/shared\/Chip\.svelte';/);
 		expect(s).not.toMatch(/chip-btn/);
-		expect(s).not.toMatch(/class:active=/);
+		expect(usesClass(s, 'active')).toBe(false);
 		expect(s.match(/<Chip/g)?.length).toBe(2);
 	});
 
 	it('no panel of this piece draws the old chip markup', () => {
 		for (const name of PANELS) {
-			expect(source(name), name).not.toMatch(/class="chip-btn"/);
+			expect(usesClass(source(name), 'chip-btn'), name).toBe(false);
 		}
 	});
 });

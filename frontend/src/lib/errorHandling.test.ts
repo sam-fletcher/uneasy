@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { usesClass } from './components/shared/cssTestKit';
 
 // Guard test in the shape of designTokens.test.ts / layoutTokens.test.ts: the
 // conventions in docs/style/errors.md "Errors" that a reviewer would otherwise
@@ -28,7 +29,7 @@ describe('errors render through ErrorText', () => {
 	it('has no raw error-text / res-error elements outside ErrorText itself', () => {
 		const offenders = files
 			.filter(([path]) => !path.endsWith('shared/ErrorText.svelte'))
-			.filter(([, src]) => /class="(error-text|res-error)[^"]*"/.test(src))
+			.filter(([, src]) => usesClass(src, 'error-text') || usesClass(src, 'res-error'))
 			.map(([path]) => path);
 
 		expect(offenders, 'render these through <ErrorText> — see docs/style/errors.md "Errors"').toEqual([]);

@@ -100,8 +100,7 @@
 						<li>
 							<button
 								type="button"
-								class="persona-option"
-								class:selected={isSelected}
+								class={['persona-option', { selected: isSelected }]}
 								style:--player-color={p.kind === 'asset' ? playerColorByID(p.ownerID, players) : selfColor}
 								onclick={() => {
 									box.pick(p.kind === 'self' ? 'self' : p.assetID);

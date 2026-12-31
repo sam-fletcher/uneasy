@@ -393,7 +393,7 @@ describe('LobbyView', () => {
 		const start = out.indexOf('Skim the basic rules');
 		expect(start).toBeGreaterThan(-1);
 		const row = out.slice(out.lastIndexOf('<button', start), out.indexOf('</button>', start));
-		expect(row).toMatch(/class="row-glyph[^"]* help"/); // the deep-gold "?"
+		expect(row).toMatch(/class="row-glyph(?=[^"]* help[ "])/); // the deep-gold "?"
 		expect(row).toContain('data-kind="arrow"'); // › opens a panel elsewhere
 		expect(row).not.toContain('data-kind="caret"');
 		// The row's title takes no tone: a tone colours a title, and this row has none.

@@ -144,8 +144,7 @@
 	</a>
 	{#if bell}
 		<button
-			class="bell"
-			class:muted={bell.struck}
+			class={['bell', { muted: bell.struck }]}
 			type="button"
 			aria-haspopup="dialog"
 			title={bell.title}

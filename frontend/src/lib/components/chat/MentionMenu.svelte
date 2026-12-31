@@ -167,8 +167,7 @@
 				<button
 					type="button"
 					role="tab"
-					class="mention-tab"
-					class:open={layer.tab === tab}
+					class={['mention-tab', { open: layer.tab === tab }]}
 					aria-selected={layer.tab === tab}
 					aria-controls={id}
 					tabindex="-1"
@@ -205,10 +204,11 @@
 						<!-- svelte-ignore a11y_click_events_have_key_events -->
 						<div
 							id={mentionOptionID(id, i)}
-							class="mention-option {o.kind}"
-							class:active={i === activeIndex}
-							class:disabled={o.disabled}
-							class:destroyed={o.destroyed}
+							class={[
+								'mention-option',
+								o.kind,
+								{ active: i === activeIndex, disabled: o.disabled, destroyed: o.destroyed },
+							]}
 							role="option"
 							tabindex="-1"
 							aria-selected={i === activeIndex}

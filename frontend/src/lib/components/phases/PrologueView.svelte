@@ -728,7 +728,7 @@
 						{const profile = $derived(sheetTrackProfile(sheet))}
 
 						{const spentHere = $derived(spent.bySheet.get(sheet.type) ?? 0)}
-						<section class="sheet-panel disclosure" class:open={isOpen} class:has-body={isOpen}>
+						<section class={['sheet-panel disclosure', { open: isOpen, 'has-body': isOpen }]}>
 							<button
 								type="button"
 								class="tap-row sheet-header"
@@ -796,9 +796,7 @@
 												type="button"
 												id={tileID}
 												data-tile-key={boxKey}
-												class="choice-btn"
-												class:claimed={!!existingClaim}
-												class:expanded={isExpanded}
+												class={['choice-btn', { claimed: !!existingClaim, expanded: isExpanded }]}
 												aria-expanded={isExpanded}
 												aria-controls={isExpanded ? `${tileID}-detail` : undefined}
 												aria-label={existingClaim
@@ -824,7 +822,7 @@
 												     *reason* the tile can't be picked, which is wrong: it can't be
 												     picked because it's taken. The claimer's shape and name say
 												     who, so the tile needs no left-edge colour. -->
-													<span class="choice-note" class:landing={landedOn === boxKey}>
+													<span class={['choice-note', { landing: landedOn === boxKey }]}>
 														Claimed by <PlayerName {players} id={existingClaim.player_id} label size={12} />
 													</span>
 												{:else}
@@ -891,7 +889,7 @@
 															<!-- Both state markings are about what claiming would do,
 														     so a claimed tile shows neither — its rows say where the
 														     card sits now instead. -->
-															<div class="detail-card-row" class:take={!expClaim && state === 'take'}>
+															<div class={['detail-card-row', { take: !expClaim && state === 'take' }]}>
 																{#if expClaim || state !== 'any'}
 																	<AssetTypeIcon type={assetTypeFor(c.suit)} size={13} />
 																{:else}

@@ -4,7 +4,7 @@
 // the role and tab stop). Call it from the component's script, since it reads the sheet's layer
 // from context. The component keeps its element and its look:
 //
-//     <span bind:this={link.el} class:open={link.expanded} data-x-peek {...link.attrs}>
+//     <span bind:this={link.el} class={['x-link', { open: link.expanded }]} data-x-peek {...link.attrs}>
 //
 // The `data-…-peek` attribute is the component's, and PeekLayer's outside-press check lists it.
 

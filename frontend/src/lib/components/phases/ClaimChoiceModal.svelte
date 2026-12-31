@@ -245,7 +245,7 @@
 									<NoAssetGlyph size={16} />
 								</span>{/if}<TakeStepTitle {holder} type={slot ? assetTypeLabel(slot.suit) : ''} title={step.title} />
 						</span>
-						<span class="step-summary" class:reason={step.outcome === 'any'}>
+						<span class={['step-summary', { reason: step.outcome === 'any' }]}>
 							{#if step.outcome === 'any'}
 								<!-- A card you hold, or one made or moved this round, can be neither made nor
 								     taken: the line says why. The code column on the left, where the tracks are
@@ -287,7 +287,7 @@
 					{const cardSlot = $derived(step.kind === 'card' ? claim.slotOf(step) : null)}
 					{const takeOf = $derived(cardSlot && step.outcome === 'take' ? claim.takenFor(cardSlot) : null)}
 					{const takeHolderOf = $derived(cardSlot && step.outcome === 'take' ? claim.takeHolder(cardSlot) : null)}
-					<section class="step disclosure" class:open={isOpen} class:done={step.complete} class:has-body={isOpen}>
+					<section class={['step disclosure', { open: isOpen, done: step.complete, 'has-body': isOpen }]}>
 						<button
 							type="button"
 							class="tap-row step-header"
@@ -439,8 +439,7 @@
 			<button class="action-btn secondary" onclick={onClose} disabled={claim.submitting}>Close</button>
 			<button
 				type="button"
-				class="action-btn primary"
-				class:claim-blocked={!claim.ready || claim.tileTaken}
+				class={['action-btn primary', { 'claim-blocked': !claim.ready || claim.tileTaken }]}
 				aria-disabled={!claim.ready || claim.submitting || claim.tileTaken}
 				onclick={() => claim.claim()}
 			>

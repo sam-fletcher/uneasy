@@ -67,7 +67,7 @@
 {#if frame.phase !== 'off'}
 	<span class="clock-window" data-phase={frame.phase}>
 		<span class="slide">
-			<span class="hop" class:bounce={frame.bounce}>
+			<span class={['hop', { bounce: frame.bounce }]}>
 				{#if bell}
 					<span class="muted-mark" aria-hidden="true"><BellGlyph size={16} struck /></span>
 				{:else}

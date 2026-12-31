@@ -119,7 +119,7 @@
 	</header>
 {/if}
 
-<main class:full-bleed={isTableRoute} class:flush={isFlushRoute}>
+<main class={{ 'full-bleed': isTableRoute, flush: isFlushRoute }}>
 	<!-- Keyed on the route's id so that going from /table/A to /table/B tears
 	     the page down and builds it again. SvelteKit would otherwise reuse the
 	     component for a change of parameter alone, and the page opens its

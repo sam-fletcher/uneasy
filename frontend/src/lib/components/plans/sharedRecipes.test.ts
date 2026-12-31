@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { declarations, stripComments } from '#lib/components/shared/cssTestKit.js';
+import { declarations, stripComments, usesClass } from '#lib/components/shared/cssTestKit.js';
 
 /*
  * The plan panels share four recipes that used to be written out again in each
@@ -77,9 +77,7 @@ describe('one definition each', () => {
 	it.each(Object.entries(GONE))('.%s is gone: use %s', (name) => {
 		const declaredIn = FILES.filter((f) => declarations(cssOf(f)).some((d) => has(d.selector, name))).map(rel);
 		expect(declaredIn, `a rule for .${name}`).toEqual([]);
-		const usedIn = FILES.filter(
-			(f) => f.endsWith('.svelte') && new RegExp(`class(?::|=)[^>]*(^|[^\\w-])${name}(?![\\w-])`).test(markupOf(f)),
-		).map(rel);
+		const usedIn = FILES.filter((f) => f.endsWith('.svelte') && usesClass(markupOf(f), name)).map(rel);
 		expect(usedIn, `markup using .${name}`).toEqual([]);
 	});
 });

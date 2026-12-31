@@ -501,10 +501,10 @@
 			<h3 class="choices-header idea-heading">
 				{(displayIdea?.lines.length ?? 0) > 1 ? 'Scene ideas' : 'Scene idea'}
 			</h3>
-			<div class="idea-stack" class:loading={ideasLoading && !displayIdea}>
+			<div class={['idea-stack', { loading: ideasLoading && !displayIdea }]}>
 				{#each ideaStack as shown (shownKey(shown))}
 					{const live = $derived(displayIdea != null && shownKey(shown) === shownKey(displayIdea))}
-					<div class="idea" class:ghost={!live} aria-hidden={!live}>
+					<div class={['idea', { ghost: !live }]} aria-hidden={!live}>
 						{#each shown.lines as line, i (i)}
 							{const parts = $derived(splitAtName(line, shown))}
 							<!-- Row 1's two ideas are alternatives, so an "or" sits between them. Only Row 1
@@ -560,8 +560,7 @@
 			value={displayCustomLocation}
 			oninput={(e) => onCustomInput((e.target as HTMLInputElement).value)}
 			maxlength={TEXT_LIMITS.NAME}
-			class:selected={displayHasLocationText && !readOnly}
-			class:theirs={displayHasLocationText && readOnly}
+			class={{ selected: displayHasLocationText && !readOnly, theirs: displayHasLocationText && readOnly }}
 		/>
 	</div>
 
@@ -595,8 +594,7 @@
 			value={displayTimeNote}
 			oninput={(e) => onTimeNoteInput((e.target as HTMLInputElement).value)}
 			maxlength={TEXT_LIMITS.SCENE_TIME_NOTE}
-			class:selected={displayHasTimeText && !readOnly}
-			class:theirs={displayHasTimeText && readOnly}
+			class={{ selected: displayHasTimeText && !readOnly, theirs: displayHasTimeText && readOnly }}
 		/>
 	</div>
 
@@ -650,8 +648,7 @@
 				value={displaySituation}
 				oninput={(e) => (situation.value = (e.target as HTMLTextAreaElement).value)}
 				maxlength={TEXT_LIMITS.NARRATIVE}
-				class:selected={hasSituation && !readOnly}
-				class:theirs={hasSituation && readOnly}></textarea>
+				class={{ selected: hasSituation && !readOnly, theirs: hasSituation && readOnly }}></textarea>
 			<!-- Near the cap the counter is the field's small line: it takes the left of the link's. -->
 			{#snippet hint()}
 				<CharCounter value={displaySituation} max={TEXT_LIMITS.NARRATIVE} warnWithin={50} />

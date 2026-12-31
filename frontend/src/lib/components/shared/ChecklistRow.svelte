@@ -110,7 +110,7 @@
 
 {#snippet headContent()}
 	{#if glyph}
-		<span class="row-glyph" class:help={glyph === 'help'} aria-hidden="true">
+		<span class={['row-glyph', { help: glyph === 'help' }]} aria-hidden="true">
 			{#if typeof glyph === 'function'}
 				{@render glyph()}
 			{:else if glyph === 'help'}
@@ -155,7 +155,7 @@
      (action='none' + a body) is never "open" but always needs that, so
      `.disclosure` here means "a row with a body under it", the recipe the
      moving line comes from, not only an expanding row. -->
-<section class="checklist-row disclosure" class:open class:has-body={bodyShown} data-tone={tone}>
+<section class={['checklist-row disclosure', { open, 'has-body': bodyShown }]} data-tone={tone}>
 	{#if action === 'expand'}
 		<button
 			type="button"

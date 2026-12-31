@@ -251,8 +251,8 @@
 		{#each Array(TOTAL_ROWS) as _, i (i)}
 			{const n = $derived(i + 1)}
 			{const row = $derived(rowAt(n))}
-			<li class="record-row" data-state={rowState(n)} class:highlighted={$highlightedRow === n}>
-				<span class="row-num" class:with-lines={hasLines(row)}>
+			<li class={['record-row', { highlighted: $highlightedRow === n }]} data-state={rowState(n)}>
+				<span class={['row-num', { 'with-lines': hasLines(row) }]}>
 					<span class="sr-only">Row&nbsp;</span>{n}
 				</span>
 				{#if row && hasLines(row)}
@@ -285,11 +285,7 @@
 								<PlayerShape player={playerOf(plan.preparer_id)} />
 								<span class="line-text">{planLabel(plan)}</span>
 								{#if word}
-									<span
-										class="status-word"
-										class:success={word.tone === 'success'}
-										class:danger={word.tone === 'danger'}
-									>
+									<span class={['status-word', { success: word.tone === 'success', danger: word.tone === 'danger' }]}>
 										{word.text}
 									</span>
 								{/if}
@@ -309,7 +305,7 @@
 								{#if scene.isScene}
 									<span class="scene-mark"><LogMark family="scene" /></span>
 								{/if}
-								<span class="line-text" class:scene-line={scene.isScene}>{scene.text}</span>
+								<span class={['line-text', { 'scene-line': scene.isScene }]}>{scene.text}</span>
 								<RowMark kind="arrow" {busy} />
 							</button>
 						{/each}

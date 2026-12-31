@@ -88,7 +88,7 @@
 							</span>{/if}
 					</div>
 					<div class="say">
-						<span class="verdict" class:outcome-make={e.tone === 'make'} class:outcome-mar={e.tone === 'mar'}>
+						<span class={['verdict', { 'outcome-make': e.tone === 'make', 'outcome-mar': e.tone === 'mar' }]}>
 							{e.headline}
 						</span>{#if e.detail}<span class="detail">&nbsp;—&nbsp;{e.detail}</span>{/if}
 					</div>

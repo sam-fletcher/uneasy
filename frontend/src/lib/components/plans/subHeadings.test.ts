@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { render } from 'svelte/server';
 import type { Player } from '#lib/api/index.js';
-import { declarations, stripComments } from '#lib/components/shared/cssTestKit.js';
+import { declarations, stripComments, usesClass } from '#lib/components/shared/cssTestKit.js';
 import SetPiece from './shared/SetPiece.svelte';
 import QuotedText from './shared/QuotedText.svelte';
 import { createRawSnippet } from 'svelte';
@@ -66,14 +66,15 @@ describe('no plan panel writes a sub-heading the old way', () => {
 	// <p class="choices-header">…</p>: the text between, tags dropped and each {expression}
 	// reduced to {} (a ternary's ? is not a question mark).
 	const headings = (file: string) =>
-		[...markupOf(file).matchAll(/<(p|span)\b[^>]*class="[^"]*\bchoices-header\b[^"]*"[^>]*>([\s\S]*?)<\/\1>/g)].map(
-			(m) =>
-				m[2]
+		[...markupOf(file).matchAll(/<(p|span)\b([^>]*\bchoices-header\b[^>]*)>([\s\S]*?)<\/\1>/g)]
+			.filter((m) => usesClass(m[2], 'choices-header'))
+			.map((m) =>
+				m[3]
 					.replace(/<[^>]+>/g, '')
 					.replace(/\{[^}]*\}/g, '{}')
 					.replace(/\s+/g, ' ')
 					.trim(),
-		);
+			);
 
 	it('finds the sub-headings (the guard is not vacuous)', () => {
 		const all = files.flatMap(headings);
@@ -104,8 +105,10 @@ describe("a field's label carries no trailing colon", () => {
 		const src = markupOf(file);
 		const fromField = [...src.matchAll(/<FormField label="([^"]*)"/g)].map((m) => m[1]);
 		const fromLabel = [
-			...src.matchAll(/<label class="form-label[^"]*"[^>]*>\s*(?:<span class="form-label-text">)?([^<{]*)/g),
-		].map((m) => m[1].trim());
+			...src.matchAll(/<label\b([^>]*\bform-label\b[^>]*)>\s*(?:<span class="form-label-text">)?([^<{]*)/g),
+		]
+			.filter((m) => usesClass(m[1], 'form-label'))
+			.map((m) => m[2].trim());
 		return [...fromField, ...fromLabel].filter(Boolean);
 	};
 

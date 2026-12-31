@@ -819,12 +819,14 @@
 			// just arrives instead of travelling (lib/reducedMotion.ts). The
 			// flash below is guarded in shared/jumpPulse.css.
 			el.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
-			// Brief accent pulse so the user sees where they landed. Class
-			// is removed after the animation so a re-jump triggers it again.
-			el.classList.remove('jump-pulse');
-			void el.offsetWidth; // force reflow so the class re-application animates
-			el.classList.add('jump-pulse');
-			setTimeout(() => el.classList.remove('jump-pulse'), 800);
+			// Brief accent pulse so the user sees where they landed. The
+			// attribute is removed after the animation so a re-jump triggers it again.
+			// Not a class: a line's `class` is one string that Svelte rewrites whole,
+			// which would wipe a class added here.
+			delete el.dataset.jumpPulse;
+			void el.offsetWidth; // force reflow so setting it again animates
+			el.dataset.jumpPulse = '';
+			setTimeout(() => delete el.dataset.jumpPulse, 800);
 		});
 	});
 

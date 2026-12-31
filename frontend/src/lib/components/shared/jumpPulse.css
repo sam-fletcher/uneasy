@@ -1,11 +1,11 @@
 /* The house "you landed here" flash: a brief accent wash over an element the
    app has just scrolled the reader to, fading to nothing. Import as a side
-   effect wherever a component adds `.jump-pulse` to an element.
+   effect wherever a component sets `data-jump-pulse` on an element.
 
    One caller: ChatPanel's Public-Record jump.
 
    Global (not scoped to a component) because the caller applies the class
-   imperatively via classList after a scroll, which Svelte's style scoping
+   imperatively after a scroll, which Svelte's style scoping
    cannot see.
 
    REDUCED MOTION. This is the app's first `prefers-reduced-motion` guard
@@ -15,7 +15,7 @@
    that scroll should ask lib/reducedMotion.ts for the behaviour rather than
    hard-coding `smooth`; nothing else about the interaction changes. */
 
-.jump-pulse {
+[data-jump-pulse] {
 	animation: jump-pulse 0.7s ease-out;
 	border-radius: var(--radius-piece);
 }
@@ -30,7 +30,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.jump-pulse {
+	[data-jump-pulse] {
 		animation: none;
 	}
 }

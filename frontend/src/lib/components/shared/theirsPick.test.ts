@@ -154,7 +154,7 @@ describe("AssetCardSelectable: someone else's pick", () => {
 		expect(winning(boxRules, 'box-shadow', box)).toBe(`inset 0 0 0 1px ${GREY}`);
 		expect(winning(boxRules, 'color', box)).toBe(GREY);
 		// The card passes the class to its box span, and only for someone else's pick.
-		expect(cardSource).toContain('class:theirs={selected && theirs}');
+		expect(cardSource).toContain("class={['select-tap check-box', { theirs: selected && theirs }]}");
 		expect(cardSource).not.toMatch(/\.card\.theirs \.check-box/);
 	});
 });

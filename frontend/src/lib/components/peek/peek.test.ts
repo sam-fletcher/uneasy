@@ -169,7 +169,7 @@ describe('the card', () => {
 		const out = card(asset({ marginalia: [note(1, 'Fears deep water.'), note(2, 'Owes a life.', true)] }));
 		expect(text(out)).toContain('1 Fears deep water.');
 		expect(text(out)).toContain('2 torn: Owes a life.');
-		expect(out.match(/class="note [^"]*torn"/g)).toHaveLength(1);
+		expect(out.match(/class="note(?=[^"]* torn[ "])/g)).toHaveLength(1);
 	});
 
 	it('has no heading, count, help mark, checkbox or open eye on the title line', () => {

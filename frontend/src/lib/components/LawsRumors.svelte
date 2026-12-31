@@ -527,7 +527,7 @@
 						{const by = $derived(truthBylineOf(truth))}
 						{const mine = $derived(editable.truths.includes(truth.id))}
 						{const open = $derived(isEditing('truth', truth.id))}
-						<li class="lr-item" class:lr-bare={by == null && !mine && !open}>
+						<li class={['lr-item', { 'lr-bare': by == null && !mine && !open }]}>
 							{#if open}
 								<!-- The question was asked by someone else and isn't edited. -->
 								{#if truth.question}<div class="lr-body"><p class="lr-text lr-question">{truth.question}</p></div>{/if}

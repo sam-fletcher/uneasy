@@ -331,10 +331,7 @@
 					<!-- One button, so a focus on it stays as "See the roll" turns to "Skip". -->
 					<button
 						type="button"
-						class="action-btn not-a-move"
-						class:primary={now < 0}
-						class:secondary={now >= 0}
-						class:gone={answered}
+						class={['action-btn not-a-move', { primary: now < 0, secondary: now >= 0, gone: answered }]}
 						bind:this={diceButton}
 						onclick={now < 0 ? see : skip}
 					>
@@ -342,7 +339,7 @@
 					</button>
 					{#if !held.live && outcomes}
 						<!-- While they fall it keeps its row, shut and unseen, so "Skip" is where "See the roll" was. -->
-						<div class="outcomes" class:gone={now >= 0} inert={now >= 0}>
+						<div class={['outcomes', { gone: now >= 0 }]} inert={now >= 0}>
 							{#key now >= 0}<Buffet tabs={outcomes.tabs} slots={outcomes.slots} />{/key}
 						</div>
 					{/if}

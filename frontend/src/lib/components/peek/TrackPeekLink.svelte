@@ -31,8 +31,7 @@
 {#if link.drawn}
 	<span
 		bind:this={link.el}
-		class="track-link"
-		class:open={link.expanded}
+		class={['track-link', { open: link.expanded }]}
 		data-track-peek
 		aria-label="{label} plans"
 		{...link.attrs}

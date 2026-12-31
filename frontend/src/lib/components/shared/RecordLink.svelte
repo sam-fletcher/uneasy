@@ -55,8 +55,7 @@
 {#if data && layer != null}
 	<span
 		bind:this={el}
-		class="record-link"
-		class:open={expanded}
+		class={['record-link', { open: expanded }]}
 		role="button"
 		tabindex="0"
 		data-record-peek

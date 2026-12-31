@@ -127,17 +127,21 @@
 	     its sheet, and while it is on its way a tap does nothing. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div
-		class="message"
+		class={[
+			'message',
+			{
+				unsent: mine != null,
+				own: post.author_id === currentPlayerID,
+				'in-character': inScene && inCharacter,
+				'table-talk': inScene && !inCharacter,
+				'mentions-me': mentionsMe,
+				'continues-speaker': continues,
+				'show-time': revealed,
+				editing: editingThis,
+			},
+		]}
 		data-post-id={mine ? undefined : post.id}
 		data-unsent={mine?.id}
-		class:unsent={mine != null}
-		class:own={post.author_id === currentPlayerID}
-		class:in-character={inScene && inCharacter}
-		class:table-talk={inScene && !inCharacter}
-		class:mentions-me={mentionsMe}
-		class:continues-speaker={continues}
-		class:show-time={revealed}
-		class:editing={editingThis}
 		style:--player-color={color}
 		title={editingThis || mine ? undefined : fmtFullTime(post.created_at)}
 		onclick={editingThis || (mine && !failed)
@@ -254,7 +258,7 @@
 			</span>
 		{/if}
 		{#if !editingThis && (!mine || failed)}
-			<div class="time-chip msg-chip" class:only-more={failed != null}>
+			<div class={['time-chip msg-chip', { 'only-more': failed != null }]}>
 				{#if !failed}<span class="msg-time">{fmtTime(post.created_at)}</span>{/if}
 				<!-- The way in for a mouse and a keyboard, where there is no long-press: shown
 				     on hover or focus (never on a touch screen), a 44px tap area. Three

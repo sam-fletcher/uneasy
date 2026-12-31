@@ -45,8 +45,7 @@
 <button
 	bind:this={link.el}
 	type="button"
-	class="demand-hand-button {variant}"
-	class:lifted={link.expanded}
+	class={['demand-hand-button', variant, { lifted: link.expanded }]}
 	data-reads
 	data-demand-peek
 	aria-label="About {demander}'s demand"

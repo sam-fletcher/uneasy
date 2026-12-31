@@ -740,7 +740,7 @@
 				</div>
 				{#if !isSelf}
 					<p class="presence">
-						<span class="dot" class:online={presence?.online}></span>
+						<span class={['dot', { online: presence?.online }]}></span>
 						<span class="status">{presenceLabel}</span>
 					</p>
 				{/if}
@@ -774,8 +774,7 @@
 			     orange from 1, as the die on a card is orange only while leveraged. -->
 			<p class="header-status">
 				<span
-					class="status-word"
-					class:lev-word={leveragedCount > 0}
+					class={['status-word', { 'lev-word': leveragedCount > 0 }]}
 					title={`${leveragedCount} of ${ownedAssets.length} assets leveraged: spent for a roll until refreshed`}
 				>
 					<DieMark size={14} />{leveragedCount}/{ownedAssets.length} leveraged assets
@@ -939,7 +938,7 @@
 							</li>
 						{:else if canAdd}
 							{const risky = $derived(isNeedlesslyAtRisk(asset))}
-							<li class="card-line add" class:at-risk={risky}>
+							<li class={['card-line add', { 'at-risk': risky }]}>
 								<button type="button" class="card-line-btn" onclick={() => startAdd(asset)}>
 									<span class="card-line-glyph" aria-hidden="true">+</span>
 									{risky ? `Add a marginalia — one break could destroy ${pronoun(asset)}` : 'Add a marginalia'}

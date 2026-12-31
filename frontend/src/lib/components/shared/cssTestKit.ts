@@ -22,6 +22,22 @@ export function stripComments(source: string): string {
 		.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ' '));
 }
 
+/** A `{…}` in markup, with up to two levels of braces inside it, as regex source. */
+export const BRACED = String.raw`\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}`;
+
+/** Every `class=` attribute in some markup, quoted or `{…}`, whole: a check that reads one
+ *  sees each name in it, whether it is a plain word, an array entry or an object key. */
+export function classAttrs(markup: string): string[] {
+	const attr = String.raw`(?<![\w-])class\s*=\s*(?:"[^"]*"|'[^']*'|${BRACED})`;
+	return markup.match(new RegExp(attr, 'g')) ?? [];
+}
+
+/** Does any `class=` attribute in some markup name `name`? */
+export function usesClass(markup: string, name: string): boolean {
+	const word = new RegExp(`(?<![\\w-])${name}(?![\\w-])`);
+	return classAttrs(markup).some((attr) => word.test(attr));
+}
+
 /** The CSS of a .svelte file: its <style> blocks, comments removed. */
 export function styleOf(svelteSource: string): string {
 	const blocks = [...stripComments(svelteSource).matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)];

@@ -266,7 +266,7 @@
 <!-- One side's die in a Played row: the tile, then its word. The arrow before the
      word marks the die that opened the bout, which is why a lower die can have won. -->
 {#snippet playedCell(d: PlayedDie, ownerID: number | null, right: boolean)}
-	<div class="cell stake-line resolved" class:right class:is-mine={viewer != null && ownerID === viewer}>
+	<div class={['cell stake-line resolved', { right, 'is-mine': viewer != null && ownerID === viewer }]}>
 		<span class="cell-name"><AssetName name={stakeName(d.stakeID)} id={stakeAssetID(d.stakeID)} /></span>
 		<span class="die-col">
 			<DieTile face={d.die} status={d.status} label={playedLabel(d, ownerID)} />
@@ -299,7 +299,7 @@
 			{/snippet}
 		</OptionCard>
 	{:else}
-		<div class="cell stake-line" class:right class:is-mine={viewer != null && ownerID === viewer}>
+		<div class={['cell stake-line', { right, 'is-mine': viewer != null && ownerID === viewer }]}>
 			<span class="cell-name"><AssetName name={v.name} id={v.assetID} /></span>
 			<span class="die-col">
 				<DieTile face={v.die} status="play" call={v.call} label={remainingLabel(v, ownerID)} />

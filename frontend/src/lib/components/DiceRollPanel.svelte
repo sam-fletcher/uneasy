@@ -521,7 +521,7 @@
 			· {roll.result ?? 0} distinct face{(roll.result ?? 0) === 1 ? '' : 's'}
 		{:else}
 			Rolled
-			<span class="status-word" class:success={roll.outcome === 'make'} class:danger={roll.outcome === 'mar'}>
+			<span class={['status-word', { success: roll.outcome === 'make', danger: roll.outcome === 'mar' }]}>
 				{roll.outcome === 'make' ? 'Make' : 'Mar'}
 			</span>
 			· {roll.result} distinct face{roll.result === 1 ? '' : 's'}, difficulty {effectiveDifficulty}

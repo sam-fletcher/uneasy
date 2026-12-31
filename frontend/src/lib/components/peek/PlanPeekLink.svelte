@@ -22,7 +22,7 @@
 	const link = usePeekAnchor(() => ({ kind: 'plan', planType }), `${uid}-peek`);
 </script>
 
-{#if link.drawn}<span bind:this={link.el} class="plan-link" class:open={link.expanded} data-plan-peek {...link.attrs}>
+{#if link.drawn}<span bind:this={link.el} class={['plan-link', { open: link.expanded }]} data-plan-peek {...link.attrs}>
 		{PLAN_SHORT[planType]}
 	</span>{:else}{PLAN_SHORT[planType]}{/if}
 

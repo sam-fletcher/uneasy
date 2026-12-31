@@ -66,7 +66,7 @@
 		<span class="pips" role="img" aria-label={`${held} of ${TOTAL_PIPS} choices left`}>
 			<!-- Keyed by position: a fixed run of pips, never reordered. -->
 			{#each Array(TOTAL_PIPS) as _, i (i)}
-				<span class="choice-pip" class:spent={i >= held}></span>
+				<span class={['choice-pip', { spent: i >= held }]}></span>
 			{/each}
 		</span>
 	</div>

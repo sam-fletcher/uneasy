@@ -217,9 +217,7 @@
 	<div
 		use:portal
 		bind:this={scopeEl}
-		class="scope"
-		class:hosted={hostBox !== null}
-		class:above
+		class={['scope', { hosted: hostBox !== null, above }]}
 		style:left={hostBox ? `${hostBox.left}px` : undefined}
 		style:top={hostBox ? `${hostBox.top}px` : undefined}
 		style:width={hostBox ? `${hostBox.width}px` : undefined}
@@ -227,8 +225,7 @@
 	>
 		<div class="modal-backdrop backdrop" bind:this={backdropEl} onclick={onBackdrop} role="presentation"></div>
 		<div
-			class="sheet"
-			class:tall
+			class={['sheet', { tall }]}
 			role="dialog"
 			aria-modal="true"
 			bind:this={sheetEl}

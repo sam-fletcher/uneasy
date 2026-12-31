@@ -51,9 +51,7 @@
 			</span>
 			<button
 				type="button"
-				class="action-btn not-a-move"
-				class:primary={row.place === 'blocked'}
-				class:secondary={row.place !== 'blocked'}
+				class={['action-btn not-a-move', { primary: row.place === 'blocked', secondary: row.place !== 'blocked' }]}
 				data-action="install"
 				aria-disabled={row.disabled}
 				aria-expanded={steps ? true : undefined}

@@ -42,7 +42,7 @@
 
 <!-- No whitespace between the tags: the line's text is read exactly (by a screen reader, and by
      tests that anchor on its first word). -->
-<span class="turn" class:turning={frame.leaving !== null}>
+<span class={['turn', { turning: frame.leaving !== null }]}>
 	{#if frame.leaving !== null}<span class="layer leaving" aria-hidden="true" inert>
 			{@render children(frame.leaving)}
 		</span>{/if}<span class="layer current">{@render children(frame.current)}</span>

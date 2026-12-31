@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { stripComments } from './cssTestKit';
+import { BRACED, classAttrs, stripComments } from './cssTestKit';
 
 /*
  * Every square button is one of six looks (docs/style/components/recipes.md "Buttons"): main
@@ -14,8 +14,8 @@ import { stripComments } from './cssTestKit';
  * This fails when a .svelte file has an element with the `.action-btn` class and
  * no way to become a variant. A variant can arrive as:
  *   - a word in the class attribute (`class="action-btn secondary"`);
- *   - a class directive (`class:primary={…}`, `class:secondary={…}`), which is
- *     how the landing page's submit and the Prologue's "I'm done" choose theirs;
+ *   - a key in a class object (`class={['action-btn', { primary: …, secondary: … }]}`),
+ *     which is how the landing page's submit chooses its own;
  *   - a word inside a class expression (`class="action-btn {x ? 'secondary' : 'primary'}"`).
  * All three put the word in the tag's text, so the test looks for it there. It
  * reads markup, so a class built in a script (`class={klass}`) can't be seen;
@@ -45,17 +45,16 @@ function markupOf(source: string): string {
 		.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '');
 }
 
-const TAG = /<[a-zA-Z][\w-]*\b(?:"[^"]*"|'[^']*'|\{[^}]*\}|[^>"'{])*>/g;
-const HAS_HOUSE_CLASS = /(?:\bclass\s*=\s*(?:"[^"]*"|'[^']*'|\{[^}]*\}))/;
+// A tag runs to its first `>` outside a quote or a brace. The bare `{…}` alternative keeps a tag
+// whose braces go deeper than BRACED reads, rather than dropping it from the check.
+const TAG = new RegExp(String.raw`<[a-zA-Z][\w-]*\b(?:"[^"]*"|'[^']*'|${BRACED}|\{[^}]*\}|[^>"'{])*>`, 'g');
 const IS_ACTION_BTN = /(?<![\w-])action-btn(?![\w-])/;
 const VARIANT = /(?<![\w-])(?:primary|secondary|submitted|quiet)(?![\w-])/;
 
 /** Every element in some markup with the `.action-btn` class and no variant, as its tag text. */
 export function bareActionButtons(markup: string): string[] {
 	return (markup.match(TAG) ?? []).filter((tag) => {
-		const classAttr = tag.match(HAS_HOUSE_CLASS)?.[0] ?? '';
-		// `class="…"` carries the base word; a `class:action-btn` directive is not how anything is built here.
-		if (!IS_ACTION_BTN.test(classAttr)) return false;
+		if (!classAttrs(tag).some((attr) => IS_ACTION_BTN.test(attr))) return false;
 		return !VARIANT.test(tag);
 	});
 }
@@ -90,22 +89,28 @@ describe('every .action-btn is one of the looks', () => {
 			expect(bareActionButtons(html)).toHaveLength(1);
 		});
 
-		it('lets a variant arrive as a word, a class directive or a class expression', () => {
+		it('lets a variant arrive as a word, a key in a class object or a class expression', () => {
 			expect(bareActionButtons('<button class="action-btn secondary lr-edit">Edit</button>')).toEqual([]);
 			expect(bareActionButtons('<button class="action-btn submitted" disabled>Submitted</button>')).toEqual([]);
 			expect(bareActionButtons('<button class="action-btn quiet">Turn off both on this device</button>')).toEqual([]);
-			// the landing page's submit, and the Prologue's "I'm done"
+			// the landing page's submit
 			expect(
 				bareActionButtons(`<button
-					class="action-btn"
-					class:primary={!(mode === 'login' && passkeyLogin)}
-					class:secondary={mode === 'login' && passkeyLogin}
+					class={[
+						'action-btn',
+						{ primary: !(mode === 'login' && passkeyLogin), secondary: mode === 'login' && passkeyLogin },
+					]}
 					type="submit"
 				>`),
 			).toEqual([]);
 			expect(
 				bareActionButtons(`<button class="action-btn {scene.canBreakFirst ? 'secondary' : 'primary'}" onclick={go}>`),
 			).toEqual([]);
+		});
+
+		it('finds a bare one whose base word sits in an array, after an object included', () => {
+			expect(bareActionButtons("<button class={['action-btn', { gone: answered }]}>Back</button>")).toHaveLength(1);
+			expect(bareActionButtons("<button class={[{ gone: answered }, 'action-btn']}>Back</button>")).toHaveLength(1);
 		});
 
 		it('ignores another class that only contains the word, and elements without the class', () => {
@@ -116,7 +121,8 @@ describe('every .action-btn is one of the looks', () => {
 	it('sees the buttons it is meant to guard', () => {
 		let variants = 0;
 		for (const file of FILES) {
-			variants += (markupOf(readFileSync(file, 'utf8')).match(/class="action-btn\b/g) ?? []).length;
+			const attrs = classAttrs(markupOf(readFileSync(file, 'utf8')));
+			variants += attrs.filter((attr) => IS_ACTION_BTN.test(attr)).length;
 		}
 		// A regression in the file walk or the markup strip would pass the offenders test with nothing to look at.
 		expect(variants).toBeGreaterThan(40);

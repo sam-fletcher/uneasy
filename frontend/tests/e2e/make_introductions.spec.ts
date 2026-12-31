@@ -732,11 +732,11 @@ async function tapArrivalLine(page: Page, line: string, landing: string) {
 		w.__flashed = [];
 		new MutationObserver((changes) => {
 			for (const { target } of changes) {
-				if (target instanceof Element && target.classList.contains('jump-pulse')) {
+				if (target instanceof Element && target.hasAttribute('data-jump-pulse')) {
 					w.__flashed.push(target.textContent ?? '');
 				}
 			}
-		}).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+		}).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-jump-pulse'] });
 	});
 	await openPane(page, 'Public Record');
 	await page.getByRole('button', { name: new RegExp(`^${line}, by alice`) }).click();

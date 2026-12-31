@@ -166,9 +166,7 @@
 </script>
 
 <div
-	class="stage"
-	class:running
-	class:measured={tops != null}
+	class={['stage', { running, measured: tops != null }]}
 	bind:this={stage}
 	style:width="min({STAGE_PX}px, 100%)"
 	style:--up-ms="{UP_MS}ms"
@@ -211,9 +209,7 @@
 			<svelte:element
 				this={open ? 'button' : 'span'}
 				type={open ? 'button' : undefined}
-				class="tile {spot.look}"
-				class:up-left={spot.paired === -1}
-				class:down-right={spot.paired === 1}
+				class={['tile', spot.look, { 'up-left': spot.paired === -1, 'down-right': spot.paired === 1 }]}
 				style:border-color={edge}
 				role={open ? undefined : 'img'}
 				aria-label={label(spot.die)}

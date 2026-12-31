@@ -110,7 +110,7 @@
 
 <div bind:this={root} data-push-test-row>
 	<HelpDisclosure title="Not getting them?" id="push-test-body" {onOpen}>
-		<div class="test" class:sent={view.attempt > 0} style:--held="{held}px" bind:this={body}>
+		<div class={['test', { sent: view.attempt > 0 }]} style:--held="{held}px" bind:this={body}>
 			{#if view.shows === 'ready'}
 				{@render sends('Send one to this device', 'Send a test', onSend)}
 			{:else if view.shows === 'arrived'}
@@ -140,18 +140,18 @@
 				{/if}
 				{@render sends('Checked?', 'Send another', onSend)}
 			{:else if view.shows === 'lost'}
-				<div class:out={view.busy}><Notice tone="warning">It hasn't got here.</Notice></div>
+				<div class={{ out: view.busy }}><Notice tone="warning">It hasn't got here.</Notice></div>
 				{#if view.error}
 					<!-- Redrawn after each try, as the failed send's words are below. -->
 					{#key view.attempt - (view.busy ? 1 : 0)}
-						<div class:out={view.busy}><ErrorText message={view.error} /></div>
+						<div class={{ out: view.busy }}><ErrorText message={view.error} /></div>
 					{/key}
 				{/if}
 				{@render sends('Set this device up again', 'Try again', onTryAgain)}
 			{:else if view.shows === 'failed'}
 				<!-- Redrawn after each send, so that a second failure is announced too. -->
 				{#key view.attempt - (view.busy ? 1 : 0)}
-					<div class:out={view.busy}><ErrorText message="Couldn't send it. Try again in a moment." /></div>
+					<div class={{ out: view.busy }}><ErrorText message="Couldn't send it. Try again in a moment." /></div>
 				{/key}
 				{@render sends('', 'Send another', onSend)}
 			{:else}

@@ -89,8 +89,7 @@
 
 {#if pressable}<span
 		bind:this={el}
-		class="asset-press"
-		class:open={expanded}
+		class={['asset-press', { open: expanded }]}
 		role="button"
 		tabindex="0"
 		data-asset-peek

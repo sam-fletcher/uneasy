@@ -366,8 +366,7 @@
 								{#each openTitles as t (t.id)}
 									<button
 										type="button"
-										class="title-chip"
-										class:active={extraTitleID === t.id}
+										class={['title-chip', { active: extraTitleID === t.id }]}
 										aria-pressed={extraTitleID === t.id}
 										onclick={() => pickTitle(t)}
 									>
@@ -457,8 +456,7 @@
 
 	<div class="ready">
 		<button
-			class="action-btn primary done-btn"
-			class:active={myReady}
+			class={['action-btn primary done-btn', { active: myReady }]}
 			disabled={savingReady || (!myReady && blockedReason != null)}
 			title={!myReady ? (blockedReason ?? undefined) : undefined}
 			onclick={toggleReady}

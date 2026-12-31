@@ -30,7 +30,7 @@
 	});
 </script>
 
-<span class="crown" class:monarch={isMonarch} class:successor={!isMonarch} title={label} aria-label={label} role="img">
+<span class={['crown', { monarch: isMonarch, successor: !isMonarch }]} title={label} aria-label={label} role="img">
 	<svg
 		viewBox="0 0 24 24"
 		width={size}

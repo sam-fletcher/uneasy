@@ -36,7 +36,7 @@
 	const listID = $props.id();
 </script>
 
-<h3 class="archived-heading disclosure" class:has-body={open}>
+<h3 class={['archived-heading disclosure', { 'has-body': open }]}>
 	<button
 		type="button"
 		class="tap-row"

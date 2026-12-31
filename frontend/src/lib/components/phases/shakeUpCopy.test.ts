@@ -17,6 +17,7 @@ import type {
 } from '#lib/api/index.js';
 import { linesIn, pipRowsIn } from '#lib/components/shared/lineTestKit.js';
 import { text as words } from '#lib/testing/html.js';
+import { usesClass } from '../shared/cssTestKit';
 
 // Round 16: every player sees one screen. In the Shake-Up the player the game waits on sees their
 // own live screen, and everyone else sees a copy of the FIRST waiting player's, drawn AS them (their
@@ -280,7 +281,7 @@ describe("the rules' words (What can happen?, About the Shake-Up)", () => {
 		expect(SRC.match(/<HelpDisclosure\b/g)).toHaveLength(1);
 		expect(SRC.indexOf('class="act-tracker')).toBeLessThan(SRC.indexOf('title="About the Shake-Up"'));
 		expect(SRC).toContain('<h3 class="sub-heading">What can happen?</h3>');
-		expect(SRC).not.toContain('class="explainers"');
+		expect(usesClass(SRC, 'explainers')).toBe(false);
 	});
 });
 

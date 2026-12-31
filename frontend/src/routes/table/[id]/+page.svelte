@@ -589,8 +589,7 @@
 		>
 			<!-- play-steps: a button that makes or declines a move is centred (shared/actionButton.css). -->
 			<div
-				class="phase-column play-steps"
-				class:covered={rollSheet.covered}
+				class={['phase-column play-steps', { covered: rollSheet.covered }]}
 				inert={rollSheet.covered}
 				use:copyPresence={(now) => {
 					copy = now;

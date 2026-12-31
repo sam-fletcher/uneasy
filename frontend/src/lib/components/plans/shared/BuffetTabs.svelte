@@ -51,8 +51,7 @@
 		{#each tabs as t (t.key)}
 			<button
 				type="button"
-				class="chip compact buffet-tab"
-				class:selected={active === t.key}
+				class={['chip compact buffet-tab', { selected: active === t.key }]}
 				role="tab"
 				data-reads
 				aria-selected={active === t.key}

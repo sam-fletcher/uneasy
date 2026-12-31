@@ -65,10 +65,14 @@
 	{const recordLine = $derived(plan ? '' : sceneRecordLine(item.endPost))}
 	{const foldedToLine = $derived(!live && !isExpanded && recordLine !== '')}
 	<div
-		class="scene-group span"
-		class:plan-scene={item.resolvingPost != null}
-		class:disclosure={!live}
-		class:has-body={(isExpanded && !live) || foldedToLine}
+		class={[
+			'scene-group span',
+			{
+				'plan-scene': item.resolvingPost != null,
+				disclosure: !live,
+				'has-body': (isExpanded && !live) || foldedToLine,
+			},
+		]}
 	>
 		<!-- A plan-scene folds its resolution span in rather than nesting two
 		     containers (hierarchy-plan S3): the header is the plan's (its mark,
@@ -145,7 +149,7 @@
 	</div>
 {:else}
 	{const plan = $derived(planInfo)}
-	<div class="plan-group span disclosure" class:has-body={isExpanded && item.items.length > 0}>
+	<div class={['plan-group span disclosure', { 'has-body': isExpanded && item.items.length > 0 }]}>
 		<!-- Unlike a live scene (which the server confirms is still running, and
 		     so locks open), an open span may equally mean the window was truncated
 		     before the terminal post — so it stays foldable. It carries a caret

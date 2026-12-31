@@ -137,10 +137,9 @@
 	});
 </script>
 
-<div class="player-row" class:fade-left={fadeLeft} class:fade-right={fadeRight}>
+<div class={['player-row', { 'fade-left': fadeLeft, 'fade-right': fadeRight }]}>
 	<nav
-		class="players"
-		class:crowded={players.length >= CROWDED_AT}
+		class={['players', { crowded: players.length >= CROWDED_AT }]}
 		aria-label="Players"
 		bind:this={rowEl}
 		onscroll={updateFade}

@@ -30,9 +30,8 @@
 	{#each panes as pane (pane)}
 		<button
 			type="button"
-			class="pane-tab"
+			class={['pane-tab', { current: pane === current }]}
 			data-pane={pane}
-			class:current={pane === current}
 			aria-current={pane === current ? 'page' : undefined}
 			onclick={() => onSelect(pane)}
 		>

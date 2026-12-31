@@ -124,8 +124,7 @@
 			{#if onSelect}
 				<button
 					type="button"
-					class="seat tap-row"
-					class:mine={p.id === currentPlayerID}
+					class={['seat tap-row', { mine: p.id === currentPlayerID }]}
 					aria-label={seatLabel(p, online, waiting)}
 					onclick={() => onSelect(p.id)}
 				>
@@ -133,7 +132,7 @@
 					<RowMark kind="arrow" />
 				</button>
 			{:else}
-				<div class="seat" class:mine={p.id === currentPlayerID}>
+				<div class={['seat', { mine: p.id === currentPlayerID }]}>
 					{@render seatBody(p, waiting)}
 					<span class="sr-state">{stateWords(p, online, waiting)}</span>
 				</div>
