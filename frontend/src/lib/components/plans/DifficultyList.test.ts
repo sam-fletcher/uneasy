@@ -162,6 +162,21 @@ describe("the target pickers' rows", () => {
 	});
 });
 
+// A name alone on its line keeps its player's colour (owner, 2026-12-31): the stylesheet's half is
+// pinned in inlineText.test.ts, and `fixed` on the name is the other half. Make Demands' rows are
+// checked in prepDifficulty.test.ts.
+describe('the player lists keep each name in its colour', () => {
+	it.each([
+		['Exchange Courtiers', CourtiersForm],
+		['Propose Duel', DuelPrepForm],
+	])('%s', (_, Form) => {
+		const html = render(Form, { props: { ctx: ctxFor() } }).body;
+		const rows = html.match(/<button[\s\S]*?<\/button>/g)!.filter((r) => r.includes('difficulty-row'));
+		expect(rows).toHaveLength(2);
+		for (const r of rows) expect(r).toMatch(/class="player-name[^"]*\bfixed\b/);
+	});
+});
+
 describe("Spread Rumors' rows: the piece turns round between two of one owner's assets", () => {
 	const mc = { is_main_character: true, owner_id: 2 };
 	const other = { is_main_character: false, owner_id: 2 };

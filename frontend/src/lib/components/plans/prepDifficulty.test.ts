@@ -109,5 +109,7 @@ describe('Make Demands’ shut rows name what makes a number no rank sets', () =
 		expect(rows[0]).toMatch(/1 peer ?\+3 ?Diff\. 6/);
 		expect(rows[1]).toMatch(/2 peers ?\+2 ?Diff\. 6/);
 		expect(rows[2]).toMatch(/No roll ?\+3 ?Diff\. 3/);
+		// The preparer's name, alone on its line, keeps their colour (owner, 2026-12-31).
+		expect(html.match(/class="player-name[^"]*\bfixed\b/g)).toHaveLength(3);
 	});
 });

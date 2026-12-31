@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
 import { cleanupGameAfterEach, visitTable } from './helpers';
+import { E2E } from './baseUrl';
 import { expectFadeSound, shot } from './helpers/fadeAudit';
 import { seedECGame, runScene, closeContextsAfterEach, PEER } from './helpers/exchange_courtiers';
 
@@ -115,4 +116,50 @@ test("Host Festivity's guest difficulty is blue, and no other form's is", async 
 	await expect(number).toHaveCSS('color', await colorOf('--color-highlight'));
 	await alice.getByText('Seek Answers', { exact: true }).click();
 	await expect(number).toHaveCSS('color', await colorOf('--color-leveraged'));
+});
+
+// The words under an opened row's scale name whoever outranks you, and a name may be 20
+// characters with nowhere to break: at 320px they wrap inside the card.
+test('a long unbroken name under an opened Make Demands row stays inside the card at 320px', async ({ browser }) => {
+	const long = 'W'.repeat(20);
+	const ctx = await browser.newContext({ viewport: { width: 320, height: 1200 } });
+	await ctx.request.post(`${E2E}/api/dev/login?username=${long}`);
+	await ctx.request.post(`${E2E}/api/dev/login?username=alice`);
+	const seeded = await ctx.request.post(`${E2E}/api/dev/seed`, {
+		data: {
+			phase: 'main_event',
+			players: ['alice', long],
+			current_row: 1,
+			rankings: { power: [1, 0] },
+			plans: [{ preparer_idx: 1, plan_type: 'propose_decree', category: 'power', row: 7, row_order: 0 }],
+		},
+	});
+	expect(seeded.ok(), `seed failed: ${await seeded.text()}`).toBeTruthy();
+	const { game_id: gameID } = (await seeded.json()) as { game_id: number };
+	track(gameID);
+	const post = async (path: string, data: object) => {
+		const res = await ctx.request.post(`${E2E}/api/tables/${gameID}/${path}`, { data });
+		expect(res.ok(), `${path} failed: ${await res.text()}`).toBeTruthy();
+	};
+	await post('scenes', {
+		situation: 'A quiet moment.',
+		location_custom: 'The Orangery',
+		time_elapsed: 'days',
+		present_peer_ids: [],
+	});
+	await post('end-scene', { record_line: 'The moment passes.' });
+
+	const alice = await ctx.newPage();
+	await visitTable(alice, gameID);
+	await alice.getByText('Make Demands', { exact: true }).click();
+	const row = alice.locator('.difficulty-row', { hasText: 'Propose Decree' });
+	await row.click();
+	const words = row.locator('.piece .words');
+	await expect(words).toContainText('outranks you');
+	const edge = async (l: typeof row) => {
+		const box = (await l.boundingBox())!;
+		return box.x + box.width;
+	};
+	expect(await edge(words)).toBeLessThanOrEqual(await edge(row));
+	await ctx.close();
 });

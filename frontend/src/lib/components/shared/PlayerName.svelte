@@ -11,7 +11,9 @@
 
   Inside a control the control's text colour wins, by inheritance (see
   inlineText.css), so a caller never passes anything to say so. `fixed` is for
-  a player chip, whose name keeps the colour because the chip is the player.
+  the two exceptions: a player chip, whose name keeps the colour because the
+  chip is the player, and a name alone on its own line in a choice card (owner,
+  2026-12-31).
 
   Three ways to say who:
       <PlayerName player={p} />               a Player in hand
@@ -49,7 +51,8 @@
 		name?: string;
 		/** The name stands alone as a label: the shape goes first. */
 		label?: boolean;
-		/** Keeps the player's colour inside a chip (a player chip). */
+		/** Keeps the player's colour inside a control: a player chip, or a name alone on
+		 *  its own line in a choice card. */
 		fixed?: boolean;
 		/** Shape size, when labelled. */
 		size?: number;
