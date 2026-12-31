@@ -45,7 +45,7 @@ make test-race          # the hub's tests under -race (part of check-fast)
 make test-frontend-unit # Vitest: lib/* modules, and components rendered to HTML
 make test-e2e           # Playwright end-to-end; needs the dev stack up
 make vet                # go vet, both with and without the integration tag
-make check-frontend     # svelte-check, ESLint and the Prettier check on the frontend
+make check-frontend     # svelte-check (a warning fails it), ESLint and the Prettier check on the frontend
 make private-e2e SPEC=x.spec.ts   # browser specs against this checkout, on its own server and database
 make pr-combine N="600 601"       # open PRs merged onto main in a throwaway copy, then check-fast there
 make check-fast         # vet + unit + frontend + workflow/shell/Python lint (no DB needed)
