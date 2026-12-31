@@ -26,7 +26,7 @@ Paths starting `archive/` or `design/`, and a bracketed source such as `[PLANNIN
 - Touching a step's sub-headings, field labels, copy, set pieces, quoted player text, preparation line, step heading, inline names or disclosures → [Inside a step](inside-a-step.md)
 - Touching the lobby, the Prologue's stages, the Shake-Up, the ending vote or the end screen → [Screens outside a plan](screens-outside-a-plan.md)
 - Drawing a pick someone else made, a typed answer, or an event in the game → [Someone else's pick](someone-elses-pick.md)
-- Touching plan preparation: the plan rows, delay words, the rank mark, projected rankings → [Preparing a plan](preparing-a-plan.md)
+- Touching plan preparation: the plan rows, delay words, the rank mark, projected rankings, what moves when a row opens, or a preparation form's labels, hints, notes and boxes → [Preparing a plan](preparing-a-plan.md)
 - Touching Propose Duel's bouts → [The duel's bouts](the-duels-bouts.md)
 - A finished step's line that doesn't fit → [Finished lines that run long](finished-lines-that-run-long.md)
 - Joining a war under way, or changing main character outside your turn → [Out-of-turn actions: joining a war, changing main character](out-of-turn-actions-joining-a-war-changing-main-character.md)
