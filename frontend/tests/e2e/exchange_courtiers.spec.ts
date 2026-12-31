@@ -97,11 +97,13 @@ test('preparation: the target peer is picked from the target player', async ({ b
 	);
 	await expect(alice.getByRole('button', { name: 'What can happen' })).toHaveCount(0);
 
-	// Target player defaults to the first other player (bob); pick his courtier.
+	// Nobody is picked for her: both rows are there, neither pressed, and no peers yet.
+	await expect(chip(alice, 'bob')).toHaveAttribute('aria-pressed', 'false');
+	await expect(chip(alice, 'carol')).toHaveAttribute('aria-pressed', 'false');
+	await expect(alice.locator('.card', { hasText: PEER.bob })).toHaveCount(0);
+	await chip(alice, 'bob').click();
 	await pickCard(alice, PEER.bob);
-	await alice
-		.getByPlaceholder('How are you planning to take them into your retinue?')
-		.fill('Sweet words and a better stipend.');
+	await alice.getByPlaceholder('How will you bring them into your retinue?').fill('Sweet words and a better stipend.');
 	await expect(prepare).toBeEnabled();
 
 	// Switching to carol drops the peer pick: one target overall.
@@ -110,6 +112,12 @@ test('preparation: the target peer is picked from the target player', async ({ b
 	await chip(alice, 'bob').click();
 	await pickCard(alice, PEER.bob);
 	await expect(prepare).toBeEnabled();
+	// A second tap on the player undoes the pick, peer and all.
+	await chip(alice, 'bob').click();
+	await expect(prepare).toBeDisabled();
+	await expect(alice.locator('.card', { hasText: PEER.bob })).toHaveCount(0);
+	await chip(alice, 'bob').click();
+	await pickCard(alice, PEER.bob);
 	await prepare.click();
 
 	await expect

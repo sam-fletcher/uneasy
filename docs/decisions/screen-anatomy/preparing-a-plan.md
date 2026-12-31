@@ -49,7 +49,7 @@ The forms had grown apart. Each rule is worded to settle a form not drawn yet.
 - **Difficulty:** shown only where a choice on the form changes it ([Difficulty without "status"](difficulty-without-status.md)).
 - **No player or asset is picked for the player.** Exchange Courtiers picked the first other player, and Spread Rumors the first player with an intact asset.
 
-**The exact words are not settled.** The owner approved a first table, then asked for a clarity pass, and left the result to be finalized in the build (2026-12-31). The draft is in the build's item, `docs/work/next/preparation-forms-one-set-of-rules.md`; the build records the final words here.
+**The exact words are not settled.** The owner approved a first table, then asked for a clarity pass, and left the result to be finalized in the build (2026-12-31). The draft is what the forms now say; what the owner is still to confirm is listed in `docs/work/next/preparation-forms-one-set-of-rules.md`. The final words are recorded here once they are.
 
 - **Propose Duel's list of players is "Opponent".** It read "Challenger", but the challenger is the preparer.
 - **Clandestinely Liaise keeps one note, "Talk it over with them in chat first."** Its notes on how the vote sets the delay go, as Make War's does: "About this plan" already says "1 to 6 rows, set by vote" ([Plan summaries](plan-summaries.md)), and the delay reveal explains the average.

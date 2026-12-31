@@ -39,11 +39,12 @@ test("a watcher's copy of a preparation form mirrors the preparer and never emit
 		.getByRole('button', { name: /Exchange Courtiers/ })
 		.first()
 		.waitFor();
+	await alice.locator('.difficulty-row', { hasText: 'bob' }).click();
 	await alice.locator('.card', { hasText: PEER.bob }).getByRole('checkbox').click();
-	const aliceNotes = alice.getByPlaceholder('How are you planning to take them into your retinue?');
+	const aliceNotes = alice.getByPlaceholder('How will you bring them into your retinue?');
 	await aliceNotes.fill('Sweet words and a better stipend.');
 
-	const bobNotes = bob.getByPlaceholder('How are you planning to take them into your retinue?');
+	const bobNotes = bob.getByPlaceholder('How will you bring them into your retinue?');
 	await expect(bobNotes).toHaveValue('Sweet words and a better stipend.'); // the relayed draft
 	expect(await drafts(alice), 'the preparer does emit (so the count below means something)').toBeGreaterThan(0);
 	await shot(bob, 'prep-watcher');

@@ -38,6 +38,15 @@ const draw = (over: Record<string, unknown> = {}) =>
 		.body;
 
 describe('DifficultyList', () => {
+	it('draws a row’s second line shut or open, and its note only with the piece', () => {
+		const withLines = items.map((i) => ({ ...i, subtitle: `Row ${i.id}`, note: `note ${i.id}` }));
+		const html = draw({ items: withLines, selected: 2 });
+		expect(text(html)).toContain('Row 2');
+		expect(text(html)).toContain('Row 3');
+		expect(text(html)).toContain('note 2');
+		expect(text(html)).not.toContain('note 3');
+	});
+
 	it('is one button per row, each closed to its chip and "Diff." and the number when nothing is chosen', () => {
 		const html = draw();
 		expect(listRowsIn(html)).toEqual([

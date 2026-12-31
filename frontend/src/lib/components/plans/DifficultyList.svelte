@@ -6,8 +6,8 @@
   "Diff." and the number. So the rule is taught at the choice, on the target you are looking
   at, and a closed row's chip says why its number differs from the next.
 
-  Used by Exchange Courtiers and Propose Duel (the target player) and Spread Rumors (the
-  asset). The caller supplies each row's title and its view: this component knows neither
+  Used by Exchange Courtiers and Propose Duel (the target player), Spread Rumors (the
+  asset) and Make Demands (the target plan). The caller supplies each row's title and its view: this component knows neither
   players nor assets, only how a row reads.
 
   A watcher's mirror draws the same list, the chosen row in the grey of someone else's pick
@@ -26,6 +26,10 @@
 		id: number;
 		/** Null when what it is worked out from isn't on this client yet: the row is its title alone. */
 		view: DifficultyView | null;
+		/** A second line under the title, shut or open (Make Demands: the target's row). */
+		subtitle?: string;
+		/** Words under the open piece, for a number nothing else on it explains. */
+		note?: string;
 	}
 
 	interface Props {
@@ -40,9 +44,11 @@
 		theirs?: boolean;
 		/** What a row is called: a player's name, an asset's glyph and name. */
 		title: Snippet<[number]>;
+		/** The player the open piece's gap line calls "you" (`readerOf(ctx)`). */
+		readerID?: number | null;
 	}
 
-	const { items, players, selected, onSelect, readOnly = false, theirs, title }: Props = $props();
+	const { items, players, selected, onSelect, readOnly = false, theirs, title, readerID = null }: Props = $props();
 	const theirPick = $derived(theirs ?? readOnly);
 </script>
 
@@ -57,10 +63,18 @@
 			disabled={readOnly}
 			onclick={() => onSelect(item.id)}
 		>
-			<span class="row-title"><InControl>{@render title(item.id)}</InControl></span>
+			{#if item.subtitle}
+				<span class="row-head-lines">
+					<span class="row-title"><InControl>{@render title(item.id)}</InControl></span>
+					<span class="row-subtitle">{item.subtitle}</span>
+				</span>
+			{:else}
+				<span class="row-title"><InControl>{@render title(item.id)}</InControl></span>
+			{/if}
 			{#if item.view}
 				{#if open}
-					<DifficultyPiece view={item.view} {players} />
+					<DifficultyPiece view={item.view} {players} {readerID} />
+					{#if item.note}<span class="row-note">{item.note}</span>{/if}
 				{:else if item.view.rank}
 					<span class="row-summary">
 						<RankChip
@@ -96,6 +110,16 @@
 		gap: var(--space-2);
 		font-size: var(--text-body);
 		min-width: 0;
+	}
+	.row-head-lines {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.row-subtitle,
+	.row-note {
+		font-size: var(--text-small);
+		color: var(--color-text-secondary);
 	}
 	.row-summary {
 		display: inline-flex;

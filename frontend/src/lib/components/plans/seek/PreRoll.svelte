@@ -5,8 +5,8 @@
   and casts via cast-roll, which posts it and creates the dice. The step is the shared
   PreRollStep, so its button says it opens the roll. It asks in two fields, the research
   and then what was learned, and only the second is a truth on the Public Record (owner,
-  2026-12-13). The research field starts from the preparation note ("Research methods and
-  topics", `plans.preparation_notes`, on the plan every player already receives), since it
+  2026-12-13). The research field starts from the preparation note ("Research",
+  `plans.preparation_notes`, on the plan every player already receives), since it
   asks for the same thing; what was learned starts blank. The narration is the preparer's
   own; only they get the form, and everyone else reads the open step's heading for
   whose move it is.

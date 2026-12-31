@@ -77,13 +77,13 @@
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
 		<RecordField>
 			<label class="form-label">
-				Decree
+				<span class="form-label-text">Decree</span>
 				<textarea
 					rows={3}
 					bind:value={prepNotes.value}
 					class="form-textarea"
 					maxlength={TEXT_LIMITS.NARRATIVE}
-					placeholder="What law are you drafting?"
+					placeholder="What law are you drafting? A tax, a ban, a holiday?"
 					required></textarea>
 			</label>
 		</RecordField>

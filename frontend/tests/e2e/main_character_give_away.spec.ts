@@ -57,6 +57,7 @@ test('preparation: the target, watching the preparer\'s form, reads the line as 
 		.waitFor();
 	await alice.getByText('Exchange Courtiers', { exact: true }).click();
 	const bobMC = await mainCharacterName(g, g.ids.bob);
+	await alice.locator('.difficulty-row', { hasText: 'bob' }).click();
 	await pickCard(alice, bobMC);
 	await expect(alice.getByText("is bob's main character: they'll choose a new one once this plan ends.")).toBeVisible();
 
@@ -85,6 +86,7 @@ test('preparation: a main character picked as the target says whose it is, a cou
 	await alice.getByText('Exchange Courtiers', { exact: true }).click();
 
 	const bobMC = await mainCharacterName(g, g.ids.bob);
+	await alice.locator('.difficulty-row', { hasText: 'bob' }).click();
 	await pickCard(alice, bobMC);
 	await expect(alice.getByText("is bob's main character: they'll choose a new one once this plan ends.")).toBeVisible();
 

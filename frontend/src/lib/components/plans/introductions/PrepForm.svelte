@@ -9,6 +9,8 @@
 	import type { PlanContext } from '../types';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import FormField from '../FormField.svelte';
+	import DifficultyPiece from '../shared/DifficultyPiece.svelte';
+	import { introductionsView } from '#lib/plans/difficulty.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import Chip from '#lib/components/shared/Chip.svelte';
 
@@ -30,7 +32,7 @@
 		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
 		if (readOnly || prepBusy) return;
 		if (!prepNotes.value.trim()) {
-			prepError = 'Preparation notes are required.';
+			prepError = 'Write their role.';
 			return;
 		}
 		prepBusy = true;
@@ -84,15 +86,15 @@
 				{/each}
 			</div>
 		</FormField>
-		<p class="form-hint">Difficulty will be {2 + miPeerCount}.</p>
+		<DifficultyPiece view={introductionsView(miPeerCount)} players={ctx.players} />
 		<label class="form-label">
-			Intent
+			<span class="form-label-text">Their role</span>
 			<textarea
-				rows={2}
+				rows={3}
 				bind:value={prepNotes.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.NARRATIVE}
-				placeholder="What role will they fill, in court or otherwise?"
+				placeholder="What role will they fill? A rival, a physician, a distant cousin?"
 				required></textarea>
 		</label>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->

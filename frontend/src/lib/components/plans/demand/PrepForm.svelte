@@ -10,7 +10,9 @@
 	import { useSavedPrepText } from '#lib/savedText.svelte.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
-	import OptionCard from '#lib/components/shared/OptionCard.svelte';
+	import DifficultyList from '../DifficultyList.svelte';
+	import { demandPreview } from '#lib/plans/difficulty.js';
+	import { readerOf } from '#lib/plans/copyContext.js';
 	import FormField from '../FormField.svelte';
 	import { PLAN_SHORT, demandedPlanIDs } from '../shared';
 	import type { PlanContext } from '../types';
@@ -59,6 +61,27 @@
 		);
 	});
 
+	// One row per plan that can be demanded against, each with the difficulty the demand
+	// would roll at (the target's own, plus the gap in power). A liaison has no roll, so
+	// with no gap nothing on the piece would explain its 1: a few words do.
+	const targetRows = $derived(
+		targetablePlans.map((p) => {
+			const view = demandPreview(p, currentPlayerID, {
+				plans,
+				assets: ctx.assets,
+				rankings: ctx.rankings,
+				activeRoll: ctx.activeRoll,
+			});
+			const unexplained = p.plan_type === 'clandestinely_liaise' && view?.pushes.length === 0;
+			return {
+				id: p.id,
+				view,
+				subtitle: `Row ${p.row_number}`,
+				note: unexplained ? 'This plan has no roll of its own' : undefined,
+			};
+		}),
+	);
+
 	let targetPlanID = $state<number | null>(null);
 	const prepNotes = useSavedPrepText(() => ctx, 'make_demands');
 	let prepBusy = $state(false);
@@ -73,7 +96,7 @@
 		}
 		const notes = prepNotes.value.trim();
 		if (notes === '') {
-			prepError = 'Frame the demand in fiction — preparation notes are required.';
+			prepError = 'Write your reason.';
 			return;
 		}
 		prepBusy = true;
@@ -131,36 +154,35 @@
 				resolving/resolved, and already-demanded plans are excluded).
 			</p>
 		{:else}
-			<!-- A plan to aim at is an option card (the house piece, as the counter-demand
-			     picker is), not a native select: the browser draws its own list, in
-			     its own colours, and a phone opens it as a system sheet. -->
+			<!-- A list of rows, not a native select: the browser draws its own list, in its own
+			     colours, and a phone opens it as a system sheet. -->
 			<FormField label="Target plan">
-				<div class="option-list">
-					{#each targetablePlans as p (p.id)}
-						{const picked = $derived(targetPlanID === p.id)}
-						{#snippet planTitle()}{PLAN_SHORT[p.plan_type] ?? p.plan_type} by <PlayerName
-								{players}
-								id={p.preparer_id}
-							/>{/snippet}
-						<OptionCard
-							title={planTitle}
-							description="Row {p.row_number}"
-							selected={picked}
-							theirs={readOnly}
-							onclick={() => (targetPlanID = picked ? null : p.id)}
-						/>
-					{/each}
-				</div>
+				<DifficultyList
+					items={targetRows}
+					{players}
+					selected={targetPlanID}
+					onSelect={(id) => (targetPlanID = targetPlanID === id ? null : id)}
+					theirs={readOnly}
+					readerID={readerOf(ctx)}
+				>
+					{#snippet title(id)}
+						{const plan = $derived(targetablePlans.find((p) => p.id === id))}
+						<!-- One span, so the row's flex gap doesn't add to the space before the name. -->
+						{#if plan}<span>
+								{PLAN_SHORT[plan.plan_type] ?? plan.plan_type} by <PlayerName {players} id={plan.preparer_id} />
+							</span>{/if}
+					{/snippet}
+				</DifficultyList>
 			</FormField>
 
 			<label class="form-label">
-				Motivation
+				<span class="form-label-text">Reason</span>
 				<textarea
 					rows={3}
 					bind:value={prepNotes.value}
 					class="form-textarea"
 					maxlength={TEXT_LIMITS.NARRATIVE}
-					placeholder="Why are you getting involved?"
+					placeholder="Why are you getting involved? To help, to hinder, to profit?"
 					required></textarea>
 			</label>
 

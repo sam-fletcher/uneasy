@@ -28,7 +28,7 @@
 		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
 		if (readOnly || prepBusy) return;
 		if (!prepNotes.value.trim()) {
-			prepError = 'Describe the historical problem.';
+			prepError = 'Describe your area of study.';
 			return;
 		}
 		prepBusy = true;
@@ -71,13 +71,13 @@
 	<div class="plan-form">
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
 		<label class="form-label">
-			Area of study
+			<span class="form-label-text">Area of study</span>
 			<textarea
 				rows={3}
 				bind:value={prepNotes.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.NARRATIVE}
-				placeholder="What problem are you solving? What part of history are you investigating or recording?"
+				placeholder="What problem are you looking to the past to solve? A feud, a curse, a lost claim?"
 				required></textarea>
 		</label>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->

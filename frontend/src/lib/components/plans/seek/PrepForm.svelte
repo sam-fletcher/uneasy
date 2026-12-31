@@ -27,7 +27,7 @@
 		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
 		if (readOnly || prepBusy) return;
 		if (!prepNotes.value.trim()) {
-			prepError = 'Describe your research methods.';
+			prepError = 'Describe your research.';
 			return;
 		}
 		prepBusy = true;
@@ -70,7 +70,7 @@
 	<div class="plan-form">
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
 		<label class="form-label">
-			Research methods and topics
+			<span class="form-label-text">Research</span>
 			<textarea
 				rows={3}
 				bind:value={prepNotes.value}

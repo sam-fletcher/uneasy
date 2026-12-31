@@ -1300,7 +1300,7 @@ test('a war declared: the preparing, then the sides, then the vote, at every sea
 	const { alice } = pages;
 	await alice.getByText('Make War', { exact: true }).click();
 	await alice.getByRole('button', { name: 'bob', exact: true }).click();
-	await alice.getByPlaceholder('Casus belli, opening move, rally cry, et cetera').fill('Insulted.');
+	await alice.getByPlaceholder('Why are you going to war?').fill('Insulted.');
 	for (const n of SEATS) {
 		await slowWarReads(pages[n]);
 		await pages[n].route(/\/(_app\/immutable|api\/reveals)\//, async (route) => {

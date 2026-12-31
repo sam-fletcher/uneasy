@@ -66,7 +66,7 @@ needs. "You" is a plain word, in the text's colour and never the player's own
   asks the same reader, never the screen player (`readerOf(ctx)` outside a component).
 - **A "you" typed into a sentence follows the same rule** (owner, 2026-12-24): where it says whose something is, or
   what the acting player has, lacks, gains, loses or ranks, a copy draws the name. A label over their cards that says
-  whose they are is such a fact, even where they pick from them ("ravi's meeting peer"), while a label on what they
+  whose they are is such a fact, even where they pick from them ("ravi's peer"), while a label on what they
   write or call ("Your message", "Your call"), or one that tells them what to do ("Leverage one of your assets"),
   keeps "you".
 - **It is opt-in.** Records, finished lines, chips, the who-line, chat and the log never pass it.

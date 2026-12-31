@@ -49,30 +49,35 @@ test("a rumor's text is never sent to a watcher: typed first, ticked after, or u
 
 	const aliceBox = alice.getByRole('textbox', { name: 'Rumor', exact: true });
 	const carolBox = carol.getByRole('textbox', { name: 'Rumor', exact: true });
-	const writing = carol.getByText('alice is preparing the rumor.');
-	const keptSecret = carol.getByText('Kept secret for now. Only alice can read it.');
+	// Carol's copy draws the box as alice has it, always empty. Its checkbox follows the draft,
+	// so it says which state has reached her.
+	const carolSecret = carol.getByRole('checkbox', { name: 'Keep it secret for now' });
 
-	// Typing an open rumor: carol is told it is being prepared, and is given no box to read it in.
+	// Typing an open rumor: carol's box stays empty.
 	await aliceBox.fill(RUMOR);
 	await alice.clock.runFor(DRAFT_DEBOUNCE_MS); // the draft a change sends has gone out
-	await expect(writing).toBeVisible({ timeout: 10_000 });
-	await expect(carolBox).toHaveCount(0);
+	await expect(carol.getByRole('button', { name: 'bob', exact: true }).first()).toHaveAttribute(
+		'aria-pressed',
+		'true',
+		{
+			timeout: 10_000,
+		},
+	);
+	await expect(carolBox).toHaveValue('');
 
-	// Ticking the box after typing: the line changes, and the text was never there to wipe.
+	// Ticking the box after typing: the tick reaches her, and the text was never there to wipe.
 	await alice.getByText('Keep it secret for now').click();
-	await expect(keptSecret).toBeVisible({ timeout: 10_000 });
-	await expect(writing).toHaveCount(0);
+	await expect(carolSecret).toBeChecked({ timeout: 10_000 });
+	await expect(carolBox).toHaveValue('');
 
 	// More typing while ticked, then unticking again: the text is still not sent.
 	await aliceBox.fill(RUMOR + MORE);
 	await alice.clock.runFor(DRAFT_DEBOUNCE_MS); // were the text sent, it would have gone by now
 	await alice.getByText('Keep it secret for now').click();
-	await expect(writing).toBeVisible({ timeout: 10_000 });
-	await expect(keptSecret).toHaveCount(0);
-	await expect(carolBox).toHaveCount(0);
+	await expect(carolSecret).not.toBeChecked({ timeout: 10_000 });
+	await expect(carolBox).toHaveValue('');
 	// No wait before the checks below: carol's socket delivers in order, and the draft that
-	// unticked the box has reached her (she shows the open line again), so every draft sent
-	// before it has too.
+	// unticked the box has reached her, so every draft sent before it has too.
 
 	// Every draft carol was sent, in every state, is free of the rumor. The flag still flows.
 	expect(

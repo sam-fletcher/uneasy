@@ -34,7 +34,9 @@ test('an open rumor is prepared blank and stated at the pre-roll; a secret one s
 	await expect(alice.getByRole('textbox', { name: 'Rumor', exact: true })).toHaveValue('');
 	await expect(prepare).toBeEnabled();
 	// The watcher's mirror is fed by a draft sent shortly after a change: wait for it to show.
-	await expect(carol.getByText('alice is preparing the rumor.')).toBeVisible({ timeout: 10_000 });
+	await expect(carol.locator('.difficulty-row', { hasText: "bob's holding" })).toHaveAttribute('aria-pressed', 'true', {
+		timeout: 10_000,
+	});
 	if (shots) {
 		await alice.screenshot({ path: `${shots}/rumor-prep-open-blank-alice.png`, fullPage: true });
 		await carol.screenshot({ path: `${shots}/rumor-prep-open-blank-carol.png`, fullPage: true });

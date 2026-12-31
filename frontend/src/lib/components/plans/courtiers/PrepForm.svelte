@@ -60,19 +60,10 @@
 			: [],
 	);
 
-	// Pre-select the first other player so peer cards appear without an extra
-	// tap. Switching player clears any peer selection (single target overall).
-	// Skip in read-only — the draft sync below is authoritative for viewers.
-	$effect(() => {
-		if (readOnly) return;
-		if (ecTargetPlayerID == null && otherPlayers.length > 0) {
-			ecTargetPlayerID = otherPlayers[0].id;
-		}
-	});
-
+	// Nobody is picked for the player. A second tap undoes the pick, and either way the peer
+	// goes with it: it belonged to that player.
 	function selectTargetPlayer(pid: number) {
-		if (ecTargetPlayerID === pid) return;
-		ecTargetPlayerID = pid;
+		ecTargetPlayerID = ecTargetPlayerID === pid ? null : pid;
 		ecTargetAssetID = null;
 	}
 
@@ -80,7 +71,7 @@
 		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
 		if (readOnly || prepBusy) return;
 		if (!prepNotes.value.trim()) {
-			prepError = 'Preparation notes are required.';
+			prepError = 'Write your approach.';
 			return;
 		}
 		prepBusy = true;
@@ -161,13 +152,13 @@
 		{/if}
 
 		<label class="form-label">
-			Preparation
+			<span class="form-label-text">Approach</span>
 			<textarea
-				rows={2}
+				rows={3}
 				bind:value={prepNotes.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.NARRATIVE}
-				placeholder="How are you planning to take them into your retinue?"
+				placeholder="How will you bring them into your retinue? Flattery, favors, a threat?"
 				required></textarea>
 		</label>
 

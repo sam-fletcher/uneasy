@@ -94,10 +94,10 @@ test("keep it secret: the preparer ticks it by its words; a watcher's copy shows
 
 	const aliceBox = alice.getByRole('checkbox', { name: 'Keep it secret for now' });
 	await expect(aliceBox).not.toBeChecked();
-	await expect(alice.getByText(/Others\s+won't\s+see\s+the\s+text\s+until\s+you\s+spread\s+it/)).toBeVisible();
+	await expect(alice.getByText(/as\s+a\s+secret\s+until\s+you\s+spread\s+it/)).toBeVisible();
 	await alice.getByText('Keep it secret for now').click();
 	await expect(aliceBox).toBeChecked();
-	await expect(alice.getByText('Hide the rumor under', { exact: true })).toBeVisible();
+	await expect(alice.getByText('Held by', { exact: true })).toBeVisible();
 
 	// The watcher's copy follows the draft, but nothing on it can be pressed. It is the
 	// preparer's own screen drawn inert, so it says what alice's says; the old watcher-only
@@ -107,7 +107,7 @@ test("keep it secret: the preparer ticks it by its words; a watcher's copy shows
 	await expect(bobBox).toBeDisabled();
 	await bob.getByText('Keep it secret for now').click({ force: true });
 	await expect(bobBox).toBeChecked();
-	await expect(bob.getByText('Hide the rumor under', { exact: true })).toBeVisible();
+	await expect(bob.getByText('Held by', { exact: true })).toBeVisible();
 	await expect(bob.getByText('Hidden under:')).toHaveCount(0);
 });
 

@@ -105,7 +105,7 @@ test('a preparation note survives a reload, stays on its own plan, and is forgot
 	await visitTable(alice, g.gameID);
 
 	const row = (name: string) => alice.getByText(name, { exact: true });
-	const notes = alice.getByPlaceholder('How are you planning to take them into your retinue?');
+	const notes = alice.getByPlaceholder('How will you bring them into your retinue?');
 	await row('Exchange Courtiers').click();
 	await notes.fill('Sweet words and a better stipend.');
 
@@ -120,6 +120,7 @@ test('a preparation note survives a reload, stays on its own plan, and is forgot
 	await expect(alice.getByPlaceholder('What are you learning, and how?')).toHaveValue('');
 
 	await row('Exchange Courtiers').click();
+	await alice.locator('.difficulty-row', { hasText: 'bob' }).click();
 	await alice.locator('.card', { hasText: PEER.bob }).getByRole('checkbox').click();
 	await alice.getByRole('button', { name: 'Prepare Exchange Courtiers' }).click();
 	await expect.poll(() => storedKeys(alice)).toEqual([]);

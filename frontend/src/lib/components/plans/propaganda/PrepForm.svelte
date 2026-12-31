@@ -27,7 +27,7 @@
 		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
 		if (readOnly || prepBusy) return;
 		if (!prepNotes.value.trim()) {
-			prepError = 'Preparation notes are required.';
+			prepError = 'Describe your message and methods.';
 			return;
 		}
 		prepBusy = true;
@@ -70,13 +70,13 @@
 	<div class="plan-form">
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
 		<label class="form-label">
-			Message and Methods
+			<span class="form-label-text">Message and methods</span>
 			<textarea
-				rows={2}
+				rows={3}
 				bind:value={prepNotes.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.NARRATIVE}
-				placeholder="What are you spreading through the realm, and how? Distributing pamphlets? Giving sermons? Feeding talking points to town criers?"
+				placeholder="What are you spreading, and how?"
 				required></textarea>
 		</label>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->

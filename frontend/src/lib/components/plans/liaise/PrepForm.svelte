@@ -73,15 +73,15 @@
 			return;
 		}
 		if (clPreparerPeerID == null) {
-			prepError = 'Pick your meeting peer.';
+			prepError = 'Pick your peer.';
 			return;
 		}
 		if (clPartnerPeerID == null) {
-			prepError = "Pick your partner's meeting peer.";
+			prepError = `Pick ${playerName(players, clPartnerID)}'s peer.`;
 			return;
 		}
 		if (!prepNotes.value.trim()) {
-			prepError = 'Preparation notes are required.';
+			prepError = 'Describe the meeting.';
 			return;
 		}
 		prepBusy = true;
@@ -141,17 +141,18 @@
 <fieldset class="plan-form-fieldset">
 	<div class="plan-form">
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
-		<FormField label="Partner">
-			<PlayerChips
-				players={otherPlayers}
-				isActive={(p) => clPartnerID === p.id}
-				onSelect={(p) => (clPartnerID = clPartnerID === p.id ? null : p.id)}
-				theirs={readOnly}
-			/>
-		</FormField>
-		<p class="choices-note muted">A liaison is a meeting between two specific peers, one from each of you.</p>
-		<p class="choices-note muted">Tip: discuss the choice with the other player in the chat first.</p>
-		{#snippet ownPeerLabel()}<PlayerName {players} id={currentPlayerID} reader possessive start /> meeting peer{/snippet}
+		<div class="prep-field">
+			<FormField label="Partner">
+				<PlayerChips
+					players={otherPlayers}
+					isActive={(p) => clPartnerID === p.id}
+					onSelect={(p) => (clPartnerID = clPartnerID === p.id ? null : p.id)}
+					theirs={readOnly}
+				/>
+			</FormField>
+			<p class="choices-note muted">Talk it over with them in chat first.</p>
+		</div>
+		{#snippet ownPeerLabel()}<PlayerName {players} id={currentPlayerID} reader possessive start /> peer{/snippet}
 		<CardPicker
 			label={ownPeerLabel}
 			items={preparerPeers}
@@ -162,8 +163,9 @@
 			onSelect={(id) => (clPreparerPeerID = id)}
 		/>
 		{#if clPartnerID != null}
+			{#snippet partnerPeerLabel()}<PlayerName {players} id={clPartnerID} possessive start /> peer{/snippet}
 			<CardPicker
-				label="Partner's meeting peer"
+				label={partnerPeerLabel}
 				items={prepPartnerPeers}
 				{players}
 				emptyMessage={readsAsYou(ctx, currentPlayerID)
@@ -173,25 +175,17 @@
 				theirs={readOnly}
 				onSelect={(id) => (clPartnerPeerID = id)}
 			/>
-		{:else}
-			<p class="choices-note muted">Pick a partner to choose their meeting peer.</p>
 		{/if}
 		<label class="form-label">
-			Details
+			<span class="form-label-text">The meeting</span>
 			<textarea
-				rows={2}
+				rows={3}
 				bind:value={prepNotes.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.NARRATIVE}
-				placeholder="Where do the two peers meet? Will they share a meal, meet under a bridge, or something more intimate?"
+				placeholder="Where will they meet, and what will they do there?"
 				required></textarea>
 		</label>
-		<p class="choices-note muted">
-			Once prepared, {#if readsAsYou(ctx, currentPlayerID)}you and your partner{:else}<PlayerName
-					{players}
-					id={currentPlayerID}
-				/> and their partner{/if} each reveal a die face to set the delay (average rounded up).
-		</p>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">
 			<button class="action-btn primary" onclick={submitPrep} disabled={prepBusy || !prepSubmittable}>

@@ -72,7 +72,7 @@ async function pass(g: WarGame, who: Who) {
 	expect(res.ok(), `${who} passes: ${await res.text()}`).toBeTruthy();
 }
 
-const CASUS = 'Casus belli, opening move, rally cry, et cetera';
+const CASUS = 'Why are you going to war?';
 const NOTES = 'The border has been insulted once too often.';
 // The row, not the form's "Prepare Make War" button. Not anchored at the start: the row's name opens
 // with the rank mark's words on the screen of a player the plan would lift.

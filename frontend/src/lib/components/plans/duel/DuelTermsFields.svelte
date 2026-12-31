@@ -30,12 +30,12 @@
 	</div>
 </FormField>
 <label class="form-label">
-	Location
+	<span class="form-label-text">Location</span>
 	<textarea
-		rows={2}
+		rows={3}
 		bind:value={place}
 		class="form-textarea"
 		maxlength={TEXT_LIMITS.NARRATIVE}
-		placeholder="Where will the duel take place?"
+		placeholder="Where will the duel take place? A courtyard at dawn, the council chamber?"
 		required></textarea>
 </label>

@@ -242,13 +242,13 @@ test('a preparation that landed with its answer lost leaves no form behind', asy
 	const alice = await deafPage(ctx, seeded.game_id);
 
 	await alice.getByRole('button', { name: /^Host Festivity\b/ }).click();
-	await alice.getByRole('textbox', { name: 'Event type' }).fill('A masque at the Orangery.');
+	await alice.getByRole('textbox', { name: 'The event' }).fill('A masque at the Orangery.');
 	await loseNext(alice, /prepare-plan/);
 	await alice.getByRole('button', { name: 'Prepare Host Festivity' }).click();
 
 	await expectWaitingOn(alice, ['bob'], 'alice');
 	// The field, not the button: the button reads '…' while busy, which would pass for gone.
-	await expect(alice.getByRole('textbox', { name: 'Event type' })).toHaveCount(0);
+	await expect(alice.getByRole('textbox', { name: 'The event' })).toHaveCount(0);
 	await expectNoOfflineLine(alice);
 });
 

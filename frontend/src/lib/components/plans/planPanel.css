@@ -245,6 +245,26 @@
 	opacity: 1;
 }
 
+/* A preparation form's fields are parts of the form, so each label is the gold sub-heading
+   (decisions, "Preparing a plan": one set of rules for the twelve forms, 2026-12-31) and
+   the fields sit a step apart, so a label belongs to its own box. Scoped here: a prompt
+   inside a later step stays the grey label. */
+.plan-form-fieldset .plan-form {
+	gap: var(--space-4);
+}
+.plan-form-fieldset .form-label-text {
+	font-size: var(--text-label);
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--color-text-gold);
+}
+/* A field and the note that belongs to it. */
+.prep-field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
 /* Transparent fieldset wrapping a RESOLVE phase's picker: the layout only. A watcher
    no longer gets a mirror of it; their screen is a copy of the actor's (copyContext.ts),
    inert through copyGuard. Committed state — the "Resolved so far" lists — belongs

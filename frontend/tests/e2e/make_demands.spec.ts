@@ -74,17 +74,20 @@ test('attaching: bob picks alices pending plan, gives a motivation, and the dema
 	await expect(prepare).toBeDisabled();
 
 	// Only plans that could be demanded against are offered: alice's, not bob's own.
-	// Each is an option card, not a native select, so a phone gets the app's own list.
+	// Each is a row of the app's own list, not a native select.
 	await expect(bob.locator('select')).toHaveCount(0);
 	const cards = bob.locator('.option-card');
 	await expect(cards).toHaveCount(1);
 	await expect(cards.first()).toContainText('Seek Answers by alice');
 	await expect(cards.first()).toContainText('Row 5');
+	// Shut, it says what the demand would roll at; open, it shows the piece that explains it.
+	await expect(cards.first()).toContainText('Diff.');
 	expect((await cards.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
 	await expect(cards.first()).toHaveAttribute('aria-pressed', 'false');
 	await cards.first().click();
 	await expect(cards.first()).toHaveAttribute('aria-pressed', 'true');
-	await expect(prepare).toBeDisabled(); // a motivation is required too
+	await expect(cards.first().getByRole('img', { name: /^Difficulty / })).toBeVisible();
+	await expect(prepare).toBeDisabled(); // a reason is required too
 	await bob.getByPlaceholder('Why are you getting involved?').fill('The ledgers are mine.');
 	await expect(prepare).toBeEnabled();
 	await prepare.click();

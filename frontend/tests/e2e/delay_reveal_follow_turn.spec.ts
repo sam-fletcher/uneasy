@@ -144,7 +144,7 @@ test('a war declared on the turn after a resolved plan gets its delay reveal', a
 	const bob = pages.bob;
 	await bob.getByText('Make War', { exact: true }).click();
 	await bob.getByRole('button', { name: 'carol', exact: true }).click();
-	await bob.getByPlaceholder('Casus belli, opening move, rally cry, et cetera').fill('The northern road is mine.');
+	await bob.getByPlaceholder('Why are you going to war?').fill('The northern road is mine.');
 	await bob.getByRole('button', { name: 'Prepare Make War' }).click();
 
 	await reveal(t, pages);
