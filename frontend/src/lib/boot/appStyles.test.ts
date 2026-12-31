@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { deferStylesheets, stylesApplied } from './appStyles.js';
 
@@ -18,6 +19,14 @@ describe('deferStylesheets', () => {
 			expect(sheet).toContain('media="print"');
 			expect(sheet).toContain('data-app-styles');
 		}
+	});
+
+	// iOS Safari holds the first paint, loading title and all, for a stylesheet or font it
+	// ranks above its lowest priority (appStyles.ts). No browser this suite runs shows that.
+	it('asks for nothing that Safari would hold the loading title for', () => {
+		expect(out).not.toContain('fetchpriority');
+		const page = readFileSync(new URL('../../app.html', import.meta.url), 'utf8');
+		expect(page).not.toMatch(/fetchpriority|rel="preload"/);
 	});
 
 	it('puts them ahead of the scripts, in their own order', () => {

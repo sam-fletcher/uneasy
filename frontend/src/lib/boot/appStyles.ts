@@ -8,14 +8,20 @@
 // route's stylesheet, added later at the end of <head>, still wins a tie over these.
 
 /** For hooks.server.ts, which runs as the page is built (and in dev, where Vite adds no
- *  links). The links also move ahead of the script preloads: a browser fetches in the order
- *  it meets them, and the first screen waits for these. `fetchpriority` because
- *  Chromium otherwise asks for a print stylesheet at its lowest priority. */
+ *  links). The links also move ahead of the script preloads, so a browser meets them first.
+ *
+ *  Never give them `fetchpriority`, however much a hint looks worth adding. iOS Safari
+ *  paints nothing of a page with under 200 characters of text, title or no title, while a
+ *  stylesheet or font that it ranks above its lowest priority is still on its way (WebKit,
+ *  LocalFrameView's qualifiesAsVisuallyNonEmpty). A print stylesheet ranks lowest;
+ *  `fetchpriority="high"` lifts it, and the screen stays white until the app draws. It also
+ *  drew Safari's first real screen later. Chromium shows none of this, so only
+ *  appStyles.test.ts guards it. */
 export function deferStylesheets(html: string): string {
 	const sheets: string[] = [];
 	const rest = html.replace(/[ \t]*<link ([^>]*?)rel="stylesheet">\n?/g, (_, attrs: string) => {
 		sheets.push(
-			`\t\t<link ${attrs}rel="stylesheet" media="print" fetchpriority="high" data-app-styles ` +
+			`\t\t<link ${attrs}rel="stylesheet" media="print" data-app-styles ` +
 				`onload="this.media='all';this.dataset.settled=''" onerror="this.dataset.settled=''">\n`,
 		);
 		return '';

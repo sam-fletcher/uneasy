@@ -65,3 +65,10 @@ built page loads each as a print stylesheet and switches it on when it arrives
 (`lib/boot/appStyles`, from `hooks.server.ts`), and the root layout's `load`
 waits for them, so no screen is drawn unstyled. Keep new render-blocking
 `<link>` or `<script src>` tags out of `app.html`.
+
+**iOS Safari** has a rule of its own: with under 200 characters of text on the
+page it paints nothing while a stylesheet or font above its lowest priority is
+still loading, and the title's shapes don't count. A print stylesheet is at the
+lowest, so give these no `fetchpriority`, and put no preload in `app.html`.
+Chromium shows none of this: check a change here on the iOS Simulator, with the
+app's scripts and stylesheets held back.
