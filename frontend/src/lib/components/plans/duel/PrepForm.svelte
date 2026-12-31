@@ -1,5 +1,5 @@
 <!-- Duel/PrepForm.svelte
-  Prep: pick a challenger, choose arms vs wits, describe the location.
+  Prep: pick an opponent, choose arms vs wits, describe the location.
 -->
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';
@@ -52,7 +52,7 @@
 		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
 		if (readOnly || prepBusy) return;
 		if (prepTargetPlayerID == null) {
-			prepError = 'Pick a challenger.';
+			prepError = 'Pick an opponent.';
 			return;
 		}
 		if (!prepNotes.value.trim()) {
@@ -111,7 +111,7 @@
 <fieldset class="plan-form-fieldset">
 	<div class="plan-form">
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
-		<FormField label="Challenger">
+		<FormField label="Opponent">
 			<DifficultyList
 				items={targetRows}
 				{players}
@@ -130,7 +130,7 @@
 				onclick={submitPrep}
 				disabled={prepBusy || prepTargetPlayerID == null || !prepNotes.value.trim()}
 			>
-				{prepBusy ? '…' : 'Prepare Propose Duel'}
+				{prepBusy ? '…' : 'Prepare to Propose Duel'}
 			</button>
 		</div>
 	</div>

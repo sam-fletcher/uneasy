@@ -36,6 +36,8 @@ export interface Opts {
 	target?: TargetKind;
 	/** Power track, player index at rank k+1 (default alice first). */
 	power?: number[];
+	/** Plans placed straight onto the record by the dev seed. */
+	plans?: object[];
 	/** Whose asset a `spread_rumors` target names (default bob, the demander). */
 	rumorOn?: Name;
 }
@@ -73,6 +75,7 @@ export async function seedTable(opts: Opts = {}): Promise<Omit<MDFixture, 'targe
 		phase: 'main_event',
 		players: [...PLAYERS],
 		current_row: 1,
+		plans: opts.plans,
 		rankings: { power: opts.power ?? [0, 1, 2], knowledge: [0, 1, 2] },
 	});
 	const gameID: number = seed.game_id;

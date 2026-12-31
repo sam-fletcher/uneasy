@@ -4,6 +4,7 @@ import { render } from 'svelte/server';
 import DifficultyList from './DifficultyList.svelte';
 import CourtiersForm from './courtiers/PrepForm.svelte';
 import DuelPrepForm from './duel/PrepForm.svelte';
+import IntroductionsPrepForm from './introductions/PrepForm.svelte';
 import { piecesIn, listRowsIn } from './pieceTestKit';
 import { rumorRank, targetPlayerRank, viewAtStop } from '#lib/plans/difficulty.js';
 import type { PlanContext } from './types';
@@ -38,6 +39,28 @@ const draw = (over: Record<string, unknown> = {}) =>
 		.body;
 
 describe('DifficultyList', () => {
+	it('draws a row’s second line shut or open, and its note only with the piece', () => {
+		const withLines = items.map((i) => ({ ...i, subtitle: `Row ${i.id}`, note: `note ${i.id}` }));
+		const html = draw({ items: withLines, selected: 2 });
+		expect(text(html)).toContain('Row 2');
+		expect(text(html)).toContain('Row 3');
+		expect(text(html)).toContain('note 2');
+		expect(text(html)).not.toContain('note 3');
+	});
+
+	it('says on a shut row what makes its number: the chip or the reason, then what the gap added', () => {
+		const gap = { change: 2, cause: { kind: 'gap', outranker: 2, outranked: 1 } };
+		const html = draw({
+			items: [
+				{ id: 2, view: { ...items[0].view, value: 6, pushes: [gap] } },
+				{ id: 3, view: { value: 6, base: 4, rank: null, pushes: [gap] }, reason: '2 peers' },
+			],
+		});
+		const rows = (html.match(/<button[\s\S]*?<\/button>/g) ?? []).map((r) => text(r).replace(/\s+/g, ' '));
+		expect(rows[0]).toMatch(/POW 2 ?\+2 ?Diff\. 6/);
+		expect(rows[1]).toMatch(/2 peers ?\+2 ?Diff\. 6/);
+	});
+
 	it('is one button per row, each closed to its chip and "Diff." and the number when nothing is chosen', () => {
 		const html = draw();
 		expect(listRowsIn(html)).toEqual([
@@ -139,6 +162,21 @@ describe("the target pickers' rows", () => {
 	});
 });
 
+// A name alone on its line keeps its player's colour (owner, 2026-12-31): the stylesheet's half is
+// pinned in inlineText.test.ts, and `fixed` on the name is the other half. Make Demands' rows are
+// checked in prepDifficulty.test.ts.
+describe('the player lists keep each name in its colour', () => {
+	it.each([
+		['Exchange Courtiers', CourtiersForm],
+		['Propose Duel', DuelPrepForm],
+	])('%s', (_, Form) => {
+		const html = render(Form, { props: { ctx: ctxFor() } }).body;
+		const rows = html.match(/<button[\s\S]*?<\/button>/g)!.filter((r) => r.includes('difficulty-row'));
+		expect(rows).toHaveLength(2);
+		for (const r of rows) expect(r).toMatch(/class="player-name[^"]*\bfixed\b/);
+	});
+});
+
 describe("Spread Rumors' rows: the piece turns round between two of one owner's assets", () => {
 	const mc = { is_main_character: true, owner_id: 2 };
 	const other = { is_main_character: false, owner_id: 2 };
@@ -161,5 +199,15 @@ describe("Spread Rumors' rows: the piece turns round between two of one owner's 
 
 	it('is nothing until the rank is on this client', () => {
 		expect(rumorRank(mc, 1, [])).toBeNull();
+	});
+});
+
+describe('Make Introductions: the preparation form draws the difficulty of the number picked', () => {
+	it('is the DIFFICULTY row alone, 2 ringed and 1 more for the one peer it starts at', () => {
+		const ctx = { gameID: 1, players, currentPlayerID: 1, readOnly: false, rankings: ranks } as never as PlanContext;
+		const html = render(IntroductionsPrepForm, { props: { ctx } }).body;
+		expect(piecesIn(html)).toEqual([
+			expect.objectContaining({ value: 3, base: 2, ring: 2, from: undefined, pushes: ['peers:1'] }),
+		]);
 	});
 });

@@ -142,34 +142,14 @@ function normalise(html: string): string {
 		.trim();
 }
 
-/** Spread Rumors alone says something a copy may not: the rumor's text is never sent to a watcher,
- *  so a copy draws a line where the text box is (hidden information, R16Hidden). Take that one
- *  place out of both sides and the rest must still match. */
-function withoutRumorText(html: string): string {
-	return (
-		html
-			.replace(/<!--[\s\S]*?-->/g, '')
-			// The preparer's box comes wrapped in the field that carries the "Laws, rumors and tones" link.
-			.replace(
-				/<div class="record-field[^"]*">\s*<label class="form-label[^"]*">\s*Rumor\s*<textarea[\s\S]*?<\/label>\s*<div class="record-line[^"]*">\s*<\/div>\s*<\/div>/g,
-				'',
-			)
-			.replace(/<p class="form-hint[^"]*">[\s\S]*?<\/p>/g, '')
-	);
-}
-
 /** Per form, each line that says whose something is: the preparer's words, then a copy's. */
 const FACTS: Record<string, [string, string][]> = {
-	'Clandestinely Liaise': [
-		['Your meeting peer', "alice's meeting peer"],
-		['you and your partner each reveal', 'alice and their partner each reveal'],
-	],
+	'Clandestinely Liaise': [['Your peer', "alice's peer"]],
 };
 
 describe('a watcher’s copy of each preparation form is the preparer’s own screen', () => {
 	describe.each(FORMS)('%s', (name, Form) => {
 		const own = draw(Form, ALICE);
-		const fix = name === 'Spread Rumors' ? withoutRumorText : (h: string) => h;
 
 		// What a copy says instead of "you" and "your" (design principle 10): the lines that say whose
 		// something is name the preparer, and everything else is the same markup.
@@ -181,7 +161,7 @@ describe('a watcher’s copy of each preparation form is the preparer’s own sc
 			['bob', BOB],
 			['carol', CAROL],
 		])('draws the preparer’s markup for %s, naming them where it says whose', (_, viewer) => {
-			expect(namesUnwrapped(normalise(fix(draw(Form, viewer))))).toBe(named(fix(own)));
+			expect(namesUnwrapped(normalise(draw(Form, viewer)))).toBe(named(own));
 		});
 
 		it('says nothing in a watcher’s words beyond those lines', () => {
@@ -195,19 +175,9 @@ describe('a watcher’s copy of each preparation form is the preparer’s own sc
 
 	it('draws a real form: the lists and words the comparison covers are there', () => {
 		// Guards the test itself: a form that rendered nothing would be "identical" to itself.
-		expect(namesUnwrapped(normalise(draw(LiaisePrepForm, CAROL)))).toContain("alice's meeting peer");
-		expect(draw(DuelPrepForm, CAROL)).toContain('Challenger');
+		expect(namesUnwrapped(normalise(draw(LiaisePrepForm, CAROL)))).toContain("alice's peer");
+		expect(draw(DuelPrepForm, CAROL)).toContain('Opponent');
 		expect(draw(CourtiersPrepForm, CAROL)).toContain('Target player');
-	});
-});
-
-describe('Spread Rumors: what a copy may not show', () => {
-	it('puts a line where the rumor’s text box is, and no text box', () => {
-		const copy = draw(RumorsPrepForm, CAROL);
-		expect(copy).not.toContain('<textarea');
-		expect(copy).toContain('alice');
-		expect(copy).toContain('is preparing the rumor.');
-		expect(draw(RumorsPrepForm, ALICE)).toContain('<textarea');
 	});
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diceNotYetLanded, planDifficulty, pushWords, rankStop, type DifficultyEnv } from './difficulty';
+import { demandPreview, diceNotYetLanded, planDifficulty, pushWords, rankStop, type DifficultyEnv } from './difficulty';
 
 // One table can't say whether the client's reading of a difficulty matches the
 // server's (game/difficulty.go, game/demands.go), so each formula is pinned here
@@ -358,6 +358,37 @@ describe("planDifficulty: Make Demands, the target plan's own piece plus the pow
 
 	it('is nothing when the target plan is not on the record', () => {
 		expect(planDifficulty(demand, env({ plans: [demand] }))).toBeNull();
+	});
+});
+
+describe('demandPreview: what the prep form shows before there is a demand', () => {
+	const target = plan({ id: 20, preparer_id: BEA, plan_type: 'clandestinely_liaise', status: 'pending' });
+	const table = (power: [number, number][]) =>
+		env({ plans: [target], rankings: ranks(power.map(([p, r]) => ['power', p, r])) });
+
+	it('is the gap alone for a liaison whose preparer outranks the demander, leaving the plans as they were', () => {
+		const e = table([
+			[BEA, 1],
+			[ADA, 3],
+		]);
+		const v = demandPreview(target, ADA, e);
+		expect(v).toMatchObject({ value: 2, base: 0, rank: null });
+		expect(v?.pushes).toEqual([{ change: 2, cause: { kind: 'gap', outranker: BEA, outranked: ADA } }]);
+		// The stand-in is nowhere: the list holds the target alone, unchanged.
+		expect(e.plans).toEqual([target]);
+		expect(target).toMatchObject({ id: 20, plan_type: 'clandestinely_liaise', preparer_id: BEA });
+	});
+
+	it('is a plain 1 with nothing to explain it when the preparer does not outrank them', () => {
+		const v = demandPreview(
+			target,
+			ADA,
+			table([
+				[BEA, 3],
+				[ADA, 1],
+			]),
+		);
+		expect(v).toEqual({ value: 1, base: 1, rank: null, pushes: [] });
 	});
 });
 

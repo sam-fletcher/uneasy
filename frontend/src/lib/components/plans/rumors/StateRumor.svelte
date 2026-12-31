@@ -66,6 +66,12 @@
 		};
 	});
 	const rumorDraft = $derived(plan.preparation_notes ?? secretDraft);
+	// A rumor left "At the roll" has nothing to edit, and a secret one has nothing until it
+	// has loaded (never, in a copy), so the prompt offers the draft only when there is one.
+	const prompt = $derived(
+		"State the rumor you plan to spread and explain how you're spreading it." +
+			(rumorDraft?.trim() ? ' You can edit your draft.' : ''),
+	);
 
 	let preRollBusy = $state(false);
 	async function submitPreRoll(p: Plan, values: Record<string, string>, sent: () => void) {
@@ -85,12 +91,12 @@
 	}
 </script>
 
-<!-- "You can edit your draft." stands in for the shared step's line about the preparation
-     note, so the link sits alone under the rumor (owner, 2026-12-12, DECISIONS "Laws, rumors
-     and tones while writing", board LR5-02). -->
+<!-- "You can edit your draft." (in `prompt`) stands in for the shared step's line about the
+     preparation note, so the link sits alone under the rumor (owner, 2026-12-12, DECISIONS
+     "Laws, rumors and tones while writing", board LR5-02). -->
 <PreRollStep
 	title="Spread the rumor"
-	prompt="State the rumor you plan to spread and explain how you're spreading it. You can edit your draft."
+	{prompt}
 	fields={[
 		{
 			key: 'rumor',

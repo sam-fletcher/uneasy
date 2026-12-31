@@ -294,7 +294,7 @@ test('preparing a plan doesn’t leave it open as the watcher’s own', async ({
 	const short = await height();
 	preparing = true;
 	await alice.locator('#plan-row-seek_answers textarea').fill('Quietly.');
-	await alice.getByRole('button', { name: 'Prepare Seek Answers' }).click();
+	await alice.getByRole('button', { name: 'Prepare to Seek Answers' }).click();
 	// Its row is shut, so the head is all there is.
 	await expect(head(bob, 'Seek Answers')).toContainText('Prepared by');
 	await expect(seek).toHaveCount(0);

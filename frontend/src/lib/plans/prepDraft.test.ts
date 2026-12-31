@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { spreadRumorsPrepDraft } from './prepDraft';
+import { spreadRumorsPrepBody, spreadRumorsPrepDraft } from './prepDraft';
 
 // The draft is broadcast to every client at the table as the preparer types, so it is
 // public. A Spread Rumors rumor may be kept secret, and the box that says so can be
@@ -44,5 +44,25 @@ describe('spreadRumorsPrepDraft', () => {
 		const draft = spreadRumorsPrepDraft(form({ keepSecret, secretAssetID: keepSecret ? 11 : null }));
 		expect(draft).not.toHaveProperty('notes');
 		expect(JSON.stringify(draft)).not.toContain(TEXT);
+	});
+});
+
+describe('spreadRumorsPrepBody', () => {
+	const picked = { targetAssetID: 20, secretAssetID: 11, text: ` ${TEXT} ` };
+
+	it('"At the roll" sends no text and no holder, whatever was typed and picked under the other chip', () => {
+		const body = spreadRumorsPrepBody({ ...picked, keepSecret: false });
+		expect(body.preparation_notes).toBe('');
+		expect(body.secret_asset_id).toBeUndefined();
+		expect(JSON.stringify(body)).not.toContain(TEXT);
+	});
+
+	it('"Now, as a secret" sends the words and the holder', () => {
+		expect(spreadRumorsPrepBody({ ...picked, keepSecret: true })).toEqual({
+			plan_type: 'spread_rumors',
+			target_asset_id: 20,
+			preparation_notes: TEXT,
+			secret_asset_id: 11,
+		});
 	});
 });

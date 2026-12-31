@@ -8,12 +8,15 @@
 	import { preparePlan } from '#lib/api/index.js';
 	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { useSavedPrepText } from '#lib/savedText.svelte.js';
-	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
-	import OptionCard from '#lib/components/shared/OptionCard.svelte';
+	import DifficultyList from '../DifficultyList.svelte';
+	import { demandPreview } from '#lib/plans/difficulty.js';
+	import { parseMakeIntroductionsData } from '#lib/plans/resolutionData/make_introductions.js';
+	import { readerOf } from '#lib/plans/copyContext.js';
 	import FormField from '../FormField.svelte';
 	import { PLAN_SHORT, demandedPlanIDs } from '../shared';
 	import type { PlanContext } from '../types';
+	import type { Plan } from '#lib/api/index.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
 	let { ctx }: { ctx: PlanContext } = $props();
@@ -59,6 +62,40 @@
 		);
 	});
 
+	// One row per plan that can be demanded against, each with the difficulty the demand
+	// would roll at (the target's own, plus the gap in power). A liaison has no roll, so
+	// with no gap the difficulty is 1, the lowest there is (decisions, "Difficulty without
+	// status": a demand on a Clandestinely Liaise), and nothing on the piece would say why:
+	// a few words do, in this list only.
+	const targetRows = $derived(
+		targetablePlans.map((p) => {
+			const view = demandPreview(p, currentPlayerID, {
+				plans,
+				assets: ctx.assets,
+				rankings: ctx.rankings,
+				activeRoll: ctx.activeRoll,
+			});
+			const unexplained = p.plan_type === 'clandestinely_liaise' && view?.pushes.length === 0;
+			return {
+				id: p.id,
+				view,
+				subtitle: `Row ${p.row_number}`,
+				by: p.preparer_id,
+				reason: noRankReason(p),
+				note: unexplained ? 'This plan has no roll of its own' : undefined,
+			};
+		}),
+	);
+
+	// The two targets no rank sets (owner, 2026-12-31). A plan with no peers recorded counts as
+	// one, as the server does.
+	function noRankReason(p: Plan): string | undefined {
+		if (p.plan_type === 'clandestinely_liaise') return 'No roll';
+		if (p.plan_type !== 'make_introductions') return undefined;
+		const peers = Math.max(parseMakeIntroductionsData(p).peer_count ?? 0, 1);
+		return `${peers} ${peers === 1 ? 'peer' : 'peers'}`;
+	}
+
 	let targetPlanID = $state<number | null>(null);
 	const prepNotes = useSavedPrepText(() => ctx, 'make_demands');
 	let prepBusy = $state(false);
@@ -73,7 +110,7 @@
 		}
 		const notes = prepNotes.value.trim();
 		if (notes === '') {
-			prepError = 'Frame the demand in fiction — preparation notes are required.';
+			prepError = 'Write your reason.';
 			return;
 		}
 		prepBusy = true;
@@ -131,36 +168,32 @@
 				resolving/resolved, and already-demanded plans are excluded).
 			</p>
 		{:else}
-			<!-- A plan to aim at is an option card (the house piece, as the counter-demand
-			     picker is), not a native select: the browser draws its own list, in
-			     its own colours, and a phone opens it as a system sheet. -->
+			<!-- A list of rows, not a native select: the browser draws its own list, in its own
+			     colours, and a phone opens it as a system sheet. -->
 			<FormField label="Target plan">
-				<div class="option-list">
-					{#each targetablePlans as p (p.id)}
-						{const picked = $derived(targetPlanID === p.id)}
-						{#snippet planTitle()}{PLAN_SHORT[p.plan_type] ?? p.plan_type} by <PlayerName
-								{players}
-								id={p.preparer_id}
-							/>{/snippet}
-						<OptionCard
-							title={planTitle}
-							description="Row {p.row_number}"
-							selected={picked}
-							theirs={readOnly}
-							onclick={() => (targetPlanID = picked ? null : p.id)}
-						/>
-					{/each}
-				</div>
+				<DifficultyList
+					items={targetRows}
+					{players}
+					selected={targetPlanID}
+					onSelect={(id) => (targetPlanID = targetPlanID === id ? null : id)}
+					theirs={readOnly}
+					readerID={readerOf(ctx)}
+				>
+					{#snippet title(id)}
+						{const plan = $derived(targetablePlans.find((p) => p.id === id))}
+						{#if plan}<span>{PLAN_SHORT[plan.plan_type] ?? plan.plan_type}</span>{/if}
+					{/snippet}
+				</DifficultyList>
 			</FormField>
 
 			<label class="form-label">
-				Motivation
+				<span class="form-label-text">Reason</span>
 				<textarea
 					rows={3}
 					bind:value={prepNotes.value}
 					class="form-textarea"
 					maxlength={TEXT_LIMITS.NARRATIVE}
-					placeholder="Why are you getting involved?"
+					placeholder="Why are you getting involved? To hinder, to profit, to settle a score?"
 					required></textarea>
 			</label>
 
@@ -171,7 +204,7 @@
 					onclick={submitPrep}
 					disabled={prepBusy || targetPlanID == null || !prepNotes.value.trim()}
 				>
-					{prepBusy ? '…' : 'Prepare Make Demands'}
+					{prepBusy ? '…' : 'Prepare to Make Demands'}
 				</button>
 			</div>
 		{/if}

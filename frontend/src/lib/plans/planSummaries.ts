@@ -92,7 +92,7 @@ export const PLAN_SUMMARIES: Record<PlanType, PlanSummary> = {
 	// p.49; docs/rulings/plans/make-war.md
 	make_war: {
 		fiction: `Declare war on your rivals, call in allies, and see who yields first.`,
-		involves: `Any number of opponents and allies`,
+		involves: `Any number of opponents and allies; others can join later`,
 		outcomes: [
 			{ label: L.noRoll, text: `Every row, break or leverage assets for each opponent` },
 			{ label: L.endsBy, text: `Surrender (each opponent takes an asset) or agreed peace` },

@@ -3,8 +3,8 @@
   optional explanation under them, in one tap row.
 
   There are no plain browser checkboxes in the app. Use this for a yes-or-no
-  that is SUBMITTED with the rest of a form ("Surrender after this payment",
-  "Keep it secret for now"): nothing happens until the player presses the
+  that is SUBMITTED with the rest of a form ("Surrender after this payment"):
+  nothing happens until the player presses the
   step's button. A setting that acts the moment it is flipped is a switch (the
   chat's "Hide edits"), and a choice among a few words is a <Chip>. The
   look is `checkbox.css` (read its header for the rules: the asset card's box,

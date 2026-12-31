@@ -38,7 +38,12 @@
 		view,
 		players,
 		readerID = null,
+		forGuests = false,
 	}: {
+		/** Host Festivity's preparation form, the one place a player is shown a difficulty that
+		 *  only others roll against: "Guest difficulty", the number blue (something to gain) and
+		 *  not orange (owner, 2026-12-31). The guests' own roll steps don't pass it. */
+		forGuests?: boolean;
 		view: DifficultyView;
 		players: Player[];
 		/** The player a fact calls "you" (`readerOf(ctx)`: nobody in a watcher's copy). The gap's words say "you" to them when they are the one outranked. */
@@ -69,8 +74,9 @@
 	const wordsRight = $derived(lo > MAX_DIFFICULTY / 2);
 	const words = $derived(view.pushes.map((p) => pushWords(p, readerID)).join(', '));
 
+	const label = $derived(forGuests ? 'Guest difficulty' : 'Difficulty');
 	const summary = $derived(
-		`Difficulty ${view.value}.` +
+		`${label} ${view.value}.` +
 			(rank ? ` ${plainSlots(`{p${rank.playerID}}`, { players })}'s ${rank.category} rank is ${rank.rank}.` : '') +
 			(pushed ? ` ${plainSlots(words, { players })}.` : ''),
 	);
@@ -80,7 +86,7 @@
      where a <div> is not allowed. The data-* attributes state what is drawn (the end the fill starts from, the stop, the pushes),
      so a test pins the piece, not its wording (pieceTestKit.ts), and a browser check can read it. -->
 <span
-	class="piece"
+	class={['piece', forGuests && 'for-guests']}
 	role="img"
 	aria-label={summary}
 	data-value={view.value}
@@ -111,7 +117,7 @@
 		</span>
 	{/if}
 
-	<span class="lab diff-lab">Difficulty</span>
+	<span class="lab diff-lab">{label}</span>
 	<span class="scale diff-row">
 		{#each numbers as n (n)}
 			<PieceNumber left={pct(n)} value={n === view.value} ringed={ringed && n === view.base}>{n}</PieceNumber>
@@ -180,6 +186,10 @@
 		transform: translateY(-50%);
 		border-radius: var(--radius-piece);
 	}
+	/* A difficulty others roll against: blue, since a high one is the reader's gain. */
+	.for-guests :global(.num.is-value) {
+		color: var(--color-highlight);
+	}
 	.tick {
 		display: block;
 		position: absolute;
@@ -226,6 +236,7 @@
 		width: fit-content;
 		font-size: var(--text-label);
 		color: var(--color-leveraged);
+		overflow-wrap: anywhere; /* a long unbroken name, at 320px */
 	}
 	/* Left of the bracket's start, or (far right) ending at the bracket's end. */
 	.words {

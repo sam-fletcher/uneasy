@@ -11,6 +11,7 @@
 	import FormField from '../FormField.svelte';
 	import { playersExcept } from '../shared';
 	import type { PlanContext } from '../types';
+	import NoRoll from '../shared/NoRoll.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
@@ -48,11 +49,11 @@
 		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
 		if (readOnly || prepBusy) return;
 		if (enemyIDs.size === 0) {
-			prepError = 'Pick at least one enemy.';
+			prepError = 'Pick at least one opponent.';
 			return;
 		}
 		if (!prepNotes.value.trim()) {
-			prepError = 'Preparation notes are required.';
+			prepError = 'Write your casus belli.';
 			return;
 		}
 		prepBusy = true;
@@ -99,7 +100,7 @@
 <fieldset class="plan-form-fieldset">
 	<div class="plan-form">
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
-		<FormField label="Declare war on (one or more)">
+		<FormField label="Opponents, one or more">
 			<PlayerChips
 				players={otherPlayers}
 				isActive={(p) => enemyIDs.has(p.id)}
@@ -107,20 +108,17 @@
 				theirs={readOnly}
 			/>
 		</FormField>
+		<NoRoll />
 		<label class="form-label">
-			Motivation
+			<span class="form-label-text">Casus belli</span>
 			<textarea
-				rows={2}
+				rows={3}
 				bind:value={prepNotes.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.NARRATIVE}
-				placeholder="Casus belli, opening move, rally cry, et cetera"
+				placeholder="Why are you going to war? An insult, a debt, a border?"
 				required></textarea>
 		</label>
-		<p class="choices-note muted">
-			Once declared, all involved players reveal a die face to set the delay (average rounded up). Other players may
-			join either side whenever the Public Record advances.
-		</p>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">
 			<button
@@ -128,7 +126,7 @@
 				onclick={submitPrep}
 				disabled={prepBusy || enemyIDs.size === 0 || !prepNotes.value.trim()}
 			>
-				{prepBusy ? '…' : 'Prepare Make War'}
+				{prepBusy ? '…' : 'Prepare to Make War'}
 			</button>
 		</div>
 	</div>

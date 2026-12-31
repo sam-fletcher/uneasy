@@ -87,7 +87,7 @@ more; `/dev/styleguide` shows every state.
   `<span role="checkbox">` named by the card, laid over its header row beside the header button
   (never inside it), and shares only the look (`.check-box`). Which control:
   - a **checkbox** for a yes-or-no that is sent with the rest of a form (nothing happens until
-    the step's button is pressed): "Surrender after this payment", "Keep it secret for now";
+    the step's button is pressed): "Surrender after this payment";
   - a **switch** for a setting that acts the moment it is flipped, with no button after it: the
     chat's "Hide edits" (`role="switch"`, the one input the guard lists as an exception);
   - a **chip** for choosing among a few words (Aid or Interfere), where choosing one means not

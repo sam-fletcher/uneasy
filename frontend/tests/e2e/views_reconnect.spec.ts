@@ -692,7 +692,7 @@ test('a war that fell through while the socket was down shows as attempted on th
 	const alice = await sleeper(g.ctx.alice, g.gameID);
 	const war = alice.getByRole('button', { name: /^Make War/ });
 	await war.click();
-	const declare = alice.getByRole('button', { name: 'Prepare Make War' });
+	const declare = alice.getByRole('button', { name: 'Prepare to Make War' });
 	await alice.locator('.plan-form').getByRole('button', { name: 'bob', exact: true }).click();
 	await expect(declare).toBeVisible();
 	await expect(war).not.toContainText('Attempted');
@@ -883,8 +883,9 @@ test('the turn passing still shuts a row a watcher had opened', async ({ browser
 	track(g.gameID);
 	await runScene(g);
 	const carol = await sleeper(g.ctx.carol, g.gameID);
-	// By part of its name: a row in bob's copy also says that its plan would climb a place.
-	const war = carol.getByRole('button', { name: /Make War/ });
+	// The row's own header, not any button that says "Make War": the open form's "Prepare to Make War" does
+	// too, and a row's accessible name can start with the rank its plan would climb.
+	const war = carol.locator('.row-head', { hasText: 'Make War' });
 	await war.click();
 	await expect(war).toHaveAttribute('aria-expanded', 'true');
 

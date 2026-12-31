@@ -31,6 +31,7 @@ const MAY_DRAW = [
 	'plans/duel/DuelTermsFields.svelte',
 	'plans/shared/DifficultyPiece.svelte',
 	'plans/shared/MainCharacterNote.svelte',
+	'plans/shared/NoRoll.svelte',
 ];
 
 const forms = readdirSync(__dirname, { withFileTypes: true })

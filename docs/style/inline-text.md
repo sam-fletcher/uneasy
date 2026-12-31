@@ -34,6 +34,7 @@ The log is the same table: `renderLogBody` emits the components' classes (`.play
 | Warning or notice, faint text | Keeps its colour: who is at risk matters most. The warning's colour stays on its own words | Italic, in the text's colour |
 | Inside the filled main button | The button's dark ink (a player colour fails contrast on gold) | Italic, the button's ink |
 | Inside a choice chip | The chip's colour, whatever state it is in | Italic, the chip's colour |
+| Alone on its own line in a choice card (a target player's row, Make Demands' "Row 6" line) | In their colour, shape first (`label fixed`; owner, 2026-12-31) | n/a |
 | Inside a player chip (`PlayerChips`) | Keeps the player's colour: the chip is the player, and its border shows the pick | n/a |
 | Inside a greyed-out control (a disabled button, or a chip that can't be picked: `.unavailable`) | Faint, with everything else in it, a player chip's shape included | Faint |
 | Read-only mirror of someone else's step (its chips are `disabled` for the browser, but not `.unavailable`) | As above for where it sits, under the copy's fade (below): a player chip's name and shape keep their hue | As above |
@@ -46,8 +47,8 @@ The log is the same table: `renderLogBody` emits the components' classes (`.play
 | A hidden source, or a player you can't find | `--player-unknown`, upright, no shape | n/a |
 
 Inside a control the control's text colour wins, **by inheritance, not by props**: `inlineText.css`
-sets `color: inherit` on a name inside `.action-btn`, and inside `.chip` unless it is `.fixed`, so
-no caller passes anything down. The faint rule for a chip that can't be picked is keyed on the
+sets `color: inherit` on a name inside `.action-btn`, and inside `.chip` or `.option-card` unless it is `.fixed`, so
+no caller passes anything down for a name among words. The faint rule for a chip that can't be picked is keyed on the
 `.unavailable` class (`PlayerChips` sets it from `isDisabled`), never on bare `:disabled`, which a
 read-only mirror's chips also have. A chip lays its children out as flex items with a gap, so a label that mixes words, a name and an asset goes in one `<span>`, or each piece gets the gap. Neither a name nor an asset shows a player colour on a selection:
 a pick is the control's own bright gold, never a player's colour.
@@ -66,7 +67,7 @@ needs. "You" is a plain word, in the text's colour and never the player's own
   asks the same reader, never the screen player (`readerOf(ctx)` outside a component).
 - **A "you" typed into a sentence follows the same rule** (owner, 2026-12-24): where it says whose something is, or
   what the acting player has, lacks, gains, loses or ranks, a copy draws the name. A label over their cards that says
-  whose they are is such a fact, even where they pick from them ("ravi's meeting peer"), while a label on what they
+  whose they are is such a fact, even where they pick from them ("ravi's peer"), while a label on what they
   write or call ("Your message", "Your call"), or one that tells them what to do ("Leverage one of your assets"),
   keeps "you".
 - **It is opt-in.** Records, finished lines, chips, the who-line, chat and the log never pass it.

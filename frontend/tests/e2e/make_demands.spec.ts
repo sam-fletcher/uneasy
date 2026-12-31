@@ -70,21 +70,24 @@ test('attaching: bob picks alices pending plan, gives a motivation, and the dema
 	const { bob } = await H.openPages(browser, f);
 
 	await bob.getByText('Make Demands', { exact: true }).click();
-	const prepare = bob.getByRole('button', { name: 'Prepare Make Demands' });
+	const prepare = bob.getByRole('button', { name: 'Prepare to Make Demands' });
 	await expect(prepare).toBeDisabled();
 
 	// Only plans that could be demanded against are offered: alice's, not bob's own.
-	// Each is an option card, not a native select, so a phone gets the app's own list.
+	// Each is a row of the app's own list, not a native select.
 	await expect(bob.locator('select')).toHaveCount(0);
 	const cards = bob.locator('.option-card');
 	await expect(cards).toHaveCount(1);
-	await expect(cards.first()).toContainText('Seek Answers by alice');
-	await expect(cards.first()).toContainText('Row 5');
+	await expect(cards.first()).toContainText('Seek Answers');
+	await expect(cards.first()).toContainText(/Row\s+5\s*alice/);
+	// Shut, it says what the demand would roll at; open, it shows the piece that explains it.
+	await expect(cards.first()).toContainText('Diff.');
 	expect((await cards.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
 	await expect(cards.first()).toHaveAttribute('aria-pressed', 'false');
 	await cards.first().click();
 	await expect(cards.first()).toHaveAttribute('aria-pressed', 'true');
-	await expect(prepare).toBeDisabled(); // a motivation is required too
+	await expect(cards.first().getByRole('img', { name: /^Difficulty / })).toBeVisible();
+	await expect(prepare).toBeDisabled(); // a reason is required too
 	await bob.getByPlaceholder('Why are you getting involved?').fill('The ledgers are mine.');
 	await expect(prepare).toBeEnabled();
 	await prepare.click();
@@ -1172,4 +1175,33 @@ test('draft: a pick refused on a page that missed the draft’s turn moves the h
 	await expect(pick).toBeDisabled(); // the other player's screen, as a copy
 	await expect(page.getByRole('alert')).toHaveCount(0); // the reason was about a pick the table is past
 	await context.close();
+});
+
+test('the prep list explains each difficulty: the gap says "you" only to the preparer, and a bare 1 says why', async ({
+	browser,
+}) => {
+	const liaison = (preparer_idx: number, row: number) => ({
+		preparer_idx,
+		plan_type: 'clandestinely_liaise',
+		category: 'esteem',
+		row,
+		row_order: 0,
+	});
+	// Power: bob, alice, carol. So bob's liaison has a gap of 1 over alice, and carol's none.
+	const f = { ...(await H.seedTable({ power: [1, 0, 2], plans: [liaison(1, 5), liaison(2, 6)] })) };
+	await H.runScene(f as H.MDFixture, 'alice');
+	const { alice, bob } = await H.openPages(browser, f as H.MDFixture);
+
+	await alice.getByText('Make Demands', { exact: true }).click();
+	const gapped = (page: Page) => page.locator('.difficulty-row', { hasText: 'Row 5' });
+	await gapped(alice).click();
+	await expect(gapped(alice)).toContainText('outranks you');
+	await expect(gapped(alice).locator('.row-note')).toHaveCount(0);
+	// The watcher's copy follows the pick, and names her.
+	await expect(gapped(bob)).toContainText('outranks alice', { timeout: 10_000 });
+	await expect(gapped(bob)).not.toContainText('outranks you');
+
+	const level = alice.locator('.difficulty-row', { hasText: 'Row 6' });
+	await level.click();
+	await expect(level.locator('.row-note')).toBeVisible();
 });

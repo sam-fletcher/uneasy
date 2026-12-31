@@ -7,6 +7,8 @@
 	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { useSavedPrepText } from '#lib/savedText.svelte.js';
 	import type { PlanContext } from '../types';
+	import DifficultyPiece from '../shared/DifficultyPiece.svelte';
+	import { ownRankView } from '#lib/plans/difficulty.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
@@ -21,13 +23,15 @@
 
 	const prepNotes = useSavedPrepText(() => ctx, 'spread_propaganda');
 	let prepBusy = $state(false);
+	// The preparer's own rank, on a copy as on their own form.
+	const view = $derived(ownRankView('spread_propaganda', ctx.currentPlayerID, ctx.rankings));
 	let prepError = $state('');
 
 	async function submitPrep() {
 		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
 		if (readOnly || prepBusy) return;
 		if (!prepNotes.value.trim()) {
-			prepError = 'Preparation notes are required.';
+			prepError = 'Describe your message and methods.';
 			return;
 		}
 		prepBusy = true;
@@ -69,20 +73,21 @@
 <fieldset class="plan-form-fieldset">
 	<div class="plan-form">
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
+		{#if view}<DifficultyPiece {view} players={ctx.players} />{/if}
 		<label class="form-label">
-			Message and Methods
+			<span class="form-label-text">Message and methods</span>
 			<textarea
-				rows={2}
+				rows={3}
 				bind:value={prepNotes.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.NARRATIVE}
-				placeholder="What are you spreading through the realm, and how? Distributing pamphlets? Giving sermons? Feeding talking points to town criers?"
+				placeholder="What’s your message, and how will you spread it? A holy war, from the pulpit? A thieving treasurer, in pamphlets?"
 				required></textarea>
 		</label>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">
 			<button class="action-btn primary" onclick={submitPrep} disabled={prepBusy || !prepNotes.value.trim()}>
-				{prepBusy ? '…' : 'Prepare Spread Propaganda'}
+				{prepBusy ? '…' : 'Prepare to Spread Propaganda'}
 			</button>
 		</div>
 	</div>

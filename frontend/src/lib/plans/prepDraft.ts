@@ -10,10 +10,9 @@
 // That makes a draft public the instant it is sent, so a draft must NEVER carry text
 // that could become a secret. Showing a watcher the words as they are typed is the
 // least important thing their read-only screen does: a nicety, and it must not cost
-// anything else. Spread Rumors is the plan where it would: the rumor can be kept
-// secret, and the box that says so can be ticked after the text is typed, by which
-// time every watcher would already have read it. So its draft carries the target, the
-// secret flag and the holder asset (that a secret exists is public) and never the
+// anything else. Spread Rumors is the plan where it would: its form has a rumor
+// box only under "Now, as a secret", so the words typed there are the secret. So
+// its draft carries the target, the secret flag and the holder asset (that a secret exists is public) and never the
 // rumor's text. The text reaches the table when the plan is prepared, as every plan's
 // notes do. The other plans' drafts still carry their notes, because those are posted
 // to the table in full the moment the plan is prepared.
@@ -28,6 +27,25 @@ export interface SpreadRumorsFormState {
 	targetAssetID: number | null;
 	keepSecret: boolean;
 	secretAssetID: number | null;
+}
+
+/**
+ * What the preparation itself sends. The text and its holder go only under "Now, as a secret":
+ * under "At the roll" the box is not on screen, and words typed earlier (or saved by an older
+ * build's always-shown box) would otherwise be posted to the table with the plan.
+ */
+export function spreadRumorsPrepBody(f: {
+	targetAssetID: number;
+	keepSecret: boolean;
+	secretAssetID: number | null;
+	text: string;
+}) {
+	return {
+		plan_type: 'spread_rumors' as const,
+		target_asset_id: f.targetAssetID,
+		preparation_notes: f.keepSecret ? f.text.trim() : '',
+		secret_asset_id: f.keepSecret ? (f.secretAssetID ?? undefined) : undefined,
+	};
 }
 
 /**

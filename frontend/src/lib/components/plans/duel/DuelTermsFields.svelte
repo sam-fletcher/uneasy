@@ -23,19 +23,19 @@
 	} = $props();
 </script>
 
-<FormField label="Duel of">
+<FormField label="A duel of">
 	<div class="chip-row">
 		<Chip selected={duelType === 'arms'} {theirs} onclick={() => (duelType = 'arms')}>Arms</Chip>
 		<Chip selected={duelType === 'wits'} {theirs} onclick={() => (duelType = 'wits')}>Wits / Trial</Chip>
 	</div>
 </FormField>
 <label class="form-label">
-	Location
+	<span class="form-label-text">Location</span>
 	<textarea
-		rows={2}
+		rows={3}
 		bind:value={place}
 		class="form-textarea"
 		maxlength={TEXT_LIMITS.NARRATIVE}
-		placeholder="Where will the duel take place?"
+		placeholder="Where will the duel take place? A courtyard at dawn, the town square?"
 		required></textarea>
 </label>

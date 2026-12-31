@@ -101,7 +101,7 @@ test('preparation: only the historical problem is asked, and it is required', as
 	await visitTable(alice, g.gameID);
 
 	await alice.getByText('Chronicle Histories', { exact: true }).click();
-	const prepare = alice.getByRole('button', { name: 'Prepare Chronicle Histories' });
+	const prepare = alice.getByRole('button', { name: 'Prepare to Chronicle Histories' });
 	await expect(prepare).toBeVisible();
 	await expect(prepare).toBeDisabled();
 	await expectNoHorizontalScroll(alice);
@@ -113,7 +113,7 @@ test('preparation: only the historical problem is asked, and it is required', as
 	await expectStatus(empty, 400);
 
 	await alice
-		.getByPlaceholder('What problem are you solving?', { exact: false })
+		.getByPlaceholder('What problem are you looking to the past to solve?', { exact: false })
 		.fill('Why was the old treaty broken?');
 	await expect(prepare).toBeEnabled();
 	await prepare.click();

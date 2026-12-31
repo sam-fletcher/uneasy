@@ -67,7 +67,7 @@ same-named rule in its own component first, then here.
 † `LogMark.svelte` lives in `components/`, not `shared/` — the name
 undersells it, since it is reused outside the chat feed.
 
-Plus `plans/shared/` (Buffet, DifficultyPiece (the RANK and DIFFICULTY lines every plan that rolls shows, with the ring and bracket when something moves the difficulty; its player chip is `shared/RankChip.svelte`, the one way to show a player's rank, and the target pickers are `plans/DifficultyList.svelte`: the whole row a button, the chosen row opens to the piece), EndsNote: the one sentence under a submit
+Plus `plans/shared/` (Buffet, DifficultyPiece (the RANK and DIFFICULTY lines every plan that rolls shows, with the ring and bracket when something moves the difficulty; its player chip is `shared/RankChip.svelte`, the one way to show a player's rank, and the target pickers are `plans/DifficultyList.svelte`: the whole row a button, the chosen row opens to the piece), NoRoll (where the piece would be on a preparation form that never rolls), EndsNote: the one sentence under a submit
 that ends a plan or sub-flow; show it only in states where it is true, and CompleteButton: the
 press that completes a plan, with its busy label and error line, so every Complete reads and
 fails the same way) for plan flows and
