@@ -4,7 +4,7 @@
 
    One caller: ChatPanel's Public-Record jump.
 
-   Global (not scoped to a component) because the caller applies the class
+   Global (not scoped to a component) because the caller applies the attribute
    imperatively after a scroll, which Svelte's style scoping
    cannot see.
 
