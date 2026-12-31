@@ -60,7 +60,8 @@ keeps what is on screen. A page painted from its saved copy
 `await leaveWithin(goto(…))` (`lib/boot/leaveWithin`), so that the flag clears
 only afterwards. The wait ends after ten seconds, because a destination whose
 code hangs would otherwise leave the title up with nothing to tap; the page then
-draws what it has.
+draws what it has. Profile counts that as a failed load, so its Retry keeps
+"Loading…".
 
 **The home page** holds itself behind the title when this device was last
 signed in (`lib/boot/signedInMark`), since the installed app opens there and is

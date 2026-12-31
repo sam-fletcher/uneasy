@@ -421,8 +421,9 @@
 			void loadPasskeys();
 			const acct = await withTimeout(getMe());
 			if (!acct) {
-				// Awaited, so the page is still loading until it is left.
-				await leaveWithin(goto(resolve('/')));
+				// Awaited, so the page is still loading until it is left. Given up on, it counts
+				// as a failed load, so a Retry keeps "Loading…" and not the title.
+				if (!(await leaveWithin(goto(resolve('/'))))) loadError = 'Could not load your profile.';
 				return;
 			}
 			applyAccount(acct);

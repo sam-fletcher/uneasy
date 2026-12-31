@@ -583,11 +583,16 @@ async function openRedirectThatHangs(page: Page, path: string) {
 }
 
 test('a redirect from Profile that hangs gives way to its Retry', async ({ page }) => {
-	expectFailedRequest({ status: 401, path: /\/api\/accounts\/me\/tables$/ });
-	expectFailedRequest({ status: 401, path: /\/api\/passkeys$/ });
+	expectFailedRequest({ status: 401, path: /\/api\/accounts\/me\/tables$/, times: 2 });
+	expectFailedRequest({ status: 401, path: /\/api\/passkeys$/, times: 2 });
 	await openRedirectThatHangs(page, '/profile');
 	await page.clock.runFor(LEAVE_MS);
-	await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+	const retry = page.getByRole('button', { name: 'Retry' });
+	await expect(retry).toBeVisible();
+	await expect(title(page)).toBeHidden();
+	// Home's code still hangs, so this waits again, in the words a Retry always has.
+	await retry.click();
+	await expect(page.getByText('Loading…', { exact: true })).toHaveCSS('opacity', '1');
 	await expect(title(page)).toBeHidden();
 });
 

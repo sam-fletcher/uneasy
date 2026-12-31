@@ -6,16 +6,16 @@ describe('leaveWithin', () => {
 	afterEach(() => void vi.useRealTimers());
 
 	it('gives up on a redirect that hangs, and not before LEAVE_MS', async () => {
-		let done = false;
-		void leaveWithin(new Promise(() => {})).then(() => (done = true));
+		let left: boolean | undefined;
+		void leaveWithin(new Promise(() => {})).then((l) => (left = l));
 		await vi.advanceTimersByTimeAsync(LEAVE_MS - 1);
-		expect(done).toBe(false);
+		expect(left).toBeUndefined();
 		await vi.advanceTimersByTimeAsync(1);
-		expect(done).toBe(true);
+		expect(left).toBe(false);
 	});
 
 	it('is over as soon as the page is left, with no timer behind it', async () => {
-		await leaveWithin(Promise.resolve());
+		await expect(leaveWithin(Promise.resolve())).resolves.toBe(true);
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
