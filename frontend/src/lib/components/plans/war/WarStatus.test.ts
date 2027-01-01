@@ -178,8 +178,6 @@ describe('the way in, outside the cost of battle', () => {
 	});
 });
 
-// The game waits on one war at a time (RULINGS, Make War): a younger war that owes its
-// cost of battle waits behind the older one, so its front payer is shown no form.
 // "Still to pay" (owner, 2027-01-01): under the payer's own controls, one line per payer with
 // every opponent they owe, and gone while peace terms are on the table.
 describe('CostOfBattle: "Still to pay"', () => {
@@ -224,6 +222,8 @@ describe('CostOfBattle: "Still to pay"', () => {
 	});
 });
 
+// The game waits on one war at a time (RULINGS, Make War): a younger war that owes its
+// cost of battle waits behind the older one, so its front payer is shown no form.
 describe('CostOfBattle while an older war pays first', () => {
 	const owing = {
 		...active,

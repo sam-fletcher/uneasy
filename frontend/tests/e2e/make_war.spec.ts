@@ -106,6 +106,13 @@ async function expectSides(page: Page | Locator, one: string, two: string) {
 	await expect(page.locator('.war-sides .side[data-side="2"]')).toContainText(two);
 }
 
+/** The parts of a step stand in this order, top to bottom ("The war's screens"). */
+async function expectTopToBottom(parts: Locator[]) {
+	for (const part of parts) await expect(part).toBeVisible();
+	const tops = await Promise.all(parts.map(async (l) => (await l.boundingBox())!.y));
+	expect(tops, 'the parts of the step, top to bottom').toEqual([...tops].sort((a, b) => a - b));
+}
+
 /** The war band at the top of Play, named for the war ("alice’s war on bob"). */
 const warBand = (page: Page, name: string) => page.getByRole('button', { name: new RegExp(name) });
 
@@ -326,15 +333,18 @@ test('cost of battle: owed per opponent, shown in the play area to everyone, and
 	]);
 	// One order for every war step: what can happen, the sides, the casus belli, then your own
 	// controls, and who is still to pay under them.
-	const order = [
+	await expectTopToBottom([
 		pages.carol.getByRole('button', { name: /What can happen/ }),
 		pages.carol.locator('.war-sides'),
 		pages.carol.locator('.quoted-text', { hasText: 'casus belli' }),
 		costForm(pages.carol),
 		pages.carol.getByText('Still to pay'),
-	];
-	const tops = await Promise.all(order.map(async (l) => (await l.boundingBox())!.y));
-	expect(tops, 'the parts of the step, top to bottom').toEqual([...tops].sort((a, b) => a - b));
+	]);
+	// Inside the form, how you pay comes before whom: proposing peace has no opponent.
+	await expectTopToBottom([
+		costForm(pages.carol).getByText('How you pay'),
+		costForm(pages.carol).getByText('Opponent', { exact: true }),
+	]);
 	// The payer is told it is their turn and given the form; the rest are told who.
 	await expect(stepHeading(pages.carol)).toContainText(
 		/^Your\s+move(?:\s+·\s+also\s+.+)?\.\s+Pay\s+the\s+cost\s+of\s+battle$/,
@@ -541,6 +551,14 @@ test('peace: the bar names the voters, a rejection is announced and returns the 
 	await expect(carol.getByRole('button', { name: 'Accept' })).toHaveAttribute('aria-disabled', 'true');
 	await expect(carol.getByRole('button', { name: 'Reject' })).toHaveAttribute('aria-disabled', 'true');
 	await expectFadeSound(carol); // the war-gate takeover again, with the proposal's vote
+	// The same order in the vote: the terms come after who is fighting and why, and before the answer.
+	await expectTopToBottom([
+		alice.getByRole('button', { name: /What can happen/ }),
+		alice.locator('.war-area .war-sides'),
+		alice.locator('.war-area .quoted-text', { hasText: 'casus belli' }),
+		alice.locator('.war-area .terms'),
+		alice.getByRole('button', { name: 'Accept' }),
+	]);
 	const sent: string[] = [];
 	carol.on('request', (r) => {
 		if (r.url().endsWith('/vote-peace')) sent.push(r.url());

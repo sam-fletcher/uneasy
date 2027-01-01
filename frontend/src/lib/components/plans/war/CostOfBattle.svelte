@@ -2,7 +2,7 @@
   The active payer's picker, tied to the same refresh cycle and the `BattleCostForm`
   sub-component, and under it "Still to pay": one line per payer with every opponent they still
   owe, in the order they pay ("The war's screens", owner, 2027-01-01). While an older war pays
-  first, a line says so where the picker would be. A player joining a war pays through
+  first, a player in this war reads a line saying so where the picker would be. A player joining a war pays through
   WarStatus's join, not here: joining and paying are one action. Whose turn it is to pay is the
   open step's heading, drawn by the page, so it is not repeated here.
 -->
