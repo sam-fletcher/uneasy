@@ -94,10 +94,12 @@ scene in quotes at body size, each player's name in their colour, the peers in i
 18px (`<AssetName setPiece>`), the connector ("meets", "faces") a small faint uppercase label,
 and 24px around it. It bends three of a step's rules on purpose (centring, deep gold and the
 18px size), so keep it rare ([Inside a step](../../decisions/screen-anatomy/inside-a-step.md), "A set piece"). It
-carries no difficulty line: the difficulty piece shows that. Make War's declaration and Make
-Introductions' newcomer were considered and dropped (owner, 2026-12-24).
+carries no difficulty line: the difficulty piece shows that. This is one form of set piece. A war's
+two sides, shown with its casus belli, are to be another, as "a mildly artistic way to display
+information" (owner, 2027-01-01), not built yet ([The war's screens](../../decisions/screen-anatomy/the-wars-screens.md)).
+Make Introductions' newcomer was considered and dropped (owner, 2026-12-24).
 
-**A set piece shows in its own step only.** Later steps carry what it settled as plain text in the
+**A pairing shows in its own step only.** Later steps carry what it settled as plain text in the
 finished line of the step that settled it, drawn by `ResolvingCard` (its `finished` snippet): Propose
 Duel's bouts and final roll show "Stakes set: alice's *Ser Ott* faces bob's *Dame Orr*" among the
 finished lines (names through `<PlayerName>` and `<AssetName>`, no set-piece styling).

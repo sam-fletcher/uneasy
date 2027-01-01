@@ -60,4 +60,6 @@ Paths starting `archive/` or `design/`, and a bracketed source such as `[PLANNIN
 - Who a scene waits on, "Nothing to add" and who sees that a player pressed it, sitting out, the buttons to the chat, or ending the scene → [Who the scene waits on (owner, 2026-12-22)](who-the-scene-waits-on.md)
 - Adding a kind of entry to the Laws or Rumors tab, its author line and row, or its Edit button → [Who, when and editing on the record (owner, 2026-12-25)](who-when-and-editing-on-the-record.md)
 - A roll's result: the sheet it lands in, who sees it and when, how the dice fall, or its line in the chat → [The roll's sheet (owner, 2026-12-27)](the-rolls-sheet.md)
+- The order of a war screen's sections, its headings, or how the two sides show → [The war's screens (owner, 2027-01-01)](the-wars-screens.md)
+- Offering peace, the price rows and their tabs, answering an offer, or the picks after a peace → [Peace talks (owner, 2026-12-31)](peace-talks.md)
 - What these rulings left open: a one-line war entry cost, the animation pass → [Still open](still-open.md)
