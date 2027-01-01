@@ -29,5 +29,8 @@ Keep a half-written offer or answer through a reload, as the terms are kept toda
 - Today's page still accepts and refuses through `vote-peace`, which can't accept an offer with prices, and reads the
   `awaiting` field. Delete both, and `waitsOnOlder` in `PeaceFlow.svelte`: no offer can be open behind an older war that owes.
 - A refusal's log line says "refused"; today's button says "Reject".
+- Today's page says what shuts a player out, and the new screens must keep saying it: under "Propose peace"
+  (`war/BattleCostForm.svelte`), with the chip shut for a barred player; above Withdraw (`war/WithdrawPeace.svelte`); and
+  in place of the payment form while spoils are untaken (`waitsOnSpoils`, `war/CostOfBattle.svelte`).
 - The step's label (`peaceVoteLabel`, `frontend/src/lib/war/warGate.ts`) says "vote on the peace proposal" at every step of
   the talks, which is wrong for a proposer writing the final offer.
