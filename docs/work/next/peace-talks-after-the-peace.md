@@ -12,10 +12,17 @@ Built before the offer screens, so that every price works from the day players s
 - **Lift the two refusals** in `mwResolvePrices` (`handler/plan_make_war_terms.go`): leverage, never more than that player
   has unleveraged (checked in the offer, a suggestion and the final offer), and a break with no marginalia named, a blank
   asset included.
+- **Lifting them in `mwResolvePrices` alone is not enough.** Also:
+  - `game.PeacePrice` has no count of assets to leverage, so `CanonicalPrices` and `SamePrices` would store no number and
+    call "leverage 1" and "leverage 3" the same offer.
+  - `mwRefusalBody` reads every price that isn't a gift as a tear: a leverage price would print an empty one.
+  - An unnamed break has no marginalia: `mwRefusalBody` would look up marginalia 0, so refusing it would fail.
+  - `mwPay` reads a price with no marginalia as a gift, so nothing left to a pick may reach it.
 - **Never pick for a player,** even when only one pick looks possible. An owner can add a marginalia in the middle of talks
   (`handler/assets_marginalia.go`), and a gift in the same peace can give the player leveraging another unleveraged asset.
   Either turns "only one outcome" into a real choice, and a rule that assumed it would then fail every accept.
-- **Open question, for the owner:** may a leverage pick use an asset gained in the same peace?
+- **Waits on the owner:** may a leverage pick use an asset gained in the same peace?
+  ([the question](../questions/peace-pick-gained-asset.md))
 - **State:** a table of open picks and a row state for the step, "Pay the price of peace", for everyone with a pick, all at
   once. The picks hold the row after the war has ended, as spoils do (`await_surrender_claim`). They rank above the cost of
   battle in `ComputeRowState` (`handler/row_state.go`) and `rowAdvanceBlockFromReads` (`handler/turn.go`), and until every
