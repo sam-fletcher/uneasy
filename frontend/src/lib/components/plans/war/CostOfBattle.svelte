@@ -24,6 +24,7 @@
 		assets,
 		currentPlayerID,
 		amFullParticipant,
+		waitsOnSpoils = false,
 		settledInPlay = false,
 		onChanged,
 		rereadWar,
@@ -35,6 +36,8 @@
 		assets: Asset[];
 		currentPlayerID: number | null;
 		amFullParticipant: boolean;
+		/** Spoils are still to be taken, in this war or another, so nobody pays. */
+		waitsOnSpoils?: boolean;
 		/** In a war's sheet while the play area is settling this war: leave what is
 		 *  still to pay and the payer's form there. */
 		settledInPlay?: boolean;
@@ -68,8 +71,11 @@
 	// the line under their Join chips (joinClosedLine). The build's call, not the owner's.
 	const inTheWar = $derived(war.participants.some((p) => p.player_id === currentPlayerID));
 	const itsMyCostTurn = $derived(
-		!waitsOnOlder && !peaceOnTable && activePayerID != null && activePayerID === currentPlayerID,
+		!waitsOnSpoils && !waitsOnOlder && !peaceOnTable && activePayerID != null && activePayerID === currentPlayerID,
 	);
+	// A refused or withdrawn proposer can't offer peace in this war again this row (RULINGS, Make War,
+	// owner 2027-01-01; the server refuses, mwPeaceBarred).
+	const peaceBarred = $derived(currentPlayerID != null && war.peace_barred.includes(currentPlayerID));
 
 	// The payer reads "your"; a watcher's copy of their screen names them (design principle 10).
 	const readerID = useReader();
@@ -118,9 +124,14 @@
 </script>
 
 <!-- Why there is nothing to do here. With peace terms on the table the vote says the same
-     of itself (PeaceFlow). -->
-{#if !settledInPlay && war.status === 'active' && war.outstanding_costs.length > 0 && waitsOnOlder && !peaceOnTable && inTheWar}
-	<p class="owed-note">The older war pays its cost of battle first. This war's follows once it is settled.</p>
+     of itself (PeaceFlow). Spoils come before either war's payments, so they are said first, as the
+     server refuses them first (RULINGS, Make War). -->
+{#if !settledInPlay && war.status === 'active' && war.outstanding_costs.length > 0 && (waitsOnSpoils || waitsOnOlder) && !peaceOnTable && inTheWar}
+	<p class="owed-note">
+		{waitsOnSpoils
+			? 'The spoils of war are taken first. The cost of battle follows once they are.'
+			: "The older war pays its cost of battle first. This war's follows once it is settled."}
+	</p>
 {/if}
 
 {#if !settledInPlay && itsMyCostTurn && amFullParticipant && currentPlayerID != null}
@@ -135,6 +146,7 @@
 			marginaliaAssets={myMarginaliaAssets}
 			unleveraged={myUnleveraged}
 			allowPeace
+			{peaceBarred}
 			allowSurrender
 			liveAssetCount={myLiveAssetCount}
 			onSubmit={handleCostSubmit}

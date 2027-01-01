@@ -285,6 +285,7 @@
 		outstanding_costs: [],
 		waits_on_older_war: false,
 		open_proposal: null,
+		peace_barred: [],
 		open_claims: [],
 		join_open: true,
 		short_to_join: [],

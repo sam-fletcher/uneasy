@@ -115,6 +115,7 @@ describe('warStepKey', () => {
 		battle_costs: [],
 		open_claims: [],
 		open_proposal: null,
+		peace_barred: [],
 	};
 	const paid = (payer_id: number, row_number = 4) => ({ payer_id, row_number }) as never;
 	const terms = (votes: { player_id: number; accepted: boolean }[]) => ({ id: 9, votes }) as never;

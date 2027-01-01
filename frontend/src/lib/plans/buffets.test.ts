@@ -103,9 +103,11 @@ describe('Make War', () => {
 		expect(t).toMatch(/each opponent takes one asset of their choice/);
 	});
 
-	it('peace: anything everyone at war agrees to; an outsider who disagrees may pay to join', () => {
+	it('peace: words everyone at war must accept; an outsider who disagrees may pay to join', () => {
 		const t = text(tab(WAR_BUFFET, 'peace'));
-		expect(t).toMatch(/everyone at war agrees/);
+		expect(t).toMatch(/Peace terms are words/);
+		expect(t).toMatch(/everyone at war has to accept them/);
+		expect(t).toMatch(/can’t propose again until the next/);
 		expect(t).toMatch(/not at war who disagrees may pay the cost of battle/);
 	});
 });

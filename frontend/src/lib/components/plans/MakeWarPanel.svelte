@@ -28,7 +28,14 @@
 	import { TABLE_RESYNCED, WAR_EVENTS } from '#lib/sync/ws.js';
 	import { retryOnce } from '#lib/sync/retryOnce.js';
 	import { ApiError, getWarState, type WarStateResponse, type WarParticipantInfo } from '#lib/api/index.js';
-	import { warCanExist, warIsLater, choosesElsewhere, warOnScreen, warPanelHidden } from '#lib/war/warGate.js';
+	import {
+		warCanExist,
+		warIsLater,
+		choosesElsewhere,
+		warOnScreen,
+		warPanelHidden,
+		spoilsUntaken,
+	} from '#lib/war/warGate.js';
 	import { useSettledInPlay } from './war/sheetContext';
 	import { useHandOffIdle, useLandRead } from '#lib/sync/handOffContext.js';
 	import { inSendOrder } from '#lib/sync/handOff.js';
@@ -265,6 +272,8 @@
 	const amFullParticipant = $derived(myPart != null && !amSurrendered);
 
 	const proposal = $derived(war?.open_proposal ?? null);
+	// Spoils in any war hold every war's payments: this war's own read, and the page's list of the rest.
+	const waitsOnSpoils = $derived(spoilsUntaken([...(war ? [war] : []), ...(ctx.wars ?? [])]));
 	const myClaims = $derived(war?.open_claims.filter((c) => c.claimant_id === currentPlayerID) ?? []);
 
 	const revealParticipants = $derived(
@@ -402,6 +411,7 @@
 			{#if war}
 				<CostOfBattle
 					{war}
+					{waitsOnSpoils}
 					planID={plan.id}
 					{players}
 					{assets}
@@ -421,6 +431,7 @@
 					{currentPlayerID}
 					{amParticipant}
 					begun={plan.row_number != null}
+					{waitsOnSpoils}
 					settledInPlay={pointToPlay}
 					onChanged={moved}
 					{rereadWar}
@@ -448,6 +459,7 @@
 						{assets}
 						currentPlayerID={viewerID}
 						begun={plan.row_number != null}
+						{waitsOnSpoils}
 						onChanged={moved}
 						{rereadWar}
 						setError={setOwnError}

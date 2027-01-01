@@ -58,6 +58,7 @@ const war = (participants: ReturnType<typeof part>[], over: Partial<WarStateResp
 		outstanding_costs: [],
 		waits_on_older_war: false,
 		open_proposal: null,
+		peace_barred: [],
 		open_claims: [],
 		join_open: true,
 		next_join_row: 6,
@@ -146,6 +147,16 @@ describe('the line when a war under way cannot be joined now', () => {
 		const line = joinClosedLine(war([part(1, 1), part(2, 2)], { join_open: false, next_join_row: 5, current_row: 5 }));
 		expect(line).toContain('once what comes first this row is settled');
 		expect(line).not.toContain('start of row');
+	});
+
+	it('says the spoils are taken first, ahead of an older war’s payments', () => {
+		const shut = { join_open: false, next_join_row: 5, current_row: 5, waits_on_older_war: true };
+		expect(joinClosedLine(war([part(1, 1), part(2, 2)], shut), true)).toContain(
+			'You can join once the spoils of war are taken',
+		);
+		// A war that owes nothing this row is joined on a later one, spoils or no.
+		const later = { join_open: false, next_join_row: 6, current_row: 5 };
+		expect(joinClosedLine(war([part(1, 1), part(2, 2)], later), true)).toContain('start of row 6');
 	});
 
 	it('says the older war is settled first when this war waits on it this row', () => {

@@ -1041,6 +1041,8 @@ export interface WarStateResponse {
 	 *  in it is owed a payment or may propose peace yet. */
 	waits_on_older_war: boolean;
 	open_proposal: WarPeaceProposalInfo | null;
+	/** Who can't offer peace in this war again this row: refused, or withdrew. */
+	peace_barred: number[];
 	open_claims: WarSurrenderClaimInfo[];
 	/** A player outside the war can join it now: its cost of battle is being paid
 	 *  this row, an open peace proposal included, and no older war still owes its

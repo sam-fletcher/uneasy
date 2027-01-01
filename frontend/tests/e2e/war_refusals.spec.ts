@@ -235,6 +235,21 @@ test('peace terms whose answer was lost are not offered again in a later form', 
 		accepted: false,
 	});
 	await expect(stepHeading(carol)).toContainText('Pay the cost of battle');
+
+	// Refused, carol can't offer again this row (RULINGS, Make War): the later form is the next row's.
+	const paidWith = new Map<number, number>();
+	for (;;) {
+		const due = (await War.warState(g)).outstanding_costs[0];
+		if (!due) break;
+		const who = (['alice', 'bob', 'carol'] as const).find((n) => g.ids[n] === due.payer_id)!;
+		const used = paidWith.get(due.payer_id) ?? 0;
+		paidWith.set(due.payer_id, used + 1);
+		const against = (['alice', 'bob', 'carol'] as const).find((n) => g.ids[n] === due.opponent_id)!;
+		await payBreak(g, who, against, `${who}'s ${['holding', 'resource'][used]}`);
+	}
+	// The row's payments have to be on screen before the record moves, or the page can be left on the old row.
+	await expect(stepHeading(carol)).not.toContainText('Pay the cost of battle');
+	await War.advanceTo(g, 6);
 	await form.getByRole('button', { name: 'Propose peace' }).click();
 	await expect(box).toHaveValue('');
 });
@@ -383,7 +398,9 @@ test('a Withdraw that a rejection beat leaves no refusal under the next terms', 
 	await (await reread).finished();
 	await afterTwoFrames(bob);
 
-	await post(g, 'bob', 'propose-peace', { terms: 'The new border.' });
-	await expect(bob.getByRole('button', { name: 'Withdraw' })).toBeVisible();
+	// Bob was refused, so he pays his cost (RULINGS, Make War), and the next terms are alice's.
+	await payBreak(g, 'bob', 'alice', "bob's holding");
+	await post(g, 'alice', 'propose-peace', { terms: 'The new border.' });
+	await expect(bob.getByRole('button', { name: 'Accept' })).toBeVisible();
 	await expect(bob.getByText('proposal is already resolved')).toHaveCount(0);
 });

@@ -36,6 +36,7 @@
 		assets = [],
 		currentPlayerID = null,
 		begun,
+		waitsOnSpoils = false,
 		onChanged,
 		rereadWar,
 		setError,
@@ -49,6 +50,8 @@
 		currentPlayerID?: number | null;
 		/** The war has a row: its delay vote is over, so it is joined only in the cost of battle. */
 		begun: boolean;
+		/** Spoils are still to be taken, in this war or another: the join line says so. */
+		waitsOnSpoils?: boolean;
 		onChanged: () => Promise<void> | void;
 		/** Reads the war and the assets again, after a move refused for what was sent (a 400). */
 		rereadWar: () => void;
@@ -154,7 +157,7 @@
 		{/each}
 	</div>
 	{#if joinClosed}
-		<p class="join-cost">{joinClosedLine(war)}</p>
+		<p class="join-cost">{joinClosedLine(war, waitsOnSpoils)}</p>
 		{#if settledOut}
 			<p class="join-cost">You’re staying out of this war. You can still join while it lasts.</p>
 		{/if}
