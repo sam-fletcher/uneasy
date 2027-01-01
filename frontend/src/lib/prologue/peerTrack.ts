@@ -39,8 +39,7 @@ export function writesPeerMarginalia(suit: string, outcome: SlotOutcome): boolea
 }
 
 /** The padlock line under the chips: only the claimer sees the track until the open round ends. A
- *  made peer's marginalia shows at once, because sealing it is a later item
- *  (`prologue-seal-serving-marginalia`). */
+ *  made peer's marginalia is not sealed with it, and shows at once (owner, 2026-12-31). */
 export function padlockLine(round: number, made: boolean): string {
 	const sealed = `Only you see the track until round ${round} ends.`;
 	return made ? `${sealed} The marginalia shows at once.` : sealed;

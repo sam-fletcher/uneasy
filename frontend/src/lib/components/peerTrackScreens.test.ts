@@ -95,7 +95,7 @@ describe('the padlock line', () => {
 		expect(out).not.toContain('The marginalia shows at once');
 	});
 
-	it('on a make adds that the marginalia shows at once (it is not sealed yet)', () => {
+	it('on a make adds that the marginalia shows at once (it is not sealed with the track)', () => {
 		expect(text(html(PeerTrackPick, made))).toContain(
 			'Only you see the track until round 2 ends. The marginalia shows at once.',
 		);

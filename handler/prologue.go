@@ -1185,8 +1185,8 @@ func makeCardAsset(
 	)
 	EmitAssetCreated(ctx, q, manager, gameID, asset, nil, nil)
 	// A made peer's serving marginalia is its first, so position 1, and its line follows the claim's
-	// line for the asset. It shows at once, like any other marginalia (sealing it with the track is
-	// a later item). The claim writes it itself, so the room kept on card assets does not apply
+	// line for the asset. It shows at once, like any other marginalia, and is not sealed with the
+	// track (owner, 2026-12-31). The claim writes it itself, so the room kept on card assets does not apply
 	// (game.PlayerMarginaliaCap), but it counts toward the asset's four.
 	if slot.PeerNote != "" {
 		m, err := q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{
