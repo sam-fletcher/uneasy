@@ -17,9 +17,9 @@
 
 **Log marks**
 
-- **A mark never encodes outcome, severity or magnitude;** other channels do that. One mark per family, drawn in one file. A new mark needs owner sign-off. [LOG_MARKS]
+- **A mark never encodes outcome, severity or magnitude;** other channels do that. One mark per family, drawn in one file. A new mark needs owner sign-off. [LOG_MARKS] *Except (owner, 2026-12-31):* the colour of the mark on an asset taken, destroyed or leveraged and on a torn note ([Chat and the action log](chat-and-the-action-log.md)).
 - **"bob joined the table" wears the joiner's own shape in their colour (owner, 2026-12-24).** The line is about a player, so the player's shape is its noun, as an asset line wears its asset's type icon. It needs no new drawing, and it introduces each player's shape as they arrive. Before, it borrowed the scene's quotation marks.
-- **A family gets a second mark only for a categorically hostile verb,** and it's a different object, not a damaged first one. A crack is invisible at 16px. [LOG_MARKS]
+- **A family gets a second mark only for a categorically hostile verb,** and it's a different object, not a damaged first one. A crack is invisible at 16px. [LOG_MARKS] Since 2026-12-31 only the torn sheet is one: the asset family's hostile verbs wear the type icon in a colour.
 - **Marks are 16px and centred on the row, by owner ruling.** Baseline alignment adds 1.5px per row. Don't redraw the tear, die or podium without reading the silhouette constraints. [LOG_MARKS]
 - **Detail goes where there's room.** Check a shape's smallest size before assigning it; that's why chat and rumor swapped shapes. [CHAT_VISUAL_HIERARCHY S5]
 

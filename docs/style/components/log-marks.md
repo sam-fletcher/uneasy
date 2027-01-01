@@ -1,7 +1,7 @@
 # Log marks
 
-`LogMark.svelte` (`frontend/src/lib/components/`) holds 18 house SVG marks —
-13 for the chat log, one per system-post family, plus five requested by name
+`LogMark.svelte` (`frontend/src/lib/components/`) holds 17 house SVG marks —
+12 for the chat log, one per system-post family, plus five requested by name
 and never reached through `markForCode`: `chat` (rule 5), `clock` (the waiting
 glyph), `war` (the barbute), `written` (the pencil for words a player wrote) and
 `place` (the map pin) — retiring the old Unicode
@@ -45,6 +45,9 @@ wrap to two lines).
 2. The mark never encodes outcome, severity or magnitude. Severity is the
    gold rule, identity is the player's colour, objects are italic; the mark is
    only the *noun* — which part of the game the line belongs to.
+   **One exception (owner, 2026-12-31): the colour of four lines' marks**, below ("Marks that
+   cost a player something"). The drawings still name only the noun, and every other line's mark
+   keeps this rule.
 3. Never bake a mark into a body string. Bodies are prose owned by the
    log-markup renderer; the mark slot is the mark slot. (The Go guard test
    enforces this — it caught the scales headline and the crown emoji.)
@@ -57,7 +60,7 @@ wrap to two lines).
    marks live" has one answer. A new mark still needs owner sign-off; this
    one got it 2026-07-25. **Three borrowed marks are not drawn here.** Each is
    what the app already shows for that thing, so the set keeps no drawing of its own:
-   - an asset's routine lines wear its type icon, `AssetTypeIcon` (owner ruling
+   - an asset's lines wear its type icon, `AssetTypeIcon` (owner ruling
      2026-12-08, which retired the crest that nothing else drew; "Asset lines", below);
    - a claim's "No other asset" line wears `NoAssetGlyph`, the dash for a slot
      with no asset (owner ruling 2026-12-09; `markForCode` says `no_asset`);
@@ -87,28 +90,39 @@ the roster lacks leaves the slot empty, as an asset line does.
 
 **Asset lines.** An asset line's noun is the asset itself, so its mark is the
 asset's type icon, the one the asset pickers and the help already draw:
-`created` and `renamed` wear the asset's type (looked up from the asset the line
-names; a line whose asset the client does not hold keeps an empty slot, never a
-crest); `main_character` wears the peer icon, since a main character is always a
-peer, and so do `arrival.scheduled` and `arrival.arrived` (a delayed newcomer, on the road or at
-court), since a newcomer is too; `refreshed` wears the die (`roll`), faint like every log mark, never orange.
+`created`, `renamed`, `taken`, `destroyed` and `leveraged` wear the asset's type (looked up from
+the asset the line names, destroyed assets included; a line whose asset the client does not hold
+keeps an empty slot, never a crest); `main_character` wears the peer icon, since a main character
+is always a peer, and so do `arrival.scheduled` and `arrival.arrived` (a delayed newcomer, on the road
+or at court), since a newcomer is too; `refreshed` wears the die (`roll`), faint like every log mark,
+never orange.
 The icon inherits the slot's ink, not its own `--color-text`, so on an important
-line it takes the accent gold, like every mark in the slot.
+line it takes the accent gold, like every mark in the slot, unless it has a meaning colour (next).
 Propose Duel's finished "Stakes set" line wears the peer icon in the same slot,
 since both duellers are peers. The plan page's Refresh heading takes the die
 before its word, in the heading's own gold, so the action, the leveraged card's
 die and the log's line share one mark.
 
-**Hostile-verb amendment.** Verb class has no channel of its own, and tearing
-isn't a *severity* of writing — it's a different act on the same noun. So a
-family carries a *second* mark when it contains a categorically hostile verb.
-Exactly two qualify: `marginalia` (`torn` → torn sheet) and `asset`
-(`taken`/`destroyed`/`leveraged` → crossed swords; a forced leverage is
-`leveraged` too, so it never takes the die). The hostile mark is a
-different object, not a damaged one — at 16px a crack or a nick is invisible.
-**Except inside a Prologue claim** (owner, 2026-12-27): a take there wears the asset's type icon
-and says "Took", as the swords took the type's place and neither the picture nor its meaning was
-clear. Whether they stay elsewhere is [an open question](../../work/questions/crossed-swords-elsewhere.md).
+**Marks that cost a player something** (owner, 2026-12-31: "Icons and torn sheet. Blue taken,
+orange leveraged, red destroyed, red torn sheet; words stay as they are"). Four lines colour
+their mark, and only the mark (`toneForCode`):
+
+| line | mark | colour |
+|---|---|---|
+| `asset.taken` | the asset's type icon | blue (`--color-highlight`) |
+| `asset.destroyed` | the asset's type icon | red (`--color-danger`) |
+| `asset.leveraged` | the asset's type icon | orange (`--color-leveraged`) |
+| `marginalia.torn` | the torn sheet | red (`--color-danger`) |
+
+The colour holds on an important line too, as war's barbute and the demand's hand do (the
+coordinator's proposal, which the owner read before choosing and didn't object to). The
+words say what happened, so a colour-blind player loses nothing but the quick scan. A take inside
+a Prologue claim is coloured by the claim's own rules ([The Prologue's chat](../../decisions/the-prologues-chat.md)), and a
+torn sheet outside the log takes the colour of wherever it is drawn. A plan's or phase's own
+line keeps its own mark, uncoloured, even when it tells of a take or a break; which of them also
+post a coloured line is in DECISIONS, "Chat and the action log".
+The torn sheet is a different object from the sheet, not a damaged one: at 16px a crack or a
+nick is invisible.
 
 **Borrowing a mark outside the log** is rule 5 working as intended, not an
 exception to it: the prologue closing stage's "Shore up at-risk assets" row
