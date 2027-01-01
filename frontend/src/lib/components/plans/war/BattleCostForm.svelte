@@ -55,6 +55,8 @@
 		/** Current player's unleveraged assets — candidates for leverage_two. */
 		unleveraged: Asset[];
 		allowPeace: boolean;
+		/** The payer was refused, or withdrew, in this war this row: Propose peace is shut. */
+		peaceBarred?: boolean;
 		allowSurrender: boolean;
 		/** Cost mode: how many live (not destroyed) assets the payer owns. Left out in entry
 		 *  mode, where a joiner's payments never carry a surrender. */
@@ -80,6 +82,7 @@
 		marginaliaAssets,
 		unleveraged,
 		allowPeace,
+		peaceBarred = false,
 		allowSurrender,
 		liveAssetCount,
 		submitLabel,
@@ -108,7 +111,7 @@
 	});
 
 	const submittable = $derived.by(() => {
-		if (kind === 'propose_peace') return peaceTerms.value.trim().length > 0;
+		if (kind === 'propose_peace') return !peaceBarred && peaceTerms.value.trim().length > 0;
 		if (opponentID == null) return false;
 		if (kind === 'break_asset') return marginaliaID != null;
 		return leverageIDs.length === 2;
@@ -213,19 +216,32 @@
 		<Chip selected={kind === 'break_asset'} onclick={() => setKind('break_asset')}>Break an asset</Chip>
 		<Chip selected={kind === 'leverage_two'} onclick={() => setKind('leverage_two')}>Leverage two</Chip>
 		{#if allowPeace}
-			<Chip selected={kind === 'propose_peace'} onclick={() => setKind('propose_peace')}>Propose peace</Chip>
+			<Chip selected={kind === 'propose_peace'} disabled={peaceBarred} onclick={() => setKind('propose_peace')}>
+				Propose peace
+			</Chip>
 		{/if}
 	</div>
-	<!-- What the pick means, under it: the same two steps as joining a war. -->
-	<p class="pay-note">
-		{#if kind === 'break_asset'}
-			Tear one of your marginalia.
-		{:else if kind === 'leverage_two'}
-			Leverage two of your un-leveraged assets.
-		{:else}
-			Open a vote on terms. If it doesn't pass unanimously you'll still need to pay using one of the options above.
-		{/if}
-	</p>
+	<!-- What the pick means, under it: the same two steps as joining a war. A barred payer left on Propose
+	     peace reads only that they are barred, not what offering would do. -->
+	{#if kind !== 'propose_peace' || !peaceBarred}
+		<p class="pay-note">
+			{#if kind === 'break_asset'}
+				Tear one of your marginalia.
+			{:else if kind === 'leverage_two'}
+				Leverage two of your un-leveraged assets.
+			{:else}
+				<!-- A refusal or a withdrawal costs the row and the next offer (RULINGS, Make War, owner 2027-01-01). -->
+				Open a vote on terms. If anyone refuses them, or {asYou ? 'you withdraw' : `${payerName} withdraws`} them,
+				{asYou ? 'you still pay' : `${payerName} still pays`} this row by one of the options above, and can't propose peace
+				in this war again until the next row.
+			{/if}
+		</p>
+	{/if}
+	{#if allowPeace && peaceBarred}
+		<p class="pay-note">
+			{asYou ? 'You' : payerName} can't propose peace in this war again until the next row.
+		</p>
+	{/if}
 </FormField>
 
 <!-- How before whom: proposing peace has no opponent ("The war's screens", owner, 2027-01-01),

@@ -168,13 +168,15 @@ export function warGateActive(rowState: RowState | null | undefined): boolean {
 
 /**
  * The Make War plans whose panels the play area must show while a war gate is
- * open — one per war that owes something now: the older war's cost, and each open claim.
+ * open — one per war that owes something now: the older war's cost, or each open claim.
+ * While spoils are untaken no war takes a payment (RULINGS, Make War; the server refuses,
+ * mwRefuseWhileSpoilsUntaken), so once the list shows a claim, only the wars with one are the step.
  *
  * Driven off the war state rather than `rowState.war_id` alone: the row state
  * carries no war id at all for await_surrender_claim, and several wars can have a
- * surrender claim open. A cost of battle is owed by one war at a time, the older
- * (a younger war that owes waits behind it and is not surfaced), but every open
- * claim is.
+ * surrender claim open (a game from before spoils held every payment). A cost of
+ * battle is owed by one war at a time, the older (a younger war that owes waits
+ * behind it and is not surfaced), but every open claim is.
  *
  * Returns [] when no gate is open, and also while `wars` is still in flight —
  * the caller then renders its normal play area, which is already gated and
@@ -182,6 +184,9 @@ export function warGateActive(rowState: RowState | null | undefined): boolean {
  */
 export function warGatePlans(rowState: RowState | null | undefined, wars: WarStateResponse[], plans: Plan[]): Plan[] {
 	if (!warGateActive(rowState)) return [];
+	// Narrowed to the claims only once the list has heard of one: a list that is behind (its reads
+	// failing) would otherwise leave the claimant an empty play area.
+	const spoils = rowState?.kind === 'await_surrender_claim' && wars.some((w) => w.open_claims.length > 0);
 	const out: Plan[] = [];
 	for (const w of wars) {
 		// An ended war owes no cost of battle, but a surrender that emptied a
@@ -189,7 +194,7 @@ export function warGatePlans(rowState: RowState | null | undefined, wars: WarSta
 		// claims still gate the row. The server lists such a war (and only
 		// while a claim is open) precisely so this can surface it.
 		// A war waiting behind an older one owes nothing yet (owesNow).
-		if (!owesNow(w) && w.open_claims.length === 0) continue;
+		if (w.open_claims.length === 0 && (spoils || !owesNow(w))) continue;
 		const plan = plans.find((p) => p.id === w.origin_plan_id);
 		// Never the same plan twice, whatever `wars` holds: the caller keys its
 		// {#each} on the plan id (see dedupeWars for what a repeat costs).

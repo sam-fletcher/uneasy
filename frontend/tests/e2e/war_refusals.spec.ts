@@ -1,4 +1,4 @@
-import { test, expect, request as pwRequest, type Page, type Response } from './fixtures';
+import { test, expect, expectFailedRequest, request as pwRequest, type Page, type Response } from './fixtures';
 import { E2E } from './baseUrl';
 import {
 	afterTwoFrames,
@@ -235,6 +235,21 @@ test('peace terms whose answer was lost are not offered again in a later form', 
 		accepted: false,
 	});
 	await expect(stepHeading(carol)).toContainText('Pay the cost of battle');
+
+	// Refused, carol can't offer again this row (RULINGS, Make War): the later form is the next row's.
+	const paidWith = new Map<number, number>();
+	for (;;) {
+		const due = (await War.warState(g)).outstanding_costs[0];
+		if (!due) break;
+		const who = (['alice', 'bob', 'carol'] as const).find((n) => g.ids[n] === due.payer_id)!;
+		const used = paidWith.get(due.payer_id) ?? 0;
+		paidWith.set(due.payer_id, used + 1);
+		const against = (['alice', 'bob', 'carol'] as const).find((n) => g.ids[n] === due.opponent_id)!;
+		await payBreak(g, who, against, `${who}'s ${['holding', 'resource'][used]}`);
+	}
+	// The row's payments have to be on screen before the record moves, or the page can be left on the old row.
+	await expect(stepHeading(carol)).not.toContainText('Pay the cost of battle');
+	await War.advanceTo(g, 6);
 	await form.getByRole('button', { name: 'Propose peace' }).click();
 	await expect(box).toHaveValue('');
 });
@@ -383,7 +398,30 @@ test('a Withdraw that a rejection beat leaves no refusal under the next terms', 
 	await (await reread).finished();
 	await afterTwoFrames(bob);
 
-	await post(g, 'bob', 'propose-peace', { terms: 'The new border.' });
-	await expect(bob.getByRole('button', { name: 'Withdraw' })).toBeVisible();
+	// Bob was refused, so he pays his cost (RULINGS, Make War), and the next terms are alice's.
+	await payBreak(g, 'bob', 'alice', "bob's holding");
+	await post(g, 'alice', 'propose-peace', { terms: 'The new border.' });
+	await expect(bob.getByRole('button', { name: 'Accept' })).toBeVisible();
 	await expect(bob.getByText('proposal is already resolved')).toHaveCount(0);
+});
+
+// A page that missed its own player's offer and its refusal: the refusal of the second bars the form where
+// it stands, with Propose peace still picked.
+test('peace: a pick that turns out to be barred has a dead button and says only that', async ({ browser }) => {
+	const g = await game(browser);
+	await War.warAtCostRow(g, { faces: { alice: 2, bob: 3 } }); // bob pays first
+	const bob = await pageFor(g, 'bob');
+	await costForm(bob).getByRole('button', { name: 'Propose peace' }).click();
+	await bob.getByPlaceholder('Describe the terms you propose…').fill('The new border.');
+	const send = bob.getByRole('button', { name: 'Propose peace' }).last();
+	await expect(send).toBeEnabled();
+
+	await post(g, 'bob', 'propose-peace', { terms: 'The old border.' });
+	await post(g, 'alice', 'vote-peace', { proposal_id: (await War.warState(g)).open_proposal!.id, accepted: false });
+
+	expectFailedRequest({ status: 409, path: /\/api\/plans\/\d+\/propose-peace$/ });
+	await send.click();
+	await expect(costForm(bob)).toContainText("can't propose peace in this war again until the next row.");
+	await expect(send).toBeDisabled();
+	await expect(costForm(bob)).not.toContainText('Open a vote on terms');
 });

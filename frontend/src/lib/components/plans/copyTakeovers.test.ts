@@ -290,6 +290,7 @@ const owing = {
 	outstanding_costs: [{ payer_id: A, opponent_id: C }],
 	open_claims: [],
 	open_proposal: null,
+	peace_barred: [],
 	join_open: true,
 	short_to_join: [],
 	next_join_row: 6,

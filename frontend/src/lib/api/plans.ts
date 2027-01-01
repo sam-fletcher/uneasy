@@ -1041,6 +1041,8 @@ export interface WarStateResponse {
 	 *  in it is owed a payment or may propose peace yet. */
 	waits_on_older_war: boolean;
 	open_proposal: WarPeaceProposalInfo | null;
+	/** Who can't offer peace in this war again this row: refused, or withdrew. */
+	peace_barred: number[];
 	open_claims: WarSurrenderClaimInfo[];
 	/** A player outside the war can join it now: its cost of battle is being paid
 	 *  this row, an open peace proposal included, and no older war still owes its
@@ -1139,8 +1141,9 @@ export function proposePeace(planID: number, terms: string): Promise<PlanEcho> {
 	});
 }
 
-/** Make War — vote on an open peace proposal. A single 'reject' closes it;
- * unanimous accepts end the war. */
+/** Make War — accept or refuse the peace offer that stands, from a screen that shows no
+ * prices: the server refuses an accept of an offer that has any. A single refusal ends
+ * the talks; everyone accepting ends the war. */
 export function votePeace(planID: number, proposalID: number, accepted: boolean): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/vote-peace`, {
 		method: 'POST',

@@ -61,6 +61,7 @@ const active = {
 	ended_at_row: null,
 	open_claims: [],
 	join_open: true,
+	peace_barred: [],
 } as unknown as WarStateResponse;
 const between = { ...active, join_open: false } as unknown as WarStateResponse;
 
@@ -219,6 +220,56 @@ describe('CostOfBattle: "Still to pay"', () => {
 		});
 		expect(body).not.toContain('Still to pay');
 		expect(body).not.toContain('owed-line');
+	});
+});
+
+// A payment waits while any spoils are untaken, and a refused or withdrawn proposer can't offer
+// peace again this row (RULINGS, Make War).
+describe('CostOfBattle: what shuts the payer out', () => {
+	const owing = {
+		...active,
+		join_open: false,
+		outstanding_costs: [{ payer_id: 1, opponent_id: 2 }],
+	} as unknown as WarStateResponse;
+	const said = (html: string) =>
+		html
+			.replace(/<!--[\s\S]*?-->/g, '')
+			.replace(/<[^>]+>/g, '')
+			.replace(/\s+/g, ' ');
+	const draw = (war: WarStateResponse, over: Record<string, unknown> = {}) =>
+		render(CostOfBattle, {
+			context: screenContext(1),
+			props: {
+				war,
+				planID: 1,
+				players,
+				assets: [],
+				currentPlayerID: 1,
+				amFullParticipant: true,
+				onChanged: noop,
+				rereadWar: noop,
+				setError: noop,
+				...over,
+			},
+		}).body;
+	const peaceChip = (body: string) => /<button[^>]*>(?:<!--[^>]*-->|\s)*Propose peace/.exec(body)?.[0] ?? '';
+
+	it('shows no form, and says why, while spoils are untaken', () => {
+		const body = draw(owing, { waitsOnSpoils: true });
+		expect(body).not.toContain('Your cost of battle');
+		expect(said(body)).toContain('The spoils of war are taken first.');
+		expect(said(body)).toContain('Still to pay');
+	});
+
+	it('shuts Propose peace to a barred payer, and says until when', () => {
+		const free = draw(owing);
+		expect(peaceChip(free)).not.toBe('');
+		expect(peaceChip(free)).not.toContain('disabled');
+		expect(said(free)).not.toContain('propose peace in this war again');
+
+		const barred = draw({ ...owing, peace_barred: [1] } as unknown as WarStateResponse);
+		expect(peaceChip(barred)).toContain('disabled');
+		expect(said(barred)).toContain("You can't propose peace in this war again until the next row.");
 	});
 });
 

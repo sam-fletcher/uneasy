@@ -103,7 +103,15 @@ export function joinOpponents(war: WarStateResponse, side: 1 | 2): number[] {
  * anatomy", Out-of-turn actions; RULINGS, Make War). `next_join_row` comes from the
  * server, the same row its refusal names.
  */
-export function joinClosedLine(war: WarStateResponse): string {
+export function joinClosedLine(war: WarStateResponse, waitsOnSpoils = false): string {
+	// Spoils in any war hold every payment, a join's too, and are said first, as the server refuses
+	// them first (RULINGS, Make War).
+	if (waitsOnSpoils && war.next_join_row != null && war.next_join_row <= war.current_row) {
+		return (
+			'You can join once the spoils of war are taken, while the cost of battle is still being paid. ' +
+			'Joining then is that row’s cost: one payment against each opponent.'
+		);
+	}
 	// With two wars on a row, each is joined only in its own turn to pay (RULINGS, Make War, owner
 	// 2027-01-01). The server refuses the same way (handler/plan_make_war_join.go).
 	if (war.waits_on_older_war && war.next_join_row != null && war.next_join_row <= war.current_row) {
@@ -113,8 +121,8 @@ export function joinClosedLine(war: WarStateResponse): string {
 		);
 	}
 	if (war.next_join_row != null && war.next_join_row <= war.current_row) {
-		// Its cost is being paid this row, but something comes first (a roll, a vote or a
-		// surrender claim): the same step, shut for the moment.
+		// Its cost is being paid this row, but something comes first (a roll or a vote):
+		// the same step, shut for the moment.
 		return (
 			'You can join once what comes first this row is settled, while the cost of battle is still being paid. ' +
 			'Joining then is that row’s cost: one payment against each opponent.'

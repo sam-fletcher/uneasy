@@ -615,6 +615,7 @@
 		plans,
 		wars,
 		warsReadAhead,
+		rowKind: rowState?.kind,
 		assets,
 		players,
 		rankings,

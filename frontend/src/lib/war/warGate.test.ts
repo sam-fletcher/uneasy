@@ -84,6 +84,20 @@ describe('warGatePlans', () => {
 		expect(out.map((p) => p.id)).toEqual([7]);
 	});
 
+	// Spoils come before every war's payments (RULINGS, Make War), so a war that owes is not
+	// the step while another's spoils are untaken, and its panel must not stack under them.
+	it('while spoils are untaken, takes over with the wars that have a claim alone', () => {
+		const claims = [{ id: 1, surrendered_id: 1, claimant_id: 2 }];
+		const wars = [war(7, { status: 'ended', open_claims: claims }), war(8, { outstanding_costs: owes })];
+		const out = warGatePlans(rs('await_surrender_claim'), wars, [plan(7), plan(8)]);
+		expect(out.map((p) => p.id)).toEqual([7]);
+	});
+
+	it('a list that hasn’t heard of the claim yet doesn’t empty the play area', () => {
+		const out = warGatePlans(rs('await_surrender_claim'), [war(7, { outstanding_costs: owes })], [plan(7)]);
+		expect(out.map((p) => p.id)).toEqual([7]);
+	});
+
 	it('skips a war with nothing outstanding, and an ended war that owes a cost', () => {
 		const wars = [war(7), war(8, { status: 'ended', outstanding_costs: owes }), war(9, { outstanding_costs: owes })];
 		const out = warGatePlans(rs('await_battle_cost'), wars, [plan(7), plan(8), plan(9)]);

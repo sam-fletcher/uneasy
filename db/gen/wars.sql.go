@@ -15,7 +15,7 @@ const acceptPeaceProposal = `-- name: AcceptPeaceProposal :one
 UPDATE war_peace_proposals
 SET status = 'accepted', resolved_at = now(), rev = nextval('laws_rumors_rev_seq')
 WHERE id = $1 AND status = 'open'
-RETURNING id, war_id, proposer_id, terms, status, created_at, resolved_at, rev
+RETURNING id, war_id, proposer_id, terms, status, created_at, resolved_at, rev, step, row_number, prices, final_terms, final_prices
 `
 
 // The proposal becomes a treaty (migration 061). It draws a rev from the laws
@@ -34,6 +34,11 @@ func (q *Queries) AcceptPeaceProposal(ctx context.Context, id int64) (WarPeacePr
 		&i.CreatedAt,
 		&i.ResolvedAt,
 		&i.Rev,
+		&i.Step,
+		&i.RowNumber,
+		&i.Prices,
+		&i.FinalTerms,
+		&i.FinalPrices,
 	)
 	return i, err
 }
@@ -60,6 +65,28 @@ func (q *Queries) AddWarParticipant(ctx context.Context, arg AddWarParticipantPa
 		arg.Side,
 		arg.JoinedAtRow,
 	)
+	return err
+}
+
+const closePeaceProposal = `-- name: ClosePeaceProposal :exec
+UPDATE war_peace_proposals
+SET status = 'rejected', resolved_at = now(),
+    row_number = COALESCE(row_number, $1::SMALLINT)
+WHERE id = $2
+`
+
+type ClosePeaceProposalParams struct {
+	RowNumber int16 `db:"row_number" json:"row_number"`
+	ID        int64 `db:"id" json:"id"`
+}
+
+// Closing without agreement: a refusal or the proposer's withdrawal, both stored as
+// 'rejected' (handler.mwCloseUnagreed). Accepting goes through AcceptPeaceProposal,
+// which also draws the treaty's rev; the table's CHECK refuses an 'accepted' row without one.
+// row_number is set here too for an offer made before it was recorded: the proposer is
+// barred from offering again on the row the offer was closed on.
+func (q *Queries) ClosePeaceProposal(ctx context.Context, arg ClosePeaceProposalParams) error {
+	_, err := q.db.Exec(ctx, closePeaceProposal, arg.RowNumber, arg.ID)
 	return err
 }
 
@@ -144,22 +171,54 @@ func (q *Queries) CreateBattleCost(ctx context.Context, arg CreateBattleCostPara
 	return i, err
 }
 
+const createPeaceAnswer = `-- name: CreatePeaceAnswer :exec
+INSERT INTO war_peace_answers (proposal_id, player_id, kind, prices)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (proposal_id, player_id) DO NOTHING
+`
+
+type CreatePeaceAnswerParams struct {
+	ProposalID int64  `db:"proposal_id" json:"proposal_id"`
+	PlayerID   int64  `db:"player_id" json:"player_id"`
+	Kind       string `db:"kind" json:"kind"`
+	Prices     []byte `db:"prices" json:"prices"`
+}
+
+// A player's one answer to the first offer. Never changed once written.
+func (q *Queries) CreatePeaceAnswer(ctx context.Context, arg CreatePeaceAnswerParams) error {
+	_, err := q.db.Exec(ctx, createPeaceAnswer,
+		arg.ProposalID,
+		arg.PlayerID,
+		arg.Kind,
+		arg.Prices,
+	)
+	return err
+}
+
 const createPeaceProposal = `-- name: CreatePeaceProposal :one
 
-INSERT INTO war_peace_proposals (war_id, proposer_id, terms)
-VALUES ($1, $2, $3)
-RETURNING id, war_id, proposer_id, terms, status, created_at, resolved_at, rev
+INSERT INTO war_peace_proposals (war_id, proposer_id, terms, row_number, prices)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, war_id, proposer_id, terms, status, created_at, resolved_at, rev, step, row_number, prices, final_terms, final_prices
 `
 
 type CreatePeaceProposalParams struct {
 	WarID      int64  `db:"war_id" json:"war_id"`
 	ProposerID int64  `db:"proposer_id" json:"proposer_id"`
 	Terms      string `db:"terms" json:"terms"`
+	RowNumber  *int16 `db:"row_number" json:"row_number"`
+	Prices     []byte `db:"prices" json:"prices"`
 }
 
 // ── Peace proposals ───────────────────────────────────────────────────
 func (q *Queries) CreatePeaceProposal(ctx context.Context, arg CreatePeaceProposalParams) (WarPeaceProposal, error) {
-	row := q.db.QueryRow(ctx, createPeaceProposal, arg.WarID, arg.ProposerID, arg.Terms)
+	row := q.db.QueryRow(ctx, createPeaceProposal,
+		arg.WarID,
+		arg.ProposerID,
+		arg.Terms,
+		arg.RowNumber,
+		arg.Prices,
+	)
 	var i WarPeaceProposal
 	err := row.Scan(
 		&i.ID,
@@ -170,6 +229,11 @@ func (q *Queries) CreatePeaceProposal(ctx context.Context, arg CreatePeacePropos
 		&i.CreatedAt,
 		&i.ResolvedAt,
 		&i.Rev,
+		&i.Step,
+		&i.RowNumber,
+		&i.Prices,
+		&i.FinalTerms,
+		&i.FinalPrices,
 	)
 	return i, err
 }
@@ -227,6 +291,16 @@ func (q *Queries) CreateWar(ctx context.Context, arg CreateWarParams) (War, erro
 	return i, err
 }
 
+const deletePeaceVotes = `-- name: DeletePeaceVotes :exec
+DELETE FROM war_peace_votes WHERE proposal_id = $1
+`
+
+// At the final offer, ahead of writing who has already said yes to it.
+func (q *Queries) DeletePeaceVotes(ctx context.Context, proposalID int64) error {
+	_, err := q.db.Exec(ctx, deletePeaceVotes, proposalID)
+	return err
+}
+
 const endWar = `-- name: EndWar :exec
 UPDATE wars
 SET status = 'ended', ended_at_row = $2, end_reason = $3
@@ -261,7 +335,7 @@ func (q *Queries) FulfillSurrenderClaim(ctx context.Context, arg FulfillSurrende
 }
 
 const getOpenPeaceProposal = `-- name: GetOpenPeaceProposal :one
-SELECT id, war_id, proposer_id, terms, status, created_at, resolved_at, rev FROM war_peace_proposals
+SELECT id, war_id, proposer_id, terms, status, created_at, resolved_at, rev, step, row_number, prices, final_terms, final_prices FROM war_peace_proposals
 WHERE war_id = $1 AND status = 'open'
 ORDER BY id DESC LIMIT 1
 `
@@ -278,12 +352,17 @@ func (q *Queries) GetOpenPeaceProposal(ctx context.Context, warID int64) (WarPea
 		&i.CreatedAt,
 		&i.ResolvedAt,
 		&i.Rev,
+		&i.Step,
+		&i.RowNumber,
+		&i.Prices,
+		&i.FinalTerms,
+		&i.FinalPrices,
 	)
 	return i, err
 }
 
 const getPeaceProposal = `-- name: GetPeaceProposal :one
-SELECT id, war_id, proposer_id, terms, status, created_at, resolved_at, rev FROM war_peace_proposals WHERE id = $1
+SELECT id, war_id, proposer_id, terms, status, created_at, resolved_at, rev, step, row_number, prices, final_terms, final_prices FROM war_peace_proposals WHERE id = $1
 `
 
 func (q *Queries) GetPeaceProposal(ctx context.Context, id int64) (WarPeaceProposal, error) {
@@ -298,6 +377,11 @@ func (q *Queries) GetPeaceProposal(ctx context.Context, id int64) (WarPeacePropo
 		&i.CreatedAt,
 		&i.ResolvedAt,
 		&i.Rev,
+		&i.Step,
+		&i.RowNumber,
+		&i.Prices,
+		&i.FinalTerms,
+		&i.FinalPrices,
 	)
 	return i, err
 }
@@ -649,7 +733,7 @@ func (q *Queries) ListBattleCostsForRow(ctx context.Context, arg ListBattleCosts
 }
 
 const listOpenPeaceProposalsByGame = `-- name: ListOpenPeaceProposalsByGame :many
-SELECT p.id, p.war_id, p.proposer_id, p.terms, p.status, p.created_at, p.resolved_at, p.rev FROM war_peace_proposals p
+SELECT p.id, p.war_id, p.proposer_id, p.terms, p.status, p.created_at, p.resolved_at, p.rev, p.step, p.row_number, p.prices, p.final_terms, p.final_prices FROM war_peace_proposals p
 JOIN wars w ON w.id = p.war_id
 WHERE w.game_id = $1 AND p.status = 'open'
 ORDER BY p.id DESC
@@ -673,6 +757,11 @@ func (q *Queries) ListOpenPeaceProposalsByGame(ctx context.Context, gameID int64
 			&i.CreatedAt,
 			&i.ResolvedAt,
 			&i.Rev,
+			&i.Step,
+			&i.RowNumber,
+			&i.Prices,
+			&i.FinalTerms,
+			&i.FinalPrices,
 		); err != nil {
 			return nil, err
 		}
@@ -753,6 +842,73 @@ func (q *Queries) ListOpenSurrenderClaimsByWar(ctx context.Context, warID int64)
 	return items, nil
 }
 
+const listPeaceAnswers = `-- name: ListPeaceAnswers :many
+SELECT proposal_id, player_id, kind, prices, created_at FROM war_peace_answers
+WHERE proposal_id = $1
+ORDER BY player_id
+`
+
+func (q *Queries) ListPeaceAnswers(ctx context.Context, proposalID int64) ([]WarPeaceAnswer, error) {
+	rows, err := q.db.Query(ctx, listPeaceAnswers, proposalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WarPeaceAnswer{}
+	for rows.Next() {
+		var i WarPeaceAnswer
+		if err := rows.Scan(
+			&i.ProposalID,
+			&i.PlayerID,
+			&i.Kind,
+			&i.Prices,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPeaceAnswersByGame = `-- name: ListPeaceAnswersByGame :many
+SELECT a.proposal_id, a.player_id, a.kind, a.prices, a.created_at FROM war_peace_answers a
+JOIN war_peace_proposals p ON p.id = a.proposal_id
+JOIN wars w ON w.id = p.war_id
+WHERE w.game_id = $1 AND p.status = 'open'
+ORDER BY a.proposal_id, a.player_id
+`
+
+// The answers to the game's open offers.
+func (q *Queries) ListPeaceAnswersByGame(ctx context.Context, gameID int64) ([]WarPeaceAnswer, error) {
+	rows, err := q.db.Query(ctx, listPeaceAnswersByGame, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WarPeaceAnswer{}
+	for rows.Next() {
+		var i WarPeaceAnswer
+		if err := rows.Scan(
+			&i.ProposalID,
+			&i.PlayerID,
+			&i.Kind,
+			&i.Prices,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPeaceVotes = `-- name: ListPeaceVotes :many
 SELECT proposal_id, player_id, accepted, created_at FROM war_peace_votes
 WHERE proposal_id = $1
@@ -817,8 +973,47 @@ func (q *Queries) ListPeaceVotesByGame(ctx context.Context, gameID int64) ([]War
 	return items, nil
 }
 
+const listRefusedPeaceProposersByGame = `-- name: ListRefusedPeaceProposersByGame :many
+SELECT DISTINCT p.war_id, p.proposer_id
+FROM war_peace_proposals p
+JOIN wars w ON w.id = p.war_id
+JOIN games g ON g.id = w.game_id
+WHERE w.game_id = $1 AND p.status = 'rejected' AND p.row_number = g.current_row
+ORDER BY p.war_id, p.proposer_id
+`
+
+type ListRefusedPeaceProposersByGameRow struct {
+	WarID      int64 `db:"war_id" json:"war_id"`
+	ProposerID int64 `db:"proposer_id" json:"proposer_id"`
+}
+
+// Who can't offer peace in which war again on the row being played: their offer there
+// was refused or withdrawn on it. Per war (the coordinator's reading of the ruling, not
+// the owner's words): a refusal in one war doesn't close talks with the players of another.
+func (q *Queries) ListRefusedPeaceProposersByGame(ctx context.Context, gameID int64) ([]ListRefusedPeaceProposersByGameRow, error) {
+	rows, err := q.db.Query(ctx, listRefusedPeaceProposersByGame, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRefusedPeaceProposersByGameRow{}
+	for rows.Next() {
+		var i ListRefusedPeaceProposersByGameRow
+		if err := rows.Scan(&i.WarID, &i.ProposerID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTreaties = `-- name: ListTreaties :many
-SELECT p.id, p.war_id, w.origin_plan_id, w.ended_at_row, p.terms, COALESCE(p.rev, 0)::BIGINT AS rev, p.resolved_at,
+SELECT p.id, p.war_id, w.origin_plan_id, w.ended_at_row,
+       -- The words agreed to: the final offer's, if one was sent.
+       COALESCE(p.final_terms, p.terms)::TEXT AS terms, COALESCE(p.rev, 0)::BIGINT AS rev, p.resolved_at,
        COALESCE(array_agg(v.player_id ORDER BY v.player_id)
                 FILTER (WHERE v.accepted AND wp.player_id IS NOT NULL), '{}')::BIGINT[] AS agreed_by
 FROM war_peace_proposals p
@@ -1011,7 +1206,7 @@ SELECT id FROM wars WHERE game_id = $1 ORDER BY id FOR NO KEY UPDATE
 `
 
 // Every war of the game, locked in id order. A move that can leave a player with no
-// asset (a cost of battle, a spoils take) may write any war they are in, so it
+// asset (a cost of battle, a spoils take, a peace) may write any war they are in, so it
 // takes them all first: two such moves in two wars queue instead of each holding the
 // war the other wants next. The mode is LockWarForPayment's.
 func (q *Queries) LockWarsByGame(ctx context.Context, gameID int64) ([]int64, error) {
@@ -1034,22 +1229,34 @@ func (q *Queries) LockWarsByGame(ctx context.Context, gameID int64) ([]int64, er
 	return items, nil
 }
 
-const setPeaceProposalStatus = `-- name: SetPeaceProposalStatus :exec
+const setPeaceFinalOffer = `-- name: SetPeaceFinalOffer :exec
 UPDATE war_peace_proposals
-SET status = $2, resolved_at = now()
-WHERE id = $1
+SET step = 'final', final_terms = $1::TEXT, final_prices = $2
+WHERE id = $3
 `
 
-type SetPeaceProposalStatusParams struct {
-	ID     int64  `db:"id" json:"id"`
-	Status string `db:"status" json:"status"`
+type SetPeaceFinalOfferParams struct {
+	FinalTerms  string `db:"final_terms" json:"final_terms"`
+	FinalPrices []byte `db:"final_prices" json:"final_prices"`
+	ID          int64  `db:"id" json:"id"`
 }
 
-// For closing without agreement: a rejection or the proposer's withdrawal, both stored
-// as 'rejected' (handler.mwCloseUnagreed). Accepting goes through AcceptPeaceProposal,
-// which also draws the treaty's rev; the table's CHECK refuses an 'accepted' row without one.
-func (q *Queries) SetPeaceProposalStatus(ctx context.Context, arg SetPeaceProposalStatusParams) error {
-	_, err := q.db.Exec(ctx, setPeaceProposalStatus, arg.ID, arg.Status)
+func (q *Queries) SetPeaceFinalOffer(ctx context.Context, arg SetPeaceFinalOfferParams) error {
+	_, err := q.db.Exec(ctx, setPeaceFinalOffer, arg.FinalTerms, arg.FinalPrices, arg.ID)
+	return err
+}
+
+const setPeaceStep = `-- name: SetPeaceStep :exec
+UPDATE war_peace_proposals SET step = $2 WHERE id = $1
+`
+
+type SetPeaceStepParams struct {
+	ID   int64  `db:"id" json:"id"`
+	Step string `db:"step" json:"step"`
+}
+
+func (q *Queries) SetPeaceStep(ctx context.Context, arg SetPeaceStepParams) error {
+	_, err := q.db.Exec(ctx, setPeaceStep, arg.ID, arg.Step)
 	return err
 }
 

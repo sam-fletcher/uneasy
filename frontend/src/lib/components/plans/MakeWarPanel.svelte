@@ -265,6 +265,11 @@
 	const amFullParticipant = $derived(myPart != null && !amSurrendered);
 
 	const proposal = $derived(war?.open_proposal ?? null);
+	// Spoils in any war hold every war's payments (RULINGS, Make War): this war's own read says its own, and
+	// the row state, which the server pushes, says another war's (only an open roll or the endgame vote come
+	// before a claim there, and the server's refusal stands behind those). Not the page's list of wars: one
+	// that keeps failing to load goes on naming a claim already taken, and would keep the form from the payer.
+	const waitsOnSpoils = $derived((war?.open_claims.length ?? 0) > 0 || ctx.rowKind === 'await_surrender_claim');
 	const myClaims = $derived(war?.open_claims.filter((c) => c.claimant_id === currentPlayerID) ?? []);
 
 	const revealParticipants = $derived(
@@ -402,6 +407,7 @@
 			{#if war}
 				<CostOfBattle
 					{war}
+					{waitsOnSpoils}
 					planID={plan.id}
 					{players}
 					{assets}
@@ -421,6 +427,7 @@
 					{currentPlayerID}
 					{amParticipant}
 					begun={plan.row_number != null}
+					{waitsOnSpoils}
 					settledInPlay={pointToPlay}
 					onChanged={moved}
 					{rereadWar}
@@ -448,6 +455,7 @@
 						{assets}
 						currentPlayerID={viewerID}
 						begun={plan.row_number != null}
+						{waitsOnSpoils}
 						onChanged={moved}
 						{rereadWar}
 						setError={setOwnError}

@@ -208,44 +208,6 @@ func TestMakeWarEmptied_TheSecondClaimantIsToldTheSpoilsAreLost(t *testing.T) {
 	assert.Contains(t, body["error"], "spoils are lost")
 }
 
-// A peace proposal everyone else has accepted: the one voter left is emptied elsewhere,
-// which leaves nobody to vote, so the peace is agreed rather than left waiting.
-func TestMakeWarEmptied_AProposalWithNobodyLeftToVoteIsAgreed(t *testing.T) {
-	h := newPlanLifecycle(t, 5)
-	planID, p, e, warRow := seedActiveWar(t, h)
-	proposer, ally := (p+2)%5, (p+3)%5
-	originB, warB := addWar(t, h, warRow, []int{p, ally}, []int{proposer})
-	h.stripOwned(p)
-	_, marg := h.seedPeerWithMarginalia(p, "Tribute")
-	spare := h.seedPeer(p, "The last thing they own")
-	h.jumpToRow(warRow + 1)
-
-	code, body := h.payCost(p, planID, map[string]any{
-		"opponent_id": h.tg.Players[e].ID, "choice": "break_asset", "marginalia_id": marg, "surrender": true,
-	})
-	require.Equalf(t, http.StatusOK, code, "surrender war A: %v", body)
-	pinPowerRank(t, h, h.tg.Players[proposer].ID, 5)
-	code, body = h.post(proposer, warRoute(originB, "propose-peace"), map[string]any{"terms": "A truce."})
-	require.Equalf(t, http.StatusOK, code, "propose: %v", body)
-	code, body = h.post(ally, warRoute(originB, "vote-peace"),
-		map[string]any{"proposal_id": int64(body["proposal_id"].(float64)), "accepted": true})
-	require.Equalf(t, http.StatusOK, code, "the ally accepts: %v", body)
-
-	code, body = h.post(e, warRoute(planID, "take-surrender-asset"),
-		map[string]any{"surrendered_id": h.tg.Players[p].ID, "asset_id": spare})
-	require.Equalf(t, http.StatusOK, code, "take the last asset: %v", body)
-
-	war, err := h.q.GetWarByOriginPlan(context.Background(), originB)
-	require.NoError(t, err)
-	require.Equal(t, warB.ID, war.ID)
-	require.Equal(t, "ended", war.Status)
-	require.Equal(t, game.WarEndPeace, *war.EndReason)
-	treaties, err := h.q.ListTreaties(context.Background(), h.tg.Game.ID)
-	require.NoError(t, err)
-	require.Len(t, treaties, 1, "the terms are kept like any agreed peace")
-	require.NotEqual(t, model.RowStateAwaitBattleCost, h.rowState().Kind)
-}
-
 func indexContaining(xs []string, sub string) int {
 	return slices.IndexFunc(xs, func(x string) bool { return strings.Contains(x, sub) })
 }

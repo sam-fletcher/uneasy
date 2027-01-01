@@ -538,9 +538,9 @@ func isNoRows(err error) bool {
 //
 // For a battle cost, ActingPlayerIDs is the older war's next payer alone: payment
 // is strictly ordered, and with two wars owing the older one goes first
-// (battleCostWaitees) — except that a war with an open peace proposal
-// contributes its unvoted participants instead, because that war is waiting on the
-// vote, not on a payment.
+// (battleCostWaitees) — except that a war with an open peace offer
+// contributes who its talks wait on instead (game.PeaceAwaited), because that war is
+// waiting on them, not on a payment.
 func warConflictGate(
 	ctx context.Context,
 	q warReader,
@@ -569,7 +569,7 @@ func warConflictGate(
 	}
 	if warID, ok := oldestWarID(outstanding); ok {
 		// Who is owed depends on the war, not just the ledger: a war under an
-		// open peace proposal waits on its voters, not its payers.
+		// open peace offer waits on its talks, not its payers.
 		waitees, wErr := battleCostWaitees(ctx, q, outstanding)
 		if wErr != nil {
 			return model.RowState{}, false, wErr

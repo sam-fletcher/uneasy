@@ -1,7 +1,7 @@
 package handler
 
 // handler/plan_make_war_emptied.go — what follows when a war move leaves a player with
-// nothing: a cost of battle or a spoils take (RULINGS, Make War, owner
+// nothing: a cost of battle, a spoils take or a peace (RULINGS, Make War, owner
 // 2026-12-17). Losing the last asset to a plan is not this case: that player picks a new
 // main character before the next row's costs fall due.
 
@@ -60,7 +60,8 @@ func mwWithdrawEmptied(
 		return nil
 	}
 	// A claim closed here may have had no surrender in this move to explain it.
-	slices.Sort(claimants) // one claimant can hold a claim from each of two wars
+	// One claimant holds claims from two wars only in a game from before spoils held every payment.
+	slices.Sort(claimants)
 	claimants = slices.Compact(claimants)
 	lost := make([]string, len(claimants))
 	for i, id := range claimants {
@@ -69,32 +70,5 @@ func mwWithdrawEmptied(
 	mwLog(ctx, deps, plan, game, model.SeverityDefault, fmt.Sprintf(
 		"%s has nothing left to seize; %s spoils are lost.",
 		playerDisplayName(ctx, q, playerID), joinWithAnd(lost)))
-	return nil
-}
-
-// mwAgreeIfNobodyLeftToVote agrees an open peace proposal whose last missing voter has
-// just surrendered: every active participant has accepted, and there is no vote left that
-// would say so. It skips the older-war wait that vote-peace applies
-// (mwRefuseWhileOlderWarOwes) on purpose: that keeps the game waiting on one step at a
-// time, and here every vote is already in, so nobody is asked to act. The treaty is read and announced inside the surrender's transaction, so
-// its frame is held until the commit like the rest.
-func mwAgreeIfNobodyLeftToVote(
-	ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, game dbgen.Game, war dbgen.War,
-) error {
-	prop, err := deps.Q.GetOpenPeaceProposal(ctx, war.ID)
-	if isNoRows(err) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("check for an open peace proposal: %w", err)
-	}
-	unanimous, _, err := mwPeaceTally(ctx, deps.Q, war.ID, prop.ID)
-	if err != nil || !unanimous {
-		return err
-	}
-	if err := mwAgreePeace(ctx, deps, plan, game, war, prop); err != nil {
-		return fmt.Errorf("agree peace: %w", err)
-	}
-	broadcastTreaty(ctx, deps, war.GameID, prop.ID)
 	return nil
 }

@@ -61,6 +61,21 @@
         "proposer_id": 1,
         "terms": "A truce.",
         "status": "open",
+        "step": "answering",
+        "offer": 1,
+        "prices": [],
+        "first": {
+          "terms": "A truce.",
+          "prices": []
+        },
+        "final": null,
+        "answers": [
+          {
+            "player_id": 2,
+            "kind": "accept",
+            "prices": []
+          }
+        ],
         "votes": [
           {
             "player_id": 1,
@@ -71,10 +86,14 @@
             "accepted": true
           }
         ],
+        "waiting_on": [
+          3
+        ],
         "awaiting": [
           3
         ]
       },
+      "peace_barred": [],
       "open_claims": [],
       "join_open": true,
       "short_to_join": [],
@@ -143,6 +162,21 @@
     "proposer_id": 1,
     "terms": "A truce.",
     "status": "open",
+    "step": "answering",
+    "offer": 1,
+    "prices": [],
+    "first": {
+      "terms": "A truce.",
+      "prices": []
+    },
+    "final": null,
+    "answers": [
+      {
+        "player_id": 2,
+        "kind": "accept",
+        "prices": []
+      }
+    ],
     "votes": [
       {
         "player_id": 1,
@@ -153,10 +187,14 @@
         "accepted": true
       }
     ],
+    "waiting_on": [
+      3
+    ],
     "awaiting": [
       3
     ]
   },
+  "peace_barred": [],
   "open_claims": [],
   "join_open": true,
   "short_to_join": [],

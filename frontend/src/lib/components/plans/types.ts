@@ -8,7 +8,7 @@
 // script body keeps reading bare names (gameID, assets, …) — the contract
 // only changes the top of each file, not its internals.
 
-import type { Plan, Asset, Player, Ranking, DiceRoll, WarStateResponse } from '#lib/api/index.js';
+import type { Plan, Asset, Player, Ranking, DiceRoll, RowState, WarStateResponse } from '#lib/api/index.js';
 
 // A plan's preparation form is not a mode: it is a component of its own (registry.ts).
 // 'resolve' — currently resolving plan (also reused for read-only views
@@ -34,6 +34,9 @@ export interface PlanContext {
 	/** Goes up each time `wars` is written by a read made ahead of a move's frame, or by the page's resync,
 	 *  in time to be drawn with it: a war's panel takes it from there, in the frame that brings the move. */
 	warsReadAhead?: number;
+	/** The kind of step the row is on, as the server last pushed it. A war's panel reads from it whether
+	 *  spoils are untaken in another war. Only the table page's war and takeover context sets it. */
+	rowKind?: RowState['kind'];
 	assets: Asset[];
 	players: Player[];
 	rankings: Ranking[];

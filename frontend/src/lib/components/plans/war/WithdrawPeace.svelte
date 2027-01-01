@@ -43,6 +43,11 @@
 	}
 </script>
 
+<!-- What it costs is said before the tap (RULINGS, Make War, owner 2027-01-01: a withdrawal is a
+     refusal). "You" even below a copy: only the proposer is drawn this button, as their own move. -->
+<p class="choices-note muted">
+	Withdrawing counts as a refusal: you still pay this row, and can't propose peace in this war again until the next.
+</p>
 <div class="form-actions">
 	<button class="action-btn secondary" onclick={withdraw} disabled={busy}>
 		{busy ? '…' : 'Withdraw'}

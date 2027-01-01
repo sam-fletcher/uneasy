@@ -33,6 +33,11 @@ type warReader interface {
 	) ([]dbgen.WarBattleCost, error)
 	GetOpenPeaceProposal(ctx context.Context, warID int64) (dbgen.WarPeaceProposal, error)
 	ListPeaceVotes(ctx context.Context, proposalID int64) ([]dbgen.WarPeaceVote, error)
+	ListPeaceAnswers(ctx context.Context, proposalID int64) ([]dbgen.WarPeaceAnswer, error)
+	ListRefusedPeaceProposersByGame(
+		ctx context.Context,
+		gameID int64,
+	) ([]dbgen.ListRefusedPeaceProposersByGameRow, error)
 }
 
 // warPowerRanks returns a player_id → power rank map for the game. Empty rank
@@ -168,12 +173,11 @@ func outstandingCostsForWars(
 // front of the queue, so naming the others would notify players the server would
 // answer "another participant must pay first".
 //
-// A war with an OPEN PEACE PROPOSAL is waiting on the vote instead: proposing
-// peace IS the proposer's cost-of-battle choice for the row (see
-// mwProposePeaceHandler), and nobody can pay while it stands. It names every
-// voter who hasn't accepted, and holds its own war's turn, so a younger war still
-// waits behind it. Naming the payers there told the player holding Accept/Reject
-// that the table was waiting on everyone but them.
+// A war with an OPEN PEACE OFFER is waiting on the talks instead: offering peace IS the
+// proposer's cost-of-battle choice for the row (see mwProposePeaceHandler), and nobody can
+// pay while it stands. It names whoever the talks wait on (gamepkg.PeaceAwaited), and holds
+// its own war's turn, so a younger war still waits behind it. Naming the payers there told
+// the player with an offer to answer that the table was waiting on everyone but them.
 func battleCostWaitees(
 	ctx context.Context,
 	q warReader,
@@ -198,7 +202,7 @@ func battleCostWaitees(
 
 // earlierWarOwesCosts reports whether a war older than `war` still has costs of
 // battle outstanding on `row`. The older war's turn comes first, so a payment or
-// a peace proposal in the younger war is refused until the older is paid
+// a peace offer in the younger war is refused until the older is paid
 // (RULINGS, Make War: the cost of battle is paid one war at a time).
 func earlierWarOwesCosts(
 	ctx context.Context,
@@ -223,8 +227,8 @@ func earlierWarOwesCosts(
 	return len(owed) > 0, nil
 }
 
-// warWaitsOnOlder reports whether `war` has something owed this row (a cost, or a
-// peace proposal left open: owes) but must wait behind an older war that owes costs.
+// warWaitsOnOlder reports whether `war` has a cost owed this row (owes) but must wait
+// behind an older war that owes costs.
 // A war with nothing owed waits on nobody.
 func warWaitsOnOlder(ctx context.Context, q warReader, war dbgen.War, row int16, owes bool) (bool, error) {
 	if war.Status != warStatusActive || !owes {
@@ -233,9 +237,89 @@ func warWaitsOnOlder(ctx context.Context, q warReader, war dbgen.War, row int16,
 	return earlierWarOwesCosts(ctx, q, war, row)
 }
 
-// warPeaceAwaitees returns the active participants who still owe a vote on this
-// war's open peace proposal, and whether a proposal is open at all. No open
-// proposal is the common case, not an error.
+// mwActiveInWar is the players still fighting the war.
+func mwActiveInWar(ctx context.Context, q warReader, warID int64) ([]int64, error) {
+	parts, err := q.ListActiveWarParticipants(ctx, warID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int64, len(parts))
+	for i, p := range parts {
+		ids[i] = p.PlayerID
+	}
+	return ids, nil
+}
+
+// peaceStanding is where an open offer's talks have got to: who is still fighting, who
+// has answered the first offer and who has said yes to the offer that stands.
+type peaceStanding struct {
+	prop     dbgen.WarPeaceProposal
+	active   []int64
+	answers  []dbgen.WarPeaceAnswer
+	answered map[int64]bool
+	agreed   map[int64]bool
+}
+
+// awaited is who the talks wait on (gamepkg.PeaceAwaited, the one definition of it).
+func (s peaceStanding) awaited() []int64 {
+	return gamepkg.PeaceAwaited(s.prop.Step, s.active, s.prop.ProposerID, s.answered, s.agreed)
+}
+
+// alreadyAnswered reports whether the player has answered the first offer, and whether
+// this answer is that one again. A yes vote with no answer row is an accept cast before
+// answers were kept (migration 097).
+func (s peaceStanding) alreadyAnswered(
+	playerID int64, kind string, prices []gamepkg.PeacePrice,
+) (same, answered bool, err error) {
+	for _, a := range s.answers {
+		if a.PlayerID != playerID {
+			continue
+		}
+		if a.Kind != kind {
+			return false, true, nil
+		}
+		if kind != gamepkg.PeaceAnswerChanges {
+			return true, true, nil
+		}
+		own, err := mwDecodePrices(a.Prices)
+		if err != nil {
+			return false, true, err
+		}
+		return gamepkg.SamePrices(own, prices), true, nil
+	}
+	if s.agreed[playerID] {
+		return kind == gamepkg.PeaceAnswerAccept, true, nil
+	}
+	return false, false, nil
+}
+
+// loadPeaceStanding reads the talks of an open offer.
+func loadPeaceStanding(ctx context.Context, q warReader, prop dbgen.WarPeaceProposal) (peaceStanding, error) {
+	s := peaceStanding{prop: prop, answered: map[int64]bool{}, agreed: map[int64]bool{}}
+	var err error
+	if s.active, err = mwActiveInWar(ctx, q, prop.WarID); err != nil {
+		return s, err
+	}
+	votes, err := q.ListPeaceVotes(ctx, prop.ID)
+	if err != nil {
+		return s, err
+	}
+	if s.answers, err = q.ListPeaceAnswers(ctx, prop.ID); err != nil {
+		return s, err
+	}
+	for _, v := range votes {
+		if v.Accepted {
+			s.agreed[v.PlayerID] = true
+		}
+	}
+	for _, a := range s.answers {
+		s.answered[a.PlayerID] = true
+	}
+	return s, nil
+}
+
+// warPeaceAwaitees returns who this war's open peace offer waits on, and whether an
+// offer is open at all. No open offer is the common case, not an error.
 func warPeaceAwaitees(ctx context.Context, q warReader, warID int64) ([]int64, bool, error) {
 	prop, err := q.GetOpenPeaceProposal(ctx, warID)
 	if err != nil {
@@ -244,25 +328,27 @@ func warPeaceAwaitees(ctx context.Context, q warReader, warID int64) ([]int64, b
 		}
 		return nil, false, err
 	}
-	active, err := q.ListActiveWarParticipants(ctx, warID)
+	s, err := loadPeaceStanding(ctx, q, prop)
 	if err != nil {
 		return nil, false, err
 	}
-	votes, err := q.ListPeaceVotes(ctx, prop.ID)
+	return s.awaited(), true, nil
+}
+
+// mwPeaceBarred is who can't offer peace in this war again on the row being played: their
+// offer there was refused or withdrawn on it (RULINGS, Make War, owner 2027-01-01).
+func mwPeaceBarred(ctx context.Context, q warReader, gameID, warID int64) ([]int64, error) {
+	refused, err := q.ListRefusedPeaceProposersByGame(ctx, gameID)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	accepted := make(map[int64]bool, len(votes))
-	for _, v := range votes {
-		if v.Accepted {
-			accepted[v.PlayerID] = true
+	barred := []int64{}
+	for _, r := range refused {
+		if r.WarID == warID {
+			barred = append(barred, r.ProposerID)
 		}
 	}
-	activeIDs := make([]int64, len(active))
-	for i, a := range active {
-		activeIDs[i] = a.PlayerID
-	}
-	return gamepkg.PeaceAwaiting(activeIDs, accepted), true, nil
+	return barred, nil
 }
 
 // broadcastBattleCostsDue sends war.battle_cost_due for each active war on

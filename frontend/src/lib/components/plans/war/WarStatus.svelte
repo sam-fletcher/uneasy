@@ -37,6 +37,7 @@
 		currentPlayerID = null,
 		amParticipant,
 		begun,
+		waitsOnSpoils = false,
 		settledInPlay = false,
 		onChanged,
 		rereadWar,
@@ -51,6 +52,8 @@
 		amParticipant: boolean;
 		/** The war has a row: its delay vote is over, so it is joined only in the cost of battle. */
 		begun: boolean;
+		/** Spoils are still to be taken, in this war or another: the join line says so. */
+		waitsOnSpoils?: boolean;
 		/** In a war's sheet while the play area is settling this war's cost: the way in
 		 *  is there, and the sheet's pointer line says so. */
 		settledInPlay?: boolean;
@@ -86,7 +89,18 @@
 {/if}
 
 {#if showChoices}
-	<WarJoin {war} {plan} {players} {assets} {currentPlayerID} {begun} {onChanged} {rereadWar} {setError} />
+	<WarJoin
+		{war}
+		{plan}
+		{players}
+		{assets}
+		{currentPlayerID}
+		{begun}
+		{waitsOnSpoils}
+		{onChanged}
+		{rereadWar}
+		{setError}
+	/>
 {/if}
 
 <style>

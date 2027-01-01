@@ -574,7 +574,7 @@ test('peace: the bar names the voters, a rejection is announced and returns the 
 
 	await expect.poll(async () => (await warState(g)).open_proposal).toBeNull();
 	expect((await warState(g)).status).toBe('active');
-	await expectLogged(g, 'rejected');
+	await expectLogged(g, 'refused');
 	// The gate is back with the payer.
 	await expect(stepHeading(carol)).toContainText(
 		/^Your\s+move(?:\s+·\s+also\s+.+)?\.\s+Pay\s+the\s+cost\s+of\s+battle$/,
@@ -600,8 +600,13 @@ test('peace: the proposer takes their terms back below a voter’s copy, and get
 	await expect(sheet.getByRole('button', { name: 'Withdraw' })).toHaveCount(0);
 	await carol.keyboard.press('Escape');
 
+	// The button's own line speaks to the proposer, though the copy above calls nobody "you".
+	await expect(own).toContainText('Withdrawing counts as a refusal: you still pay this row');
 	await own.getByRole('button', { name: 'Withdraw' }).click();
 	await expect(costForm(carol)).toBeVisible();
+	// A withdrawal is a refusal: carol pays this row, and can't offer again until the next (RULINGS, Make War).
+	await expect(costForm(carol).getByRole('button', { name: 'Propose peace' })).toBeDisabled();
+	await expect(costForm(carol)).toContainText("You can't propose peace in this war again until the next row.");
 	await expect(carol.getByText(/'s\s+peace\s+terms$/)).toHaveCount(0);
 	await expect(carol.getByRole('button', { name: 'Withdraw' })).toHaveCount(0);
 	await expect(alice.getByText(/'s\s+peace\s+terms$/)).toHaveCount(0);
@@ -849,6 +854,90 @@ test('surrender: a side with an ally left keeps the war going and the surrendere
 	await expect(alice.getByRole('dialog')).toHaveCount(0);
 	await expect(carol.locator('.war-sides .member', { hasText: 'surrendered' })).toHaveCount(1);
 	await expectWaitingOn(alice, ['bob'], 'alice');
+});
+
+// Nobody pays while spoils are untaken (RULINGS, Make War), and the claimant of one may be the next to pay in
+// the same war: under their picker there is no payment form, only what it waits for, until they take.
+test('surrender: a claimant who pays next takes their spoils before a payment form is offered', async ({ browser }) => {
+	const g = await game(browser);
+	await threeWayWar(g);
+	const pay = await g.ctx.carol.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+		data: {
+			opponent_id: g.ids.bob,
+			choice: 'break_asset',
+			surrender: true,
+			marginalia_id: (await assetNamed(g, "carol's holding")).marginalia[0].id,
+		},
+	});
+	expect(pay.status(), await pay.text()).toBe(200);
+	expect(await frontPayer(g)).toBe('bob');
+
+	const { alice, bob } = await openAll(g);
+	await expect(bob.getByText(SPOILS)).toBeVisible();
+	await expect(bob.getByText('The spoils of war are taken first.')).toBeVisible();
+	await expect(costForm(bob)).toHaveCount(0);
+	// alice's copy of bob's screen draws no form of his either.
+	await expect(alice.getByText('The spoils of war are taken first.')).toBeVisible();
+	await expect(costForm(alice, 'bob’s')).toHaveCount(0);
+	await expect(costForm(alice, "bob's")).toHaveCount(0);
+
+	const taken = await g.ctx.bob.request.post(`/api/plans/${g.planID}/take-surrender-asset`, {
+		data: { surrendered_id: g.ids.carol, asset_id: (await assetNamed(g, "carol's resource")).id },
+	});
+	expect(taken.status(), await taken.text()).toBe(200);
+	await expect(costForm(bob)).toBeVisible();
+	await expect(costForm(alice, "bob's")).toBeVisible();
+});
+
+/** From here this page's reads of the list of wars fail, and what it shows is the last list that loaded. */
+async function loseWarList(page: Page) {
+	await page.route('**/api/tables/*/wars', (r) =>
+		r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' }),
+	);
+	return page.waitForResponse((r) => /\/wars$/.test(r.url()) && r.status() === 500);
+}
+
+/** carol, who pays first in the three-way war, pays and surrenders: bob takes the spoils, and pays next. */
+async function carolSurrenders(g: WarGame) {
+	const pay = await g.ctx.carol.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+		data: {
+			opponent_id: g.ids.bob,
+			choice: 'break_asset',
+			surrender: true,
+			marginalia_id: (await assetNamed(g, "carol's holding")).marginalia[0].id,
+		},
+	});
+	expect(pay.status(), await pay.text()).toBe(200);
+}
+
+// The panel reads its own war, and the row state comes by push: a list of wars that keeps failing never takes
+// the move from the player who must act.
+test('a failed list of wars: a claim that opens still reaches the claimant', async ({ browser }) => {
+	const g = await game(browser);
+	await threeWayWar(g);
+	const { bob } = await openAll(g);
+	await expect(bob.locator('.war-area .war-sides')).toBeVisible();
+	const failed = loseWarList(bob);
+
+	await carolSurrenders(g);
+	await failed;
+	await expect(bob.getByRole('button', { name: 'Take', exact: true })).toBeVisible();
+});
+
+test('a failed list of wars: the spoils once taken, the next payer still gets their form', async ({ browser }) => {
+	const g = await game(browser);
+	await threeWayWar(g);
+	await carolSurrenders(g);
+	const { bob } = await openAll(g);
+	await expect(bob.getByRole('button', { name: 'Take', exact: true })).toBeVisible();
+	const failed = loseWarList(bob);
+
+	const taken = await g.ctx.bob.request.post(`/api/plans/${g.planID}/take-surrender-asset`, {
+		data: { surrendered_id: g.ids.carol, asset_id: (await assetNamed(g, "carol's resource")).id },
+	});
+	expect(taken.status(), await taken.text()).toBe(200);
+	await failed;
+	await expect(costForm(bob)).toBeVisible();
 });
 
 test('a bystander who never joined sees the whole war but is never asked for anything', async ({ browser }) => {
@@ -1107,6 +1196,92 @@ for (const how of ['ends in peace', 'is paid off'] as const) {
 	});
 }
 
+// Nobody pays while any spoils are untaken (RULINGS, Make War): the newer war's sheet says so in place of
+// the payer's form, and the outsider's join line holds, until the claimant takes.
+test('the war band: the newer of two wars waits on the older war’s spoils, and says so', async ({ browser }) => {
+	const g = await game(browser);
+	await sceneAs(g, 'alice');
+	await passFocus(g, 'alice');
+	await sceneAs(g, 'bob');
+	const older = await declareAndReveal(g, 'bob', 3, 'alice');
+	await sceneAs(g, 'carol');
+	await passFocus(g, 'carol');
+	await sceneAs(g, 'alice');
+	const newer = await declareAndReveal(g, 'alice', 2);
+	// As play runs it: the newer war's plan resolves once the older war has paid its row.
+	for (const id of [older, newer]) {
+		const own = await g.ctx.alice.request.post('/api/dev/advance-row', { data: { plan_id: id } });
+		expect(own.status(), await own.text()).toBe(200);
+	}
+	g.planID = older;
+	for (let due = await warState(g); due.outstanding_costs.length > 0; due = await warState(g)) {
+		const who = await frontPayer(g);
+		const paid = await g.ctx[who].request.post(`/api/plans/${older}/pay-battle-cost`, {
+			data: {
+				opponent_id: due.outstanding_costs[0].opponent_id,
+				choice: 'break_asset',
+				marginalia_id: (await assetNamed(g, `${who}'s artifact`)).marginalia[0].id,
+			},
+		});
+		expect(paid.status(), await paid.text()).toBe(200);
+	}
+	await advanceTo(g, 7);
+
+	// The claimant in the older war is the one who pays next in the newer: let them pay the older first if they
+	// are up, then the other side surrenders to them.
+	g.planID = newer;
+	const payer = await frontPayer(g);
+	g.planID = older;
+	const surrendering = payer === 'bob' ? 'alice' : 'bob';
+	const pay = async (who: Who, surrender: boolean) => {
+		const res = await g.ctx[who].request.post(`/api/plans/${older}/pay-battle-cost`, {
+			data: {
+				opponent_id: g.ids[who === 'bob' ? 'alice' : 'bob'],
+				choice: 'break_asset',
+				marginalia_id: (await assetNamed(g, `${who}'s holding`)).marginalia[0].id,
+				surrender,
+			},
+		});
+		expect(res.status(), await res.text()).toBe(200);
+	};
+	if ((await frontPayer(g)) === payer) await pay(payer, false);
+	await pay(surrendering, true);
+
+	g.planID = newer;
+	expect(await frontPayer(g)).toBe(payer);
+	const pages = await openAll(g);
+	const { carol } = pages;
+
+	await warBand(carol, 'alice’s war on bob').click();
+	const sheet = carol.getByRole('dialog');
+	await expect(sheet.getByText('You can join once the spoils of war are taken')).toBeVisible();
+	await expect(sheet.getByRole('button', { name: 'Join alice', exact: true })).toBeDisabled();
+
+	const mine = pages[payer];
+	await warBand(mine, 'alice’s war on bob').click();
+	const own = mine.getByRole('dialog');
+	await expect(own.getByText('The spoils of war are taken first.')).toBeVisible();
+	await expect(own.getByRole('group', { name: 'Your cost of battle' })).toHaveCount(0);
+	// The play area is the spoils alone: the newer war's panel, and its form, don't stack under them.
+	await mine.keyboard.press('Escape');
+	await expect(mine.getByText(SPOILS)).toBeVisible();
+	await expect(mine.locator('.war-area')).toHaveCount(1);
+	await expect(costForm(mine)).toHaveCount(0);
+
+	// The payer's list of wars stops loading here, so it goes on naming the older war's claim.
+	void loseWarList(mine);
+	const asset = await assetNamed(g, `${surrendering}'s resource`);
+	const taken = await g.ctx[payer].request.post(`/api/plans/${older}/take-surrender-asset`, {
+		data: { surrendered_id: g.ids[surrendering], asset_id: asset.id },
+	});
+	expect(taken.status(), await taken.text()).toBe(200);
+
+	// Without a reload: the payer's form is back, and carol's way in opens.
+	await expect(costForm(mine)).toBeVisible();
+	await carol.keyboard.press('Escape');
+	await expect(carol.getByRole('button', { name: 'Join alice', exact: true })).toBeEnabled();
+});
+
 // While the play area is settling a war (a cost is owed), the sheet opened from its
 // band must not hold a second copy of the payment form.
 test('the war band: while a cost is owed the sheet points to the play area instead of repeating the form', async ({
@@ -1176,12 +1351,21 @@ test('the war band: a war that ends takes an open sheet with it, and a failed re
 	await expect(band()).toBeVisible();
 	await expect(sheet).toBeVisible();
 
-	// And a war that really ends, under an open sheet, closes it and its band for good.
-	const again = await g.ctx.bob.request.post(`/api/plans/${g.planID}/propose-peace`, {
+	// And a war that really ends, under an open sheet, closes it and its band for good. Bob was refused,
+	// so he pays his cost, and the terms are alice's to put in her turn (RULINGS, Make War).
+	const paid = await g.ctx.bob.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+		data: {
+			opponent_id: g.ids.alice,
+			choice: 'break_asset',
+			marginalia_id: (await assetNamed(g, "bob's holding")).marginalia[0].id,
+		},
+	});
+	expect(paid.status(), await paid.text()).toBe(200);
+	const again = await g.ctx.alice.request.post(`/api/plans/${g.planID}/propose-peace`, {
 		data: { terms: 'A white peace.' },
 	});
-	expect(again.status()).toBe(200);
-	const accept = await g.ctx.alice.request.post(`/api/plans/${g.planID}/vote-peace`, {
+	expect(again.status(), await again.text()).toBe(200);
+	const accept = await g.ctx.bob.request.post(`/api/plans/${g.planID}/vote-peace`, {
 		data: { proposal_id: await proposal(), accepted: true },
 	});
 	expect(accept.status()).toBe(200);

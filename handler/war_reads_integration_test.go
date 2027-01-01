@@ -63,9 +63,7 @@ func seedWarTables(t *testing.T, q *dbgen.Queries, tg testGame) []int64 {
 		WarID: active.ID, ProposerID: p[0].ID, Terms: "Refused.",
 	})
 	require.NoError(t, err)
-	require.NoError(t, q.SetPeaceProposalStatus(ctx, dbgen.SetPeaceProposalStatusParams{
-		ID: settled.ID, Status: "rejected",
-	}))
+	require.NoError(t, q.ClosePeaceProposal(ctx, dbgen.ClosePeaceProposalParams{ID: settled.ID, RowNumber: row}))
 	open, err := q.CreatePeaceProposal(ctx, dbgen.CreatePeaceProposalParams{
 		WarID: active.ID, ProposerID: p[1].ID, Terms: "A truce.",
 	})
@@ -76,6 +74,9 @@ func seedWarTables(t *testing.T, q *dbgen.Queries, tg testGame) []int64 {
 				ProposalID: id, PlayerID: voter, Accepted: true,
 			}))
 		}
+		require.NoError(t, q.CreatePeaceAnswer(ctx, dbgen.CreatePeaceAnswerParams{
+			ProposalID: id, PlayerID: p[0].ID, Kind: "changes", Prices: []byte(`[]`),
+		}))
 	}
 
 	for _, w := range []dbgen.War{claimed, done} {
@@ -133,6 +134,9 @@ func assertWarReadsMatch(t *testing.T, q *dbgen.Queries, got *dbgen.WarReads, tg
 	same("rankings", rankings, err, got.Rankings, nil)
 	haveRankings, haveErr := got.ListRankingsByGame(ctx, gameID)
 	same("rankings by method", rankings, nil, haveRankings, haveErr)
+	refused, err := q.ListRefusedPeaceProposersByGame(ctx, gameID)
+	haveRefused, haveErr := got.ListRefusedPeaceProposersByGame(ctx, gameID)
+	same("refused proposers", refused, err, haveRefused, haveErr)
 	players, err := q.GetPlayersByGame(ctx, gameID)
 	same("players", players, err, got.Players, nil)
 	assets, err := q.ListAssetsByGame(ctx, gameID)
@@ -174,6 +178,9 @@ func assertWarReadsMatch(t *testing.T, q *dbgen.Queries, got *dbgen.WarReads, tg
 			votes, vErr := q.ListPeaceVotes(ctx, prop.ID)
 			haveVotes, hvErr := got.ListPeaceVotes(ctx, prop.ID)
 			same("votes", votes, vErr, haveVotes, hvErr)
+			answers, aErr := q.ListPeaceAnswers(ctx, prop.ID)
+			haveAnswers, haErr := got.ListPeaceAnswers(ctx, prop.ID)
+			same("answers", answers, aErr, haveAnswers, haErr)
 		}
 		open, err := q.ListOpenSurrenderClaimsByWar(ctx, id)
 		haveOpen, hErr := got.ListOpenSurrenderClaimsByWar(ctx, id)
@@ -215,6 +222,16 @@ func assertByGameQueries(t *testing.T, q *dbgen.Queries, gameID int64, wars []in
 	}
 	assert.Equal(t, votes, all, "votes")
 
+	allAnswers, err := q.ListPeaceAnswersByGame(ctx, gameID)
+	require.NoError(t, err)
+	var answers []dbgen.WarPeaceAnswer
+	for _, prop := range proposals {
+		of, err := q.ListPeaceAnswers(ctx, prop.ID)
+		require.NoError(t, err)
+		answers = append(answers, of...)
+	}
+	assert.ElementsMatch(t, answers, allAnswers, "answers")
+
 	gotParts, err := q.ListWarParticipantsByGame(ctx, gameID)
 	require.NoError(t, err)
 	assert.Equal(t, parts, gotParts, "participants")
@@ -250,6 +267,9 @@ func TestWarReadsMatchTheGeneratedQueries(t *testing.T) {
 	assert.Len(t, got.Listed, 2, "the active war and the one with a claim open")
 	assert.Len(t, got.Active, 1)
 	assert.Len(t, got.Claims, 1)
+	barred, err := got.ListRefusedPeaceProposersByGame(ctx, full.Game.ID)
+	require.NoError(t, err)
+	assert.Len(t, barred, 1, "the refused offer bars its proposer this row")
 	assert.NotNil(t, got.OpenRoll)
 	assert.NotEmpty(t, got.Rankings)
 

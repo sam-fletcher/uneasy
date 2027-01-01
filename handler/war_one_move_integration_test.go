@@ -180,7 +180,6 @@ func TestWarOneMove_TheLastAcceptTwiceSaysItOnce(t *testing.T) {
 	// would find no accept of theirs yet.
 	res := heldWhile(t, w.h, lockRow("war_peace_proposals", id, "FOR UPDATE"), nil,
 		w.vote(w.enemy, id, true), w.vote(w.enemy, id, true))
-	assert.Equal(t, 1, warLines(t, w.h, "accepted "), "%v", warSystemPosts(t, w.h.q, w.h.tg.Game.ID))
 	assert.Equal(t, 1, warLines(t, w.h, "war is over"))
 	assert.ElementsMatch(t, []int{http.StatusOK, http.StatusConflict}, []int{res[0].code, res[1].code},
 		"%v %v", res[0].body, res[1].body)
@@ -193,7 +192,125 @@ func TestWarOneMove_AcceptAndRejectAtOnce(t *testing.T) {
 		w.vote(w.enemy, id, true), w.vote(w.enemy, id, false))
 	oneLands(t, res, http.StatusConflict, "proposal is already resolved")
 	assert.Len(t, treatiesFor(t, w.h, 0), 1, "the accepted terms are a treaty")
-	assert.Zero(t, warLines(t, w.h, "rejected"))
+	assert.Zero(t, warLines(t, w.h, "refused"))
+}
+
+// These hold the offer's row, which every write under it needs, so without the wars' lock
+// both requests would read the talks before either wrote.
+
+// The two last answers sent together: one peace, said once.
+func TestWarOneMove_TheTwoLastAnswersAtOnce(t *testing.T) {
+	k := newTalks(t)
+	id := k.propose("Old borders.", breaks(t, k.h, k.enemy, k.enemyM))
+	yes := func(idx int) func() (int, map[string]any) {
+		return sending(k.h, idx, warRoute(k.planID, "answer-peace"), answerBody(id, 1, "accept", nil))
+	}
+	res := heldWhile(t, k.h, lockRow("war_peace_proposals", id, "FOR UPDATE"), nil, yes(k.enemy), yes(k.ally))
+	assert.Equal(t, http.StatusOK, res[0].code, "%v", res[0].body)
+	assert.Equal(t, http.StatusOK, res[1].code, "%v", res[1].body)
+	require.Equal(t, "ended", k.warStatus())
+	assert.Equal(t, 1, warLines(t, k.h, "war is over"))
+}
+
+// One player's two different answers: one counts.
+func TestWarOneMove_TwoAnswersFromOnePlayerAtOnce(t *testing.T) {
+	k := newTalks(t)
+	id := k.propose("Old borders.", nil)
+	answer := func(kind string, prices []game.PeacePrice) func() (int, map[string]any) {
+		return sending(k.h, k.enemy, warRoute(k.planID, "answer-peace"), answerBody(id, 1, kind, prices))
+	}
+	res := heldWhile(t, k.h, lockRow("war_peace_proposals", id, "FOR UPDATE"), nil,
+		answer("accept", nil), answer("changes", breaks(t, k.h, k.prep, k.prepM)))
+	oneLands(t, res, http.StatusConflict, "already answered")
+	require.Len(t, k.state().OpenProposal.Answers, 1)
+}
+
+// The final offer tapped twice is sent once, and both taps are told so.
+func TestWarOneMove_TheFinalOfferTwiceAtOnce(t *testing.T) {
+	k := newTalks(t)
+	id := k.propose("Old borders.", nil)
+	k.answer(k.enemy, id, 1, "accept", nil)
+	k.answer(k.ally, id, 1, "changes", breaks(t, k.h, k.prep, k.prepM))
+	final := sending(k.h, k.prep, warRoute(k.planID, "final-peace"), finalBody(id, "New borders.", nil))
+	frames := captureFrames(t, k.h.manager, k.h.tg.Game.ID, k.h.tg.Players[0])
+	res := heldWhile(t, k.h, lockRow("war_peace_proposals", id, "FOR UPDATE"), nil, final, final)
+	assert.Equal(t, http.StatusOK, res[0].code, "%v", res[0].body)
+	assert.Equal(t, http.StatusOK, res[1].code, "%v", res[1].body)
+	assert.Equal(t, game.PeaceStepFinal, k.state().OpenProposal.Step)
+	sent := 0
+	for _, e := range eventTypes(t, frames()) {
+		if e == model.EventWarPeaceVote {
+			sent++
+		}
+	}
+	assert.Equal(t, 1, sent, "the second tap found it sent")
+}
+
+// An answer to the first offer sent behind the final one counts for neither.
+func TestWarOneMove_AnAnswerBehindTheFinalOffer(t *testing.T) {
+	k := newTalks(t)
+	id := k.propose("Old borders.", nil)
+	k.answer(k.enemy, id, 1, "accept", nil)
+	k.answer(k.ally, id, 1, "accept", nil) // peace
+	require.Equal(t, "ended", k.warStatus())
+
+	k = newTalks(t)
+	id = k.propose("Old borders.", nil)
+	k.answer(k.enemy, id, 1, "changes", breaks(t, k.h, k.prep, k.prepM))
+	k.answer(k.ally, id, 1, "accept", nil)
+	res := heldWhile(t, k.h, lockRow("war_peace_proposals", id, "FOR UPDATE"), nil,
+		sending(k.h, k.prep, warRoute(k.planID, "final-peace"), finalBody(id, "New borders.", nil)),
+		sending(k.h, k.ally, warRoute(k.planID, "answer-peace"), answerBody(id, 1, "accept", nil)))
+	require.Equal(t, http.StatusOK, res[0].code, "%v", res[0].body)
+	require.Equalf(t, http.StatusConflict, res[1].code, "%v", res[1].body)
+	assert.Contains(t, res[1].body["error"], "reload")
+	require.Equal(t, "active", k.warStatus())
+}
+
+// A younger war's peace that empties a player writes the older war too (here it ends it:
+// they were alone on their side), so every peace move takes all the wars' locks. With only
+// its own war's, the peace and a payment in the older war would each hold the war the
+// other wants next: a deadlock.
+func TestWarOneMove_APeaceThatEmptiesAndAPaymentInTheOlderWar(t *testing.T) {
+	k := newTalks(t)
+	ctx := context.Background()
+	foe := (k.prep + 3) % 5
+	originB, warB := addWar(t, k.h, k.warRow, []int{k.enemy}, []int{foe})
+	// The older war is paid up, so the younger one can talk.
+	for range 8 {
+		owed, err := mwOutstandingCostsForGame(ctx, k.h.q, k.h.tg.Game.ID, k.warRow+1)
+		require.NoError(t, err)
+		if len(owed[k.war.ID]) == 0 {
+			break
+		}
+		next := owed[k.war.ID][0]
+		idx := pdPlayerIdx(t, k.h, next.PayerID)
+		_, marg := k.h.seedPeerWithMarginalia(idx, "Payment")
+		code, body := k.h.payCost(idx, k.planID, breakPay(next.OpponentID, marg))
+		require.Equalf(t, http.StatusOK, code, "pay: %v", body)
+	}
+	k.h.stripOwned(k.enemy)
+	last := k.h.seedPeer(k.enemy, "The last thing they own")
+	_, spare := k.h.seedPeerWithMarginalia(k.prep, "Spare")
+	// Whoever's turn it is in the younger war proposes, and the other accepts.
+	owed, err := mwOutstandingCostsForGame(ctx, k.h.q, k.h.tg.Game.ID, k.warRow+1)
+	require.NoError(t, err)
+	require.NotEmpty(t, owed[warB.ID])
+	proposer := pdPlayerIdx(t, k.h, owed[warB.ID][0].PayerID)
+	other := k.enemy + foe - proposer
+	code, body := k.h.post(proposer, warRoute(originB, "propose-peace"), map[string]any{
+		"terms": "Tribute.", "prices": []game.PeacePrice{gives(k.h, k.enemy, last, foe)},
+	})
+	require.Equalf(t, http.StatusOK, code, "propose: %v", body)
+	id := int64(body["proposal_id"].(float64))
+
+	// Holding the asset stops the peace after it has taken the wars' locks.
+	res := heldWhile(t, k.h, lockRow("assets", last, "FOR UPDATE"), nil,
+		sending(k.h, other, warRoute(originB, "answer-peace"), answerBody(id, 1, "accept", nil)),
+		sending(k.h, k.prep, warRoute(k.planID, "pay-battle-cost"), breakPay(k.id(k.enemy), spare)))
+	require.Equalf(t, http.StatusOK, res[0].code, "the peace: %v", res[0].body)
+	require.Equalf(t, http.StatusConflict, res[1].code, "the payment: %v", res[1].body)
+	requireInWar(t, k.h, k.war.ID, k.enemy, false)
 }
 
 // The vote that ends the war and a surrender sent behind it: the surrender finds no war.
@@ -410,8 +527,13 @@ func warBoard(t *testing.T, h *planLifecycle) string {
 		  'wars', (SELECT json_agg(json_build_array(status, end_reason) ORDER BY id) FROM wars WHERE game_id = g.id),
 		  'sides', (SELECT json_agg(json_build_array(p.war_id, p.player_id, p.surrendered_at_row) ORDER BY p.war_id, p.player_id)
 		            FROM war_participants p JOIN wars w ON w.id = p.war_id WHERE w.game_id = g.id),
-		  'proposals', (SELECT json_agg(json_build_array(p.id, p.status, p.rev IS NOT NULL) ORDER BY p.id)
+		  'proposals', (SELECT json_agg(json_build_array(p.id, p.status, p.rev IS NOT NULL, p.step, p.row_number,
+		                       p.prices, p.final_terms, p.final_prices) ORDER BY p.id)
 		                FROM war_peace_proposals p JOIN wars w ON w.id = p.war_id WHERE w.game_id = g.id),
+		  'answers', (SELECT json_agg(json_build_array(a.proposal_id, a.player_id, a.kind, a.prices)
+		                     ORDER BY a.proposal_id, a.player_id)
+		              FROM war_peace_answers a JOIN war_peace_proposals p ON p.id = a.proposal_id
+		              JOIN wars w ON w.id = p.war_id WHERE w.game_id = g.id),
 		  'votes', (SELECT json_agg(json_build_array(v.proposal_id, v.player_id, v.accepted) ORDER BY v.proposal_id, v.player_id)
 		            FROM war_peace_votes v JOIN war_peace_proposals p ON p.id = v.proposal_id
 		            JOIN wars w ON w.id = p.war_id WHERE w.game_id = g.id),
@@ -515,8 +637,8 @@ func TestWarOneMove_AStopAtAnyStatementLeavesTheMoveWholeOrUndone(t *testing.T) 
 					}
 			},
 		},
-		vote(false, game.PeaceRejected, "rejected"),
-		vote(true, game.PeaceAccepted, "accepted ", "war is over"),
+		vote(false, game.PeaceRejected, "refused"),
+		vote(true, game.PeaceAccepted, "war is over"),
 		{
 			name: "withdraw",
 			setup: func(t *testing.T) (*planLifecycle, int, string, any, func(*testing.T)) {
@@ -586,6 +708,39 @@ func warHeldCases() []heldRouteCase {
 		},
 		vote("make_war vote-peace (reject)", false),
 		vote("make_war vote-peace (the last accept)", true),
+		{
+			name: "make_war answer-peace (changes)", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, prepIdx, enemyIdx, warRow := seedActiveWar(t, h)
+				h.jumpToRow(warRow + 1)
+				_, marg := h.seedPeerWithMarginalia(enemyIdx, "Granary")
+				id := proposePeace(t, h, planID, prepIdx, "Old borders.")
+				before := warBoard(t, h)
+				return heldRoute{
+					plan: true,
+					idx:  enemyIdx, path: warRoute(planID, "answer-peace"), okCode: http.StatusOK,
+					body:      answerBody(id, 1, "changes", breaks(t, h, enemyIdx, marg)),
+					unchanged: func(t *testing.T) { require.JSONEq(t, before, warBoard(t, h)) },
+				}
+			},
+		},
+		{
+			name: "make_war final-peace", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, prepIdx, enemyIdx, warRow := seedActiveWar(t, h)
+				h.jumpToRow(warRow + 1)
+				_, marg := h.seedPeerWithMarginalia(enemyIdx, "Granary")
+				id := proposePeace(t, h, planID, prepIdx, "Old borders.")
+				answerPeace(t, h, planID, enemyIdx, id, 1, "changes", breaks(t, h, enemyIdx, marg))
+				before := warBoard(t, h)
+				return heldRoute{
+					plan: true,
+					idx:  prepIdx, path: warRoute(planID, "final-peace"), okCode: http.StatusOK,
+					body:      finalBody(id, "New borders.", nil),
+					unchanged: func(t *testing.T) { require.JSONEq(t, before, warBoard(t, h)) },
+				}
+			},
+		},
 		{
 			name: "make_war withdraw-peace", players: 3,
 			setup: func(t *testing.T, h *planLifecycle) heldRoute {

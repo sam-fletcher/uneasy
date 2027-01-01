@@ -362,9 +362,10 @@ func mwJoinWindowOpen(
 // joiner's face, or the face lands first and the join is refused.
 //
 // It takes no war lock, unlike the moves that can empty a player or change who is owed:
-// those happen at a cost of battle or a spoils take, and neither can be pending while a
-// delay vote is open. A war is declared from the post-scene step, which ranks below both in
-// the row state, and the open vote then holds the row.
+// those happen at a cost of battle, a spoils take or a peace, and none can be pending while
+// a delay vote is open. A peace is offered, and stays open, only while its war owes a cost of
+// battle. A war is declared from the post-scene step, which ranks below a cost of battle and
+// a spoils take in the row state, and the open vote then holds the row.
 //
 // Everything is read after the lock, through the transaction's queries, and every
 // announcement goes through the transaction's held Manager, so a refused or failed

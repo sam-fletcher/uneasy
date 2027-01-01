@@ -115,6 +115,7 @@ func handlerSitesOnStack() map[string]bool {
 			if strings.HasPrefix(top, "(") { // a method: (*T).Name
 				top = top[strings.Index(top, ")")+2:]
 			}
+			top = strings.ReplaceAll(top, "[...]", "") // a generic function's type arguments
 			sites[filepath.Base(f.File)+":"+strings.SplitN(top, ".", 2)[0]] = true
 		}
 		if !more {
@@ -1232,9 +1233,13 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	want["make_war propose-peace"] = []string{model.EventWarPeaceProposed, post, rowState}
 	want["make_war vote-peace (reject)"] = []string{model.EventWarPeaceVote, post, rowState}
 	want["make_war withdraw-peace"] = []string{model.EventWarPeaceVote, post, rowState}
+	// An answer that leaves the talks open, and the final offer, post no line (DECISIONS,
+	// "Peace talks"): the event and the row's state redraw the play area.
+	want["make_war answer-peace (changes)"] = []string{model.EventWarPeaceVote, rowState}
+	want["make_war final-peace"] = []string{model.EventWarPeaceVote, rowState}
 	// The treaty is read and sent after the commit, so it follows the closing line it used to
 	// precede.
-	want["make_war vote-peace (the last accept)"] = []string{model.EventWarPeaceVote, post, model.EventWarEnded,
+	want["make_war vote-peace (the last accept)"] = []string{model.EventWarPeaceVote, model.EventWarEnded,
 		post, model.EventTreatyAgreed, rowState}
 	want["make_war take-surrender-asset"] = []string{model.EventAssetTaken, grant, model.EventWarAssetSeized, post,
 		rowState}

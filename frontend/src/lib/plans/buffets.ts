@@ -104,7 +104,9 @@ export const WAR_BUFFET: BuffetTab[] = [
 		key: 'peace',
 		label: 'Peace',
 		always:
-			'Peace terms can be anything everyone at war agrees to: trading assets, mending broken ones, or whatever else makes sense. A player not at war who disagrees may pay the cost of battle to join the talks.',
+			// RULINGS, Make War: the words hold story and promises (2027-01-01), and one refusal or a
+			// withdrawal costs the proposer the row.
+			'Peace terms are words, for story and promises, and everyone at war has to accept them. If anyone refuses them, or their proposer takes them back, the proposer pays that row and can’t propose again until the next. A player not at war who disagrees may pay the cost of battle to join the talks.',
 	},
 ];
 
