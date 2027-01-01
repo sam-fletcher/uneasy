@@ -10,7 +10,8 @@ and on `/dev/styleguide` under "The war band":
 | `WarBand.svelte` | the band: the barbute, the war's name in red, "under way" or "planned", and the arrow (it opens a sheet; the down-pointing caret expands in place). A 44px raised button with a red border and no red fill |
 | `WarBands.svelte` | one band per live war, and the sheet the pressed one opens. The open sheet is kept as a plan id and cleared when its war leaves the list, so a war that ends under it closes it for good |
 | `WarSheet.svelte` | the shell's sheet with a title in war's red and the barbute, a line on when the war began and what being in it costs, then the panel |
-| `WarName.svelte` | the war's name as a plain label, where no band names it: the delay vote, a claim left by a war that has just ended, and each panel when two wars have a surrender claim open at once |
+| `WarOpening.svelte` | what every war step opens with: "What can happen?" (or that the war is over), the two sides as a set piece, the casus belli |
+| `WarName.svelte` | the war's name as a plain label: a treaty's byline. No war step uses it, since its sides say which war it is |
 | `lib/war/warText.ts` | the wording, as pure tested functions: the war's name, each side's leader, the lede, the entry cost and the three choices |
 
 **Names.** A war is "otto’s war on Wren": the declarer and the first player they named,
@@ -20,8 +21,15 @@ choices read "Join otto", "Join Wren" and "Stay out".
 **Joining is a pick and then a commit**, as aid or interfere is. A chip picks, the cost
 of that pick shows under the chips, and the single main button, labelled with what it
 will do ("Join otto’s side"), sends it. The button is greyed out until something is
-picked. The chips take no meaning colour, and the cost is ordinary secondary text. A
-side's members are plain lines of shape and name.
+picked. The chips take no meaning colour, and the cost is ordinary secondary text.
+
+**Every war step runs in one order** ([The war's screens](../../decisions/screen-anatomy/the-wars-screens.md)):
+"What can happen?" or that the war is over, the sides, the casus belli, the peace terms, what you
+do now, "Still to pay" (or who is choosing spoils), and last a move of your own. The parts sit 24px
+apart, more than what is inside each; two wars on screen at once sit 32px apart. A gold capital
+label names a section ("How you pay", "Peace terms", "Still to pay") and a grey one a pick inside
+it ("Opponent", "Marginalium to tear"). "Still to pay" is one line per payer with every opponent
+they owe, and goes while peace terms are on the table.
 
 **A war under way is joined only in the cost of battle, and joining is paying it** (owner,
 2026-11-30). While it can be joined, the pick draws one payment per opponent ("How you pay

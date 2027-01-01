@@ -48,6 +48,27 @@
 	overflow-wrap: anywhere;
 }
 
+/* In a war's two sides (war/WarOpening) each name is centred in its column, so the shape
+   stays with the name's first word when the name wraps: as a flex row it would be left at
+   the column's edge, apart from its centred name. */
+.war-sides .player-name.labelled {
+	display: inline;
+	/* No break between the shape and the first letter; the name itself still wraps (below). */
+	white-space: nowrap;
+}
+.war-sides .player-name-text {
+	white-space: normal;
+}
+/* In running text there is no flex to centre the shape, so its box is made as tall as the
+   name's own (one line of the font) and hung from the same top; the drawing sits centred in it. */
+.war-sides .player-shape {
+	display: inline-block;
+	line-height: normal;
+	height: 1lh;
+	vertical-align: text-top;
+	margin-right: var(--space-1);
+}
+
 /* INSIDE A CONTROL THE CONTROL'S TEXT COLOUR WINS. A player colour fails
    contrast on the gold main button, and on a choice chip the whole label
    follows the chip's states. Inheriting from the control means no caller

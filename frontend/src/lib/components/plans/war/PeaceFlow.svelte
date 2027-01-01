@@ -6,7 +6,7 @@
   below the copy (MakeWarPanel).
 -->
 <script lang="ts">
-	import Quote from '#lib/components/shared/Quote.svelte';
+	import QuotedText from '../shared/QuotedText.svelte';
 	import PlayerNames from '#lib/components/shared/PlayerNames.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
@@ -65,12 +65,13 @@
 	}
 </script>
 
-<div class="choices-section">
-	<p class="choices-header">
-		Peace proposal from <PlayerName {players} id={proposal.proposer_id} />
-	</p>
-	<p class="plan-notes"><Quote text={proposal.terms} /></p>
-	<p class="choices-note">
+<!-- The terms and who has accepted them are one part of the step, quoted like the casus belli;
+     what you do about them is the next. -->
+<div class="terms">
+	<QuotedText text={proposal.terms}>
+		{#snippet label()}<PlayerName {players} id={proposal.proposer_id} />'s peace terms{/snippet}
+	</QuotedText>
+	<p class="choices-note accepted">
 		Accepted by:
 		{#if proposal.votes.filter((v) => v.accepted).length === 0}
 			nobody yet
@@ -78,6 +79,9 @@
 			<PlayerNames {players} ids={proposal.votes.filter((v) => v.accepted).map((v) => v.player_id)} />
 		{/if}
 	</p>
+</div>
+
+<div class="choices-section">
 	{#if canVoteProposal}
 		<div class="form-actions">
 			<button class="action-btn primary" onclick={() => castVote(true)} disabled={voteBusy}>
@@ -104,3 +108,9 @@
 		<WithdrawPeace {planID} proposalID={proposal.id} {onChanged} {rereadWar} {setError} />
 	{/if}
 </div>
+
+<style>
+	.accepted {
+		text-align: center;
+	}
+</style>

@@ -9,6 +9,7 @@ import {
 	nameList,
 	sideLeader,
 	sideLeaderSlot,
+	stillToPay,
 	warLede,
 	warLeaders,
 	warName,
@@ -238,5 +239,20 @@ describe('peace terms that made it to the table', () => {
 		expect(draftIsOnTheTable(proposal, 2, 'Old borders.')).toBe(false);
 		expect(draftIsOnTheTable(proposal, 1, 'New borders.')).toBe(false);
 		expect(draftIsOnTheTable(null, 1, 'Old borders.')).toBe(false);
+	});
+});
+
+describe('stillToPay', () => {
+	it('gives each payer one line with every opponent owed, in the order they pay', () => {
+		expect(
+			stillToPay([
+				{ payer_id: 2, opponent_id: 1 },
+				{ payer_id: 1, opponent_id: 2 },
+				{ payer_id: 2, opponent_id: 3 },
+			]),
+		).toEqual([
+			{ payer_id: 2, opponent_ids: [1, 3] },
+			{ payer_id: 1, opponent_ids: [2] },
+		]);
 	});
 });

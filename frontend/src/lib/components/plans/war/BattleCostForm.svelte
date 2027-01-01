@@ -204,21 +204,11 @@
 	);
 </script>
 
-{#if fixedOpponentID == null && opponents.length > 0}
-	<FormField label="Opponent">
-		<PlayerChips
-			players={opponentPlayers}
-			isActive={(p) => pickedOpponentID === p.id}
-			onSelect={(p) => (pickedOpponentID = pickedOpponentID === p.id ? null : p.id)}
-		/>
-	</FormField>
-{/if}
-
 {#snippet payLabel()}
 	How you pay{#if fixedOpponentID != null}&nbsp;against <PlayerName {players} id={fixedOpponentID} />{/if}
 {/snippet}
 
-<FormField label={payLabel}>
+<FormField label={payLabel} section>
 	<div class="chip-row">
 		<Chip selected={kind === 'break_asset'} onclick={() => setKind('break_asset')}>Break an asset</Chip>
 		<Chip selected={kind === 'leverage_two'} onclick={() => setKind('leverage_two')}>Leverage two</Chip>
@@ -237,6 +227,18 @@
 		{/if}
 	</p>
 </FormField>
+
+<!-- How before whom: proposing peace has no opponent ("The war's screens", owner, 2027-01-01),
+     so the pick is put away while it is chosen, and kept for a change of mind. -->
+{#if fixedOpponentID == null && opponents.length > 0 && kind !== 'propose_peace'}
+	<FormField label="Opponent">
+		<PlayerChips
+			players={opponentPlayers}
+			isActive={(p) => pickedOpponentID === p.id}
+			onSelect={(p) => (pickedOpponentID = pickedOpponentID === p.id ? null : p.id)}
+		/>
+	</FormField>
+{/if}
 
 {#if kind === 'break_asset'}
 	<CardPicker
@@ -267,7 +269,7 @@
 {:else}
 	<RecordField>
 		<label class="form-label">
-			Peace terms
+			<span class="choices-header">Peace terms</span>
 			<textarea
 				rows={3}
 				bind:value={peaceTerms.value}

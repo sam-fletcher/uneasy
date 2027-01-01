@@ -26,13 +26,16 @@
 		label: string | Snippet;
 		/** Keep the label for screen readers only, when the text above already says it. */
 		labelHidden?: boolean;
+		/** The label names a section of the step, not one pick inside it: the gold sub-heading
+		 *  (DECISIONS "Inside a step"). */
+		section?: boolean;
 		children: Snippet;
 	}
-	let { label, labelHidden = false, children }: Props = $props();
+	let { label, labelHidden = false, section = false, children }: Props = $props();
 </script>
 
 <div class="form-label">
-	<span class={['form-label-text', labelHidden && 'sr-only']}>
+	<span class={[section ? 'choices-header' : 'form-label-text', labelHidden && 'sr-only']}>
 		{#if typeof label === 'string'}{label}{:else}{@render label()}{/if}
 	</span>
 	{@render children()}

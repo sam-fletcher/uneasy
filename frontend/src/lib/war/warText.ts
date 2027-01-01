@@ -208,6 +208,16 @@ export function joinPaymentsClash(payments: (BattleSubmission | null)[]): boolea
 	return false;
 }
 
+/** "Still to pay": one line per payer with every opponent they still owe, both in the order
+ *  they pay ("The war's screens", owner, 2027-01-01). */
+export function stillToPay(
+	costs: WarStateResponse['outstanding_costs'],
+): { payer_id: number; opponent_ids: number[] }[] {
+	const owed = new Map<number, number[]>();
+	for (const c of costs) owed.set(c.payer_id, [...(owed.get(c.payer_id) ?? []), c.opponent_id]);
+	return [...owed].map(([payer_id, opponent_ids]) => ({ payer_id, opponent_ids }));
+}
+
 /** Whether the proposal on the table is the viewer's own with these words: the terms saved from
  *  the box that sent it are then spent, even if the answer never arrived (lib/savedText). */
 export function draftIsOnTheTable(

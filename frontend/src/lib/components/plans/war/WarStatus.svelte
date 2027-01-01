@@ -1,10 +1,9 @@
 <!-- MakeWar/WarStatus.svelte
-  The two sides, and the way in for a player who is not in the war.
+  What comes last on a war step, after what you do now and "Still to pay": whose surrender
+  claim the table is waiting on, and the way in for a player who is not in the war. The sides
+  are drawn at the top of the step (WarOpening).
 
-  Each side is headed by its leader ("otto’s side") and lists its members as
-  plain lines with their shapes; nothing in a list is pressed, so it has no box.
-
-  Below them a player outside the war chooses in two moves, like aid or
+  A player outside the war chooses in two moves, like aid or
   interfere in a roll. A chip picks one of "Join otto", "Join Wren" or "Stay
   out", the pick's cost appears under the chips, and the main button, labelled
   with what it will do ("Join otto’s side"), commits it. Nothing is sent by the
@@ -27,11 +26,7 @@
 -->
 <script lang="ts">
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
-	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import type { Asset, Plan, Player, WarStateResponse } from '#lib/api/index.js';
-	import Buffet from '../shared/Buffet.svelte';
-	import { WAR_BUFFET } from '#lib/plans/buffets.js';
-	import { sideLeaderSlot } from '#lib/war/warText.js';
 	import WarJoin from './WarJoin.svelte';
 
 	let {
@@ -65,13 +60,6 @@
 		setError: (msg: string) => void;
 	} = $props();
 
-	// What the war ended on, in words. The raw value ("surrender") is an
-	// internal key; players read "a side surrendered".
-	const END_REASON_TEXT: Record<string, string> = {
-		surrender: 'a side surrendered',
-		peace: 'peace was agreed',
-	};
-
 	// A surrender's claims keep the row gated after the war has ended. The
 	// claimant sees their own form (SurrenderClaims); everyone else sees whose
 	// choice the table is waiting on.
@@ -79,128 +67,35 @@
 		war.status === 'ended' ? war.open_claims.filter((c) => c.claimant_id !== currentPlayerID) : [],
 	);
 
-	const sides = $derived(
-		([1, 2] as const).map((side) => ({
-			side,
-			label: `${sideLeaderSlot(side, plan)}’s side`,
-			members: war.participants
-				.filter((p) => p.side === side)
-				.map((p) => ({ part: p, player: players.find((pl) => pl.id === p.player_id) ?? null })),
-		})),
-	);
-
 	// A player outside the war is offered the way in (WarJoin), except in a war's sheet while the play
 	// area is settling its cost, where the way in is.
 	const showChoices = $derived(!amParticipant && war.status === 'active' && !(settledInPlay && war.join_open));
 </script>
 
-<div class="war-sides">
-	<div class="sides-grid">
-		{#each sides as s (s.side)}
-			<div class="side" data-side={s.side}>
-				<div class="side-label"><SlotText text={s.label} {players} /></div>
-				{#if s.members.length === 0}
-					<div class="member"><span class="member-note">No one yet</span></div>
-				{:else}
-					{#each s.members as m (m.part.player_id)}
-						<div class="member">
-							<span class="member-name"><PlayerName {players} id={m.part.player_id} label /></span>
-							{#if m.part.surrendered_at_row != null}
-								<span class="member-note">surrendered, row {m.part.surrendered_at_row}</span>
-							{/if}
-						</div>
-					{/each}
-				{/if}
-			</div>
+<!-- No wrapper around the two: each is a part of the step, and with neither there is nothing
+     to draw, so the step's gap isn't spent on an empty box. -->
+{#if othersClaims.length > 0}
+	<div class="choosing">
+		{#each othersClaims as c (c.id)}
+			<p class="choosing-line">
+				<PlayerName {players} id={c.claimant_id} /> is choosing one of
+				<PlayerName {players} id={c.surrendered_id} />'s assets to take.
+			</p>
 		{/each}
 	</div>
+{/if}
 
-	{#if showChoices}
-		<WarJoin {war} {plan} {players} {assets} {currentPlayerID} {begun} {onChanged} {rereadWar} {setError} />
-	{/if}
-
-	<!-- A war rolls nothing, so there is no make or mar to preview: what it can bring is
-	     the cost of battle each row, surrender and peace. Only while it is still being fought. -->
-	{#if war.status === 'active'}
-		<Buffet tabs={WAR_BUFFET} />
-	{/if}
-
-	{#if war.status === 'ended'}
-		<div class="ended">
-			<p class="ended-line">
-				The war is over.
-				{#if war.end_reason}({END_REASON_TEXT[war.end_reason] ?? war.end_reason}){/if}
-				{#if war.ended_at_row != null}
-					Ended on row {war.ended_at_row}.{/if}
-			</p>
-			{#each othersClaims as c (c.id)}
-				<p class="ended-line">
-					<PlayerName {players} id={c.claimant_id} /> is choosing one of
-					<PlayerName {players} id={c.surrendered_id} />'s assets to take.
-				</p>
-			{/each}
-		</div>
-	{/if}
-</div>
+{#if showChoices}
+	<WarJoin {war} {plan} {players} {assets} {currentPlayerID} {begun} {onChanged} {rereadWar} {setError} />
+{/if}
 
 <style>
-	.war-sides {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-4);
-	}
-
-	/* Two sides abreast, as in the mockup: each column is 150px at the narrowest
-	   (the 344px content box of a 360 screen, less the sheet's padding), enough for a
-	   shape and a name,
-	   and a note wraps beneath its name. */
-	.sides-grid {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: var(--space-4);
-	}
-
-	.side {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-	}
-
-	.side-label {
-		padding-bottom: var(--space-1);
-		font-size: var(--text-label);
-		color: var(--color-text-faint);
-	}
-
-	/* A member is a line, with a hairline above it. Nothing here is pressed. */
-	.member {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: var(--space-1) var(--space-2);
-		min-height: 2rem;
-		padding: var(--space-1) 0;
-		border-top: 1px solid var(--color-border);
-		font-size: var(--text-small);
-	}
-	.member-name {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-2);
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-	.member-note {
-		font-size: var(--text-label);
-		color: var(--color-text-faint);
-	}
-
-	.ended {
+	.choosing {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
 	}
-	.ended-line {
+	.choosing-line {
 		margin: 0;
 		font-size: var(--text-small);
 		color: var(--color-text-secondary);

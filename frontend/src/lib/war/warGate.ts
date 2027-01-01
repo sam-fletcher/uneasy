@@ -85,20 +85,6 @@ export function keepOpenWar(openID: number | null, livePlanIDs: readonly number[
 }
 
 /**
- * Does a war panel in the play-area takeover need the war's name above it? Not when
- * one band sits over one panel and already names it. Yes when two wars have a claim open
- * at once (each panel must say which) or when the war has no band (it has just ended and
- * left a surrender claim).
- */
-export function nameWarInTakeover(
-	planID: number,
-	takeoverPlanIDs: readonly number[],
-	bandPlanIDs: ReadonlySet<number>,
-): boolean {
-	return takeoverPlanIDs.length > 1 || !bandPlanIDs.has(planID);
-}
-
-/**
  * One entry per war. The list a client holds should never repeat a war, but a
  * response read mid-surrender once did (the war was in both the "active" and
  * the "ended, claims open" group), and a repeat is not harmless: the play area

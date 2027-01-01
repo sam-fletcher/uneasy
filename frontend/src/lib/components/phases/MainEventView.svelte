@@ -22,7 +22,6 @@
 	import {
 		activeWarPlans,
 		dedupeWars,
-		nameWarInTakeover,
 		peaceVoteLabel,
 		warGateActive,
 		warGatePlans,
@@ -35,7 +34,6 @@
 	// along — into the table route's eager bundle for every phase.
 	import LazyPlanPanel from '#lib/components/plans/LazyPlanPanel.svelte';
 	import WarBands from '#lib/components/plans/war/WarBands.svelte';
-	import WarName from '#lib/components/plans/war/WarName.svelte';
 	import type { PlanContext } from '#lib/components/plans/types.js';
 	import { copyContext } from '#lib/plans/copyContext.js';
 	import { sceneFormRow, sceneTurnKey } from '#lib/plans/turnDraft.js';
@@ -609,8 +607,6 @@
 	// A plan still in its delay reveal has no row and so no band; the takeover
 	// already shows its sides and the way in.
 	const warPlans = $derived(activeWarPlans(plans, wars));
-	// The wars a band already names, so the takeover only names the rest.
-	const bandPlanIDs = $derived(new Set(warPlans.map((p) => p.id)));
 
 	const warCtx = $derived<PlanContext>({
 		gameID: game.id,
@@ -749,12 +745,6 @@
 					     (MakeWarPanel's copyOfKey). -->
 						{#each warGateWarPlans as p (p.id)}
 							<div class="war-area">
-								<!-- One band above one panel already names the war. Name it here
-							     when two owe at once, or when its band is gone (a war that
-							     has just ended and left a surrender claim). -->
-								{#if nameWarInTakeover(p.id, takeoverPlanIDs, bandPlanIDs)}
-									<WarName plan={p} {players} />
-								{/if}
 								<LazyPlanPanel planType="make_war" ctx={takeoverCtx} plan={p} mode="resolve" />
 							</div>
 						{/each}
@@ -767,8 +757,6 @@
 							<!-- Not keyed: the war's panel draws its copy fresh itself and leaves the viewer's own move
 							     (the Join pick) alone when whose copy it is changes (MakeWarPanel's copyOfKey). -->
 							<div class="war-area">
-								<!-- No band yet: the war has no row until this vote closes. -->
-								<WarName plan={delayRevealPlan} {players} />
 								<LazyPlanPanel planType="make_war" ctx={takeoverCtx} plan={delayRevealPlan} mode="delayReveal" />
 							</div>
 						{:else if delayRevealPlan.plan_type === 'clandestinely_liaise'}
@@ -959,10 +947,9 @@
 		flex: 1;
 	}
 
-	/* A war's name over its panel, where no band names it. */
-	.war-area {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
+	/* Two wars open at once: each panel's own sides say which it is, so they stand further apart
+	   than the parts inside one. */
+	.war-area + .war-area {
+		margin-top: var(--space-6);
 	}
 </style>

@@ -127,7 +127,7 @@ export async function recordFrames(page: Page) {
 		const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 		const costOf = (area: Element) => {
 			const form = area.querySelector('[role="group"][aria-label$="cost of battle"]');
-			const owed = area.querySelectorAll('.owed-line').length;
+			const owed = area.querySelectorAll('.owed-against').length;
 			const vote = [...area.querySelectorAll('button')].some((b) => text(b) === 'Accept') ? ' + Accept' : '';
 			return `${owed} ${form ? `${form.getAttribute('aria-label')}: ${text(form.querySelector('button.primary'))}` : 'no form'}${vote}`;
 		};
