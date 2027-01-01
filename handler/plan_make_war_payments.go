@@ -159,8 +159,8 @@ func (e mwPayRefusalError) Error() string { return string(e) }
 var errMwPayResponded = errors.New("pay-battle-cost: response already written")
 
 // mwPayBattleCostInTx is the payment's transaction (deps is its InTx's: on its queries, with
-// every broadcast held until the commit): lock the game's wars, refuse while peace terms are
-// open, re-read the turn order, check the caller is next and owes that opponent, refuse a break
+// every broadcast held until the commit): lock the game's wars, refuse while spoils are
+// untaken or peace terms are open, re-read the turn order, check the caller is next and owes that opponent, refuse a break
 // of their last asset that isn't a surrender, apply the choice, record it and log it, and
 // apply the surrender the payment carries, and the one it forces in their other wars. A refusal
 // comes back as an mwPayRefusalError, which rolls everything back. It returns the game
@@ -214,12 +214,8 @@ func mwPayBattleCostInTx(
 	if len(missing) == 0 {
 		return refuse("no battle costs are outstanding this row")
 	}
-	earlier, err := earlierWarOwesCosts(ctx, q, locked, game.CurrentRow)
-	if err != nil {
-		return dbgen.Game{}, fmt.Errorf("check the older war's costs: %w", err)
-	}
-	if earlier {
-		return refuse(mwEarlierWarMsg)
+	if err := mwRefusePaymentOutOfStep(ctx, q, locked, game.CurrentRow); err != nil {
+		return dbgen.Game{}, err
 	}
 	// Ahead of the turn order: a proposer who is no longer first (someone joined since) is
 	// told to withdraw, not to wait for another payer.
@@ -682,6 +678,33 @@ func mwTakeSurrenderInTx(
 		mainCharacterNote(ctx, q, asset.IsMainCharacter, surrenderedID)))
 	return mwWithdrawEmptied(ctx, tx, plan, game, surrenderedID)
 }
+
+// mwRefusePaymentOutOfStep refuses a payment whose step isn't the one in front: spoils are
+// still to be taken, or an older war still owes.
+func mwRefusePaymentOutOfStep(ctx context.Context, q *dbgen.Queries, war dbgen.War, row int16) error {
+	if err := mwRefuseWhileSpoilsUntaken(ctx, q, war.GameID); err != nil {
+		return err
+	}
+	return mwRefuseWhileOlderWarOwes(ctx, q, war, row)
+}
+
+// mwRefuseWhileSpoilsUntaken refuses a payment or a peace offer, in any war, while any
+// spoils in the game are still to be taken: the game waits on one step at a time, and the
+// row puts spoils first (RULINGS, Make War). So no two wars' spoils are open together, and
+// an offer can't promise an asset a claim is about to take. Read under every war's lock,
+// which a surrender holds while it opens its claims.
+func mwRefuseWhileSpoilsUntaken(ctx context.Context, q *dbgen.Queries, gameID int64) error {
+	claims, err := q.ListOpenSurrenderClaimsByGame(ctx, gameID)
+	if err != nil {
+		return failedErr(ctx, "could not check for spoils still to be taken", err)
+	}
+	if len(claims) > 0 {
+		return httpErr(http.StatusConflict, mwSpoilsFirstMsg)
+	}
+	return nil
+}
+
+const mwSpoilsFirstMsg = "the spoils of war are still to be taken: nobody pays or offers peace until they are"
 
 // mwRefuseWhileOlderWarOwes is the refusal, as an error ready to answer with, while
 // an older war still owes its cost of battle on row; nil once it is settled.

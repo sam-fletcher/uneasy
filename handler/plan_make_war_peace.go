@@ -37,7 +37,6 @@ const (
 	mwOwnFinalMsg      = "you proposed these terms: send your final offer, or withdraw them"
 	mwNotAllInMsg      = "not everyone has answered yet: the final offer comes once they have"
 	mwFinalOnceMsg     = "your final offer has been sent and can't be changed: withdraw it, or wait for the answers"
-	mwClaimsFirstMsg   = "spoils of war are still to be taken: peace can be offered once they are"
 	mwRefusedBarredMsg = "your peace terms in this war were refused or withdrawn this row: " +
 		"pay the cost of battle another way, and offer peace again on a later row"
 )
@@ -217,14 +216,8 @@ func mwProposePeaceInTx(
 	} else if !isNoRows(err) {
 		return 0, failedErr(ctx, "could not check for an open peace proposal", err)
 	}
-	// A promised asset stays put until the talks end, so none opens while spoils, which
-	// could take one, are still to be taken (RULINGS, Make War).
-	claims, err := q.ListOpenSurrenderClaimsByGame(ctx, plan.GameID)
-	if err != nil {
-		return 0, failedErr(ctx, "could not check for spoils still to be taken", err)
-	}
-	if len(claims) > 0 {
-		return 0, httpErr(http.StatusConflict, mwClaimsFirstMsg)
+	if err := mwRefuseWhileSpoilsUntaken(ctx, q, plan.GameID); err != nil {
+		return 0, err
 	}
 
 	snap, err := snapshotWar(ctx, q, war)
