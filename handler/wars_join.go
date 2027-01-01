@@ -41,7 +41,11 @@ func warJoinOpponentIDs(snap warSnapshot, playerID int64, side int16) []int64 {
 }
 
 // warJoinWindow is the join window's rule, from the row state (or as far down its chain as the cost
-// of battle, gatesToBattleCost) and the war's outstanding costs. See mwJoinWindowOpen.
-func warJoinWindow(rs model.RowState, missing []gamepkg.BattleCostKey) bool {
-	return len(missing) > 0 && rs.Kind == model.RowStateAwaitBattleCost
+// of battle, gatesToBattleCost), the war being joined and its outstanding costs. See
+// mwJoinWindowOpen. The row state names the war whose turn it is to be paid, the oldest that
+// owes: with two wars on a row, each is joined only in that turn (RULINGS, Make War, owner
+// 2027-01-01), so that a joiner can't spend an asset the older war's peace terms promise.
+func warJoinWindow(rs model.RowState, warID int64, missing []gamepkg.BattleCostKey) bool {
+	return len(missing) > 0 && rs.Kind == model.RowStateAwaitBattleCost &&
+		rs.WarID != nil && *rs.WarID == warID
 }

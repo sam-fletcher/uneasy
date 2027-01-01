@@ -914,17 +914,25 @@ func TestMakeWarHTTP_TwoWars_PayOneAtATime(t *testing.T) {
 	require.Equalf(t, http.StatusConflict, code, "younger war proposes peace first: %v", body)
 	assert.Contains(t, body["error"], "older war pays its cost of battle first")
 
-	// An outsider joining the younger war in the cost step stays open: nobody else is
-	// owed that move, so it doesn't count as a second step.
+	// Nor can an outsider join the younger war yet (RULINGS, Make War, owner
+	// 2027-01-01): it is joined only in its own turn to pay, and a refusal spends nothing.
 	outIdx := (prepIdx + 4) % len(h.tg.Players)
 	_, margO := h.seedPeerWithMarginalia(outIdx, "Joiner's peer")
-	code, body = h.post(
-		outIdx,
-		warRoute(originB, "join-war"),
-		joinBody(game.WarSideDeclarer, breakPay(bEnemy.ID, margO)),
-	)
-	require.Equalf(t, http.StatusOK, code, "an outsider joins the younger war while the older pays: %v", body)
-	h.assertWaitees("still the older war's payer", model.RowStateAwaitBattleCost, frontA)
+	joinYounger := func() (int, map[string]any) {
+		return h.post(outIdx, warRoute(originB, "join-war"),
+			joinBody(game.WarSideDeclarer, breakPay(bEnemy.ID, margO)))
+	}
+	refused := func(when string) {
+		code, body := joinYounger()
+		require.Equalf(t, http.StatusConflict, code, "join the younger war %s: %v", when, body)
+		assert.Contains(t, body["error"], "the older war is settled first")
+		assert.Equal(t, false, listedWar(t, h, outIdx, warB.ID)["join_open"], when)
+		marg, err := h.q.GetMarginaliaByID(context.Background(), margO)
+		require.NoError(t, err)
+		assert.False(t, marg.IsTorn, "a refused join spends nothing")
+	}
+	refused("while the older war owes")
+	assert.Equal(t, true, listedWar(t, h, outIdx, warA.ID)["join_open"], "the older war is open to join")
 
 	// An open proposal in the older war holds its own war's turn: its voters are
 	// owed, the younger war's payer still isn't.
@@ -932,6 +940,7 @@ func TestMakeWarHTTP_TwoWars_PayOneAtATime(t *testing.T) {
 	require.Equalf(t, http.StatusOK, code, "propose-peace in the older war: %v", body)
 	proposalID := int64(body["proposal_id"].(float64))
 	h.assertWaitees("older war voting", model.RowStateAwaitBattleCost, h.tg.Players[enemyIdx].ID)
+	refused("while the older war's terms are voted on")
 
 	// Peace ends the older war; only then is the younger war's payer owed.
 	code, body = h.post(
@@ -942,6 +951,38 @@ func TestMakeWarHTTP_TwoWars_PayOneAtATime(t *testing.T) {
 	require.Equalf(t, http.StatusOK, code, "vote-peace accept: %v", body)
 	h.assertWaitees("older war settled", model.RowStateAwaitBattleCost, frontB)
 	assert.Equal(t, warB.ID, *h.rowState().WarID)
+
+	// The younger war's turn: the same join goes through.
+	assert.Equal(t, true, listedWar(t, h, outIdx, warB.ID)["join_open"])
+	code, body = joinYounger()
+	require.Equalf(t, http.StatusOK, code, "join the younger war in its turn: %v", body)
+}
+
+// The older war can also be settled by paying it off (RULINGS, Make War, owner
+// 2027-01-01): the younger war opens to joiners then, not before.
+func TestMakeWarHTTP_TwoWars_YoungerJoinedOnceOlderIsPaid(t *testing.T) {
+	h := newPlanLifecycle(t, 5)
+	f := twoWarsOwing(t, h)
+	outIdx := (f.prepIdx + 4) % len(h.tg.Players)
+
+	for range 2 { // the older war's two payers
+		require.Equal(t, false, listedWar(t, h, outIdx, f.warB.ID)["join_open"], "the older war still owes")
+		payer := warFrontPayer(t, h, f.warA.ID)
+		idx, opp := pdPlayerIdx(t, h, payer), h.tg.Players[f.enemyIdx].ID
+		if idx == f.enemyIdx {
+			opp = h.tg.Players[f.prepIdx].ID
+		}
+		_, marg := h.seedPeerWithMarginalia(idx, "Payer's peer")
+		code, body := h.post(idx, warRoute(f.planID, "pay-battle-cost"),
+			map[string]any{"opponent_id": opp, "choice": "break_asset", "marginalia_id": marg})
+		require.Equalf(t, http.StatusOK, code, "older war's cost: %v", body)
+	}
+
+	require.Equal(t, true, listedWar(t, h, outIdx, f.warB.ID)["join_open"])
+	_, marg := h.seedPeerWithMarginalia(outIdx, "Joiner's peer")
+	code, body := h.post(outIdx, warRoute(f.originB, "join-war"),
+		joinBody(game.WarSideDeclarer, breakPay(f.bEnemy.ID, marg)))
+	require.Equalf(t, http.StatusOK, code, "join once the older war is paid: %v", body)
 }
 
 // warFrontPayer is the player first in a war's reverse-power payment queue this

@@ -96,8 +96,8 @@ type WarStateResponse struct {
 	OpenClaims      []surrenderClaimInfo `json:"open_claims"`
 	// JoinOpen is whether a player outside a war under way can join it right
 	// now: the table is at the cost of battle and this war's cost is being paid
-	// this row (an open peace proposal included). The join handler refuses
-	// otherwise, by the same rule (warJoinWindow).
+	// this row (an open peace proposal included), with no older war still owing its
+	// own. The join handler refuses otherwise, by the same rule (warJoinWindow).
 	JoinOpen bool `json:"join_open"`
 	// ShortToJoin is who outside the war can't join which side for lack of assets.
 	ShortToJoin []warShortToJoin `json:"short_to_join"`
@@ -262,7 +262,7 @@ func loadWarViews(ctx context.Context, q *dbgen.Queries, gameID int64) (*warView
 }
 
 // joinOpen is mwJoinWindowOpen on these reads.
-func (v *warViews) joinOpen(ctx context.Context, missing []gamepkg.BattleCostKey) (bool, error) {
+func (v *warViews) joinOpen(ctx context.Context, warID int64, missing []gamepkg.BattleCostKey) (bool, error) {
 	if len(missing) == 0 {
 		return false, nil
 	}
@@ -274,7 +274,7 @@ func (v *warViews) joinOpen(ctx context.Context, missing []gamepkg.BattleCostKey
 		}
 		v.gate = &rs
 	}
-	return warJoinWindow(*v.gate, missing), nil
+	return warJoinWindow(*v.gate, warID, missing), nil
 }
 
 // warState is one war's state, read for it alone.
@@ -403,7 +403,7 @@ func (v *warViews) state(ctx context.Context, war dbgen.War) (WarStateResponse, 
 	// Can a player outside join this war now? The join handler decides by the same rule.
 	joinOpen := false
 	if war.Status == warStatusActive {
-		if joinOpen, err = v.joinOpen(ctx, missing); err != nil {
+		if joinOpen, err = v.joinOpen(ctx, war.ID, missing); err != nil {
 			return WarStateResponse{}, err
 		}
 	}

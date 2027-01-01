@@ -76,9 +76,9 @@
       "waits_on_older_war": true,
       "open_proposal": null,
       "open_claims": [],
-      "join_open": true,
+      "join_open": false,
       "short_to_join": [],
-      "next_join_row": 5
+      "next_join_row": 4
     }
   ]
 }
@@ -158,7 +158,7 @@
   "waits_on_older_war": true,
   "open_proposal": null,
   "open_claims": [],
-  "join_open": true,
+  "join_open": false,
   "short_to_join": [],
-  "next_join_row": 5
+  "next_join_row": 4
 }

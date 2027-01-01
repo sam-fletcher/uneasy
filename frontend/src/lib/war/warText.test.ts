@@ -147,6 +147,14 @@ describe('the line when a war under way cannot be joined now', () => {
 		expect(line).not.toContain('start of row');
 	});
 
+	it('says the older war is settled first when this war waits on it this row', () => {
+		const waiting = { join_open: false, next_join_row: 5, current_row: 5, waits_on_older_war: true };
+		expect(joinClosedLine(war([part(1, 1), part(2, 2)], waiting))).toBe(
+			'You can join once the older war is settled for this row. ' +
+				'Joining then is that row’s cost: one payment against each opponent.',
+		);
+	});
+
 	it('says so when the record has no later row', () => {
 		const line = joinClosedLine(war([part(1, 1), part(2, 2)], { join_open: false, next_join_row: null }));
 		expect(line).toContain('can’t be joined any more');
