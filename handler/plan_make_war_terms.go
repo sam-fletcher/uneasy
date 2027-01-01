@@ -258,9 +258,9 @@ func mwAgreePeace(
 	return nil
 }
 
-// mwPay does one thing peace terms ask, with the same effects and log lines as a take or a
-// tear anywhere else. The caller holds the asset's lock. The asset's owner is the one
-// breaking it, so nobody else learns its secrets; a gift hands them over, as every change
+// mwPay does one thing peace terms ask, with the same effects as a take or a tear anywhere
+// else, and the same log lines but for a gift, which is logged as given, not taken. The
+// caller holds the asset's lock. The asset's owner is the one breaking it, so nobody else learns its secrets; a gift hands them over, as every change
 // of owner does.
 func mwPay(ctx context.Context, deps *PlanDeps, game dbgen.Game, p mwPaid) error {
 	q := deps.Q

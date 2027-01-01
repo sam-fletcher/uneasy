@@ -600,6 +600,11 @@ func TestPeaceTalks_WhatIsPaidIsDoneAsAnywhereElse(t *testing.T) {
 	keptSecret := k.h.seedSecret(kept, author, "under the granary")
 	lostSecret := k.h.seedSecret(lost, author, "under the ferry")
 	givenSecret := k.h.seedSecret(given, author, "under the mill")
+	// What they give is their main character, whose seat it is until it changes hands.
+	require.NoError(t, k.h.q.ClearMainCharacter(ctx, dbgen.ClearMainCharacterParams{
+		OwnerID: k.id(k.enemy), GameID: k.h.tg.Game.ID,
+	}))
+	require.NoError(t, k.h.q.SetMainCharacter(ctx, dbgen.SetMainCharacterParams{ID: given, IsMainCharacter: true}))
 
 	prices := slices.Concat(breaks(t, k.h, k.prep, k.prepM), breaks(t, k.h, k.ally, k.allyM),
 		[]game.PeacePrice{gives(k.h, k.enemy, given, k.prep)})
@@ -642,10 +647,11 @@ func TestPeaceTalks_WhatIsPaidIsDoneAsAnywhereElse(t *testing.T) {
 	// The log.
 	posts, err := k.h.q.ListGamePosts(ctx, k.h.tg.Game.ID)
 	require.NoError(t, err)
-	lines := map[string][]string{}
+	lines, data := map[string][]string{}, map[string][]byte{}
 	for _, p := range posts {
 		if p.SystemCode != nil {
 			lines[*p.SystemCode] = append(lines[*p.SystemCode], p.Body)
+			data[*p.SystemCode] = p.SystemData
 		}
 		assert.NotContains(t, p.Body, "under the", "no line says a secret")
 	}
@@ -659,8 +665,15 @@ func TestPeaceTalks_WhatIsPaidIsDoneAsAnywhereElse(t *testing.T) {
 	require.Len(t, lines["asset.taken"], 1, "a line for the gift")
 	gift, err := k.h.q.GetAssetByID(ctx, given)
 	require.NoError(t, err)
-	assert.Equal(t, name(k.enemy)+" gave **"+gift.Name+"** to "+name(k.prep)+".", lines["asset.taken"][0],
-		"the giver is who did it")
+	assert.Equal(t,
+		name(k.enemy)+" gave **"+gift.Name+"** to "+name(k.prep)+". That was "+name(k.enemy)+"'s main character.",
+		lines["asset.taken"][0], "the giver is who did it, and whose main character it was")
+	var moved struct {
+		Old int64 `json:"old_owner_id"`
+		New int64 `json:"new_owner_id"`
+	}
+	require.NoError(t, json.Unmarshal(data["asset.taken"], &moved))
+	assert.Equal(t, [2]int64{k.id(k.enemy), k.id(k.prep)}, [2]int64{moved.Old, moved.New}, "who it left and who has it")
 	assert.Len(t, lines["asset.destroyed"], 1, "a line for the asset destroyed")
 
 	// What an open page is sent.

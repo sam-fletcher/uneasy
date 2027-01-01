@@ -60,7 +60,8 @@ func mwWithdrawEmptied(
 		return nil
 	}
 	// A claim closed here may have had no surrender in this move to explain it.
-	slices.Sort(claimants) // one claimant can hold a claim from each of two wars
+	// One claimant holds claims from two wars only in a game from before spoils held every payment.
+	slices.Sort(claimants)
 	claimants = slices.Compact(claimants)
 	lost := make([]string, len(claimants))
 	for i, id := range claimants {
