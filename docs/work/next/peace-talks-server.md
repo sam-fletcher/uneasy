@@ -25,7 +25,7 @@ Build the rules in [RULINGS, Make War](../../rulings/plans/make-war.md), "Peace 
   would surrender alice from every other war for good. That step (`mwWithdrawEmptied`) needs every war locked
   (`LockWarsByGame`) ahead of the assets; today's vote locks only its own. A pick can leave a player with nothing too.
 - **A price must still be payable when it falls due,** so close each way an asset can change first:
-  - *Joining a younger war* and paying with a promised asset: closed by `war-joined-only-in-its-turn.md`.
+  - *Joining a younger war* and paying with a promised asset: closed: a newer war is joined only in its own turn (`warJoinWindow`).
   - *Spoils.* Nothing refuses an offer while spoils are untaken, so a player who surrendered in another war could lose a
     promised asset to them. Refuse the offer until they are taken: the row state already puts spoils first.
     With that, nobody in open talks can lose their last asset, so `mwAgreeIfNobodyLeftToVote` and the younger war's vote that
