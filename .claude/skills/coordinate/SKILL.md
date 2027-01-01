@@ -139,9 +139,9 @@ design PR.
 
   | Work | Model | Effort |
   |---|---|---|
-  | Design board, coordination, analysis | Opus | high (board); medium or high by task |
+  | Design board, coordination, analysis | Opus | medium |
   | PR reviewer | Opus | medium (`review-pr` says how many) |
-  | **Open** work: a cause still to find, a ruling applied to a case it doesn't name, a choice of design, a change across a seam where the recurring bug shapes live | Sonnet | medium or high (below) |
+  | **Open** work: a cause still to find, a ruling applied to a case it doesn't name, a choice of design, a change across a seam where the recurring bug shapes live | Sonnet | medium (below) |
   | **Settled** work: the brief names the files, the change and done-when, and leaves no decision open | Haiku | high only |
 
   **Never Haiku, however settled:**
@@ -162,15 +162,19 @@ design PR.
   brief, so more goes to Haiku, and when torn, pick Haiku: every PR still
   gets a review. The reason is the 5-hour usage limit, which has
   stalled this project repeatedly.
-- **Medium or high, never extra-high** (owner, 2026-12-30). Extra-high cost about
-  twice as much as high on the builds we counted.
-- **While `docs/work/next/effort-trial.md` exists,** alternate your own Sonnet builds,
-  whatever the work: medium first, then high. The coordinator's way to find out what high
-  buys; the file says how it ends.
+- **Medium by default, Haiku at high for now, never extra-high** (owner, 2026-12-30 for
+  extra-high; 2026-12-31: "yes lets default to Medium (except for maybe Haiku)").
+  High is for a build that turns on timing or several players acting at once, where
+  you can say what it should buy (the coordinator's suggestion, which the owner was
+  answering). A short trial of 11 Sonnet builds didn't show that high earns its cost:
+  3 of 3 at high were sent back and 6 of 8 at medium, with high costing more per
+  build, but the jobs differed too much to compare closely. Extra-high cost about
+  twice as much as high on the builds we counted. Reviewers keep the efforts
+  `review-pr` gives.
 - **The app won't start a session above your own effort.** It drops the
   setting and starts it at its default, saying so in its result. So when a
-  brief needs high and you run below it, say in one line to the owner
-  which session to raise.
+  brief needs high (every Haiku build does) and you run below it, say in one
+  line to the owner which session to raise.
 - **On a turn a session's note or an event started, starting is refused.**
   The app only starts a session on the owner's own words. Don't call
   `start_session` with `user_asked` there: propose each piece as a card
