@@ -10,8 +10,11 @@ import { closeContextsAfterEach, declareWar, runScene, seedWarGame } from './hel
 const track = cleanupGameAfterEach();
 closeContextsAfterEach();
 
-// Words only the war's delay vote draws, to find its chunk among names that are hashes.
-const VOTE = 'The row delay is the average of each participant';
+// What the war's delay vote says on screen, so the test can tell whether its panel is drawn.
+const VOTE = 'Vote on how many rows should pass before the plan resolves.';
+// A line only MakeWarPanel holds, to find its built file among names that are hashes. Not VOTE: that
+// sentence is built into a file the page shares, and blocking it would take more than the panel.
+const PANEL_ONLY = 'Could not load war state';
 
 for (const [who, whose] of [
 	['bob', 'on the voter’s own screen'],
@@ -25,16 +28,20 @@ for (const [who, whose] of [
 
 		const page = await g.ctx[who].newPage();
 		let down = true;
+		const blocked = new Set<string>();
 		await page.route(/\/_app\/immutable\/chunks\/[\w-]+\.js$/, async (route) => {
 			const response = await route.fetch();
-			if (down && (await response.text()).includes(VOTE)) {
+			if (down && (await response.text()).includes(PANEL_ONLY)) {
 				const path = new URL(route.request().url()).pathname;
+				blocked.add(path);
 				expectFailedRequest({ status: 'aborted', path: new RegExp(`^${path.replace(/[/.]/g, '\\$&')}$`) });
 				return route.abort();
 			}
 			await route.fulfill({ response });
 		});
 		await visitTable(page, g.gameID);
+		const found = `one built file holds "${PANEL_ONLY}"; with none, or several, find another line only MakeWarPanel has`;
+		await expect.poll(() => blocked.size, { message: found }).toBe(1);
 
 		const reload = page.getByRole('button', { name: 'Reload the page' });
 		await expect(page.getByText("This plan's panel could not be loaded.")).toBeVisible();
