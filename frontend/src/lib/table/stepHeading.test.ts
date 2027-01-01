@@ -58,10 +58,10 @@ describe('stepHeading', () => {
 	});
 
 	it('is the viewer’s and names the others owed beside them', () => {
-		const h = stepHeading(on([2, 1], 'the delay reveal'), 1, players);
+		const h = stepHeading(on([2, 1], 'the plan’s delay'), 1, players);
 		expect(h).toMatchObject({ yours: true, more: false });
 		expect(named(h)).toEqual(['otto']);
-		expect(readHeading(h)).toBe('Your move · also otto. The delay reveal');
+		expect(readHeading(h)).toBe('Your move · also otto. The plan’s delay');
 	});
 
 	it('never names the viewer on their own line, and names one other on the "Your move" line', () => {

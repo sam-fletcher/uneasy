@@ -158,7 +158,7 @@ test('delay vote: a bystander sees the sides and the join choices; the participa
 		await expect(p.getByText('alice’s side')).toBeVisible();
 		await expect(p.getByText('bob’s side')).toBeVisible();
 		await expect(p.getByText('alice’s war on bob')).toBeVisible();
-		await expect(stepHeading(p)).toContainText('The delay reveal');
+		await expect(stepHeading(p)).toContainText('The plan’s delay');
 	}
 	// The two in the war reveal a face and owe nothing else; carol only watches.
 	await expect(alice.getByRole('button', { name: 'Submit' })).toBeVisible();
@@ -168,7 +168,7 @@ test('delay vote: a bystander sees the sides and the join choices; the participa
 	await expect(carol.getByRole('button', { name: 'Submit', exact: true })).toHaveAttribute('aria-disabled', 'true');
 	await carol.getByRole('button', { name: 'Pick 2' }).click({ force: true });
 	await expect(carol.locator('[aria-pressed="true"]')).toHaveCount(0);
-	await expect(stepHeading(carol)).toContainText('The delay reveal');
+	await expect(stepHeading(carol)).toContainText('The plan’s delay');
 	await expectWaitingOn(carol, ['alice', 'bob'], 'carol');
 
 	// Three chips named for the leaders. Nothing is picked, so nothing is priced

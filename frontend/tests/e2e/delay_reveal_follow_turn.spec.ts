@@ -104,7 +104,7 @@ async function expectRevealOpen(pages: Record<Who, Page>) {
 		await expect(face(pages[who], 2), `${who} has the picker`).not.toHaveAttribute('aria-disabled', 'true');
 		await expectWaitingOn(pages[who], ['bob', 'carol'], who);
 	}
-	await expectHeading(pages.alice, /^Waiting\s+on\s+(bob\s+and\s+carol|carol\s+and\s+bob)\.\s+The\s+delay\s+reveal$/i);
+	await expectHeading(pages.alice, /^Waiting\s+on\s+(bob\s+and\s+carol|carol\s+and\s+bob)\.\s+The\s+plan’s\s+delay$/i);
 	// The watcher's copy of the ballot is drawn greyed and takes no press.
 	await expect(ballot(pages.alice)).toHaveAttribute('aria-disabled', 'true');
 }

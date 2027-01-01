@@ -128,9 +128,9 @@ describe('StepHeading', () => {
 	});
 
 	it('names the others owed in their colour, with their shape, and reads aloud with commas and "and"', () => {
-		const heading = aHeading('the delay reveal', { yours: false, who: [{ player: alice }, { player: bob }] });
+		const heading = aHeading('the plan’s delay', { yours: false, who: [{ player: alice }, { player: bob }] });
 		const { body } = render(StepHeading, { props: { heading } });
-		expect(text(body)).toBe('Waiting on alice and bob. The delay reveal');
+		expect(text(body)).toBe('Waiting on alice and bob. The plan’s delay');
 		// Each name is a labelled PlayerName: the shape first, the colour as a custom property.
 		expect(body.match(/class="[^"]*player-name[^"]*labelled/g)).toHaveLength(2);
 	});

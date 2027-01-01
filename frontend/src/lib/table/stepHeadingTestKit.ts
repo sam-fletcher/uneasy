@@ -20,7 +20,7 @@ export function aHeading(label: string, over: Partial<StepHeadingData> = {}): St
 }
 
 /** The heading as the page reads it, from the DOM the component draws:
- *  "Your move · also otto. The delay reveal". Markup and comments dropped, whitespace
+ *  "Your move · also otto. The plan’s delay". Markup and comments dropped, whitespace
  *  collapsed, and the screen-reader-only full stop closed up against the name before it. */
 export function readHeading(heading: StepHeadingData | null): string {
 	return render(StepHeading, { props: { heading } })
