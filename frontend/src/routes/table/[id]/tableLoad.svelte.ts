@@ -280,8 +280,8 @@ export function createTableLoad(deps: TableLoadDeps) {
 				// As the reads of the plans and the scene go out, so that one sent before them cannot
 				// land on top of what they say.
 				const landResync = startResync(link.ctx, link.handOff.flush);
-				// A war's hold needs the wars read as well (a tab that was away comes back to one): they are
-				// put on the page with the row state, so it opens drawn whole (lib/sync/handOff.ts, `readAhead`).
+				// A war's hold or a delay vote has more to read first (a tab that was away comes back to one):
+				// that goes on the page with the row state, so it opens drawn whole (lib/sync/stepReadAhead.ts).
 				// Waited for no longer than a hand-off waits: the other reads here must not be held up by it.
 				const warsRead = data.row_state && link.readAhead.current?.(data.row_state);
 				const warsAhead = warsRead ? within(warsRead, HAND_OFF_MAX_MS, link.after) : null;

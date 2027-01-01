@@ -114,6 +114,8 @@ export interface Frame {
 	cost: string;
 	/** A panel's code or a plan's step is still 'Loading…'. */
 	loading: boolean;
+	/** A delay vote's face tiles are drawn, inside a war's takeover or not. */
+	tiles: boolean;
 }
 
 /** Records, for every painted frame from now on, what the play column shows. */
@@ -158,6 +160,7 @@ export async function recordFrames(page: Page) {
 				card: text(column.querySelector('.plan-panel.resolving')),
 				cost: area ? costOf(area) : '',
 				loading: text(column).includes('Loading…'),
+				tiles: column.querySelector('.face-row') !== null,
 			});
 			requestAnimationFrame(tick);
 		};

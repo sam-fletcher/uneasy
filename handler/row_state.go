@@ -193,8 +193,9 @@ func rowStateFromReads(
 	}
 
 	// 6. Open delay-reveal plan (Make War or Clandestinely Liaise).
-	// The kind is the same for both — the client picks the right panel
-	// from the plan's type via RowState.PlanID. Above the follow-scene and
+	// The kind is the same for both: the client picks the panel from the plan
+	// named by PlanID, and VotePlanType lets it read for that panel before it
+	// has the plan. Above the follow-scene and
 	// pending-plan steps: the preparer's turn is held open until the faces are
 	// in (see the note on ComputeRowState).
 	if dr := openDelayRevealPlan(plans); dr != nil {
@@ -203,7 +204,9 @@ func rowStateFromReads(
 		if drErr != nil {
 			return model.RowState{}, drErr
 		}
-		return model.RowState{Kind: model.RowStateAwaitDelayReveal, PlanID: &id, ActingPlayerIDs: ids}, nil
+		return model.RowState{
+			Kind: model.RowStateAwaitDelayReveal, PlanID: &id, ActingPlayerIDs: ids, VotePlanType: &dr.PlanType,
+		}, nil
 	}
 
 	// 6.5. A delayed newcomer due on this row (Make Introductions' mar, p.52). Every

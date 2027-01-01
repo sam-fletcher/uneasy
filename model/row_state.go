@@ -312,6 +312,12 @@ type RowState struct {
 	// otherwise.
 	PlanID *int64 `json:"plan_id,omitempty"`
 
+	// VotePlanType is the type of the plan named by PlanID, set with AwaitDelayReveal
+	// and no other kind. A client reads what that plan's vote draws (a Make War's
+	// sides, the panel) before it opens the step, including when the plan was
+	// declared while it was away and so is not yet among its plans.
+	VotePlanType *PlanType `json:"vote_plan_type,omitempty"`
+
 	// SceneID is the focus player's active scene id for: SceneActive. This
 	// covers both a blank-row turn-scene and the follow-scene set after a
 	// plan resolves (when two plans share a row, the focus player roleplays

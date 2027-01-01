@@ -101,6 +101,8 @@ export interface RowState {
 	/** The newcomer the row is held on. Set with `await_late_arrival`. */
 	late_arrival?: RowLateArrival;
 	plan_id?: number | null;
+	/** The type of the plan named by `plan_id`. Set with `await_delay_reveal` only. */
+	vote_plan_type?: PlanType | null;
 	scene_id?: number | null;
 	/** Set with `scene_active` on a turn scene: what its buttons are drawn from. */
 	scene_turn?: SceneTurn;
