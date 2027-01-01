@@ -51,8 +51,11 @@ about 18 round trips at about 25ms) never overlap on your machine, and a race th
 show. Start the server with `UNEASY_DB_TRIP_DELAY=25ms` (any Go duration) and every statement waits
 that long before it goes to the database. Statements sent together are held together, so a fan-out
 or a batch costs one round trip, as it does in production. It works under `UNEASY_DEV=1` or `DEV_MODE=true`
-only: the production server has no query tracer at all, so the variable does nothing there
+only: the production server's tracer only watches for database failures, so the variable does
+nothing there
 (`TestDBTripDelayIsDevOnly`). A delay that is empty or not a duration means none.
+It delays queries and batches only: opening a connection, preparing a statement and
+pgx's ping of an idle connection run at laptop speed, so it can't time a cold start.
 
 ```bash
 UNEASY_DEV=1 UNEASY_DB_TRIP_DELAY=25ms PORT=<port> DATABASE_URL=... ./server
