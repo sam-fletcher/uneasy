@@ -1139,8 +1139,9 @@ export function proposePeace(planID: number, terms: string): Promise<PlanEcho> {
 	});
 }
 
-/** Make War — vote on an open peace proposal. A single 'reject' closes it;
- * unanimous accepts end the war. */
+/** Make War — accept or refuse the peace offer that stands, from a screen that shows no
+ * prices: the server refuses an accept of an offer that has any. A single refusal ends
+ * the talks; everyone accepting ends the war. */
 export function votePeace(planID: number, proposalID: number, accepted: boolean): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/vote-peace`, {
 		method: 'POST',

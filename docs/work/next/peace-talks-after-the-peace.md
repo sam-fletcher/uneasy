@@ -18,8 +18,8 @@ Built before the offer screens, so that every price works from the day players s
 - **Open question, for the owner:** may a leverage pick use an asset gained in the same peace?
 - **State:** a table of open picks and a row state for the step, "Pay the price of peace", for everyone with a pick, all at
   once. The picks hold the row after the war has ended, as spoils do (`await_surrender_claim`). They rank above the cost of
-  battle in `ComputeRowState` and `rowAdvanceBlockFromReads` (`handler/turn.go`), and until every pick is made no war
-  pays, offers peace or is joined.
+  battle in `ComputeRowState` (`handler/row_state.go`) and `rowAdvanceBlockFromReads` (`handler/turn.go`), and until every
+  pick is made no war pays, offers peace or is joined.
 - **An ended war with open picks must still be drawn,** or the row waits on a pick nobody can see. Each of these knows only
   spoils as the reason to keep an ended war: `ListActiveOrClaimedWarsByGame` (`db/queries/wars.sql`), and `WAR_GATE_KINDS`,
   `warsDraw`, `warGatePlans` and `warPanelHidden` (`frontend/src/lib/war/warGate.ts`). Also `handler/plan_aftermath.go`,
