@@ -205,13 +205,11 @@
 </div>
 
 <style>
-	/* The way in: set off from the sides by space alone, since it is a different job
-	   (a choice to make, not a list to read): sub-steps carry no rule between them. */
+	/* The way in: a part of the step of its own, set off by the space its parent leaves. */
 	.join {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-		padding-top: var(--space-4);
 	}
 	.join-lede,
 	.join-cost {

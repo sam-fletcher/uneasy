@@ -1,6 +1,6 @@
 # The war's screens (owner, 2027-01-01)
 
-Ruled on the "Peace terms that do something" board (private canvas https://claude.ai/artifact/9Zd1jQN6Joqw1Do1H3AaKy; page `p6` every war screen as built beside a tidied one, `p7` the top of each screen). Not built: [the item](../../work/next/war-screens-one-order.md). The owner raised it while reviewing the peace talks: "'To pay this row...' and 'alice's side' look wrong... or maybe the sections are just poorly organized. There's a lot of different sections, so I want to be sure we have logic sequencing and consistency across the war phases."
+Ruled on the "Peace terms that do something" board (private canvas https://claude.ai/artifact/9Zd1jQN6Joqw1Do1H3AaKy; page `p6` every war screen as built beside a tidied one, `p7` the top of each screen). The owner raised it while reviewing the peace talks: "'To pay this row...' and 'alice's side' look wrong... or maybe the sections are just poorly organized. There's a lot of different sections, so I want to be sure we have logic sequencing and consistency across the war phases."
 
 **As built:** section names wore three styles (gold capitals, faint 12px labels, grey field labels), so a new section couldn't be told from a field inside one; the list of who pays stood above the payer's own controls, and stayed up during peace talks, when nobody pays; and "What can happen?" came last.
 
@@ -23,5 +23,13 @@ Ruled on the "Peace terms that do something" board (private canvas https://claud
 - **The red "alice's war on bob" label above the casus belli goes:** "a little odd", and the sides now say it. That is `WarName` on the delay vote, on the spoils of a war that has ended, and where two wars' spoils are open at once; each panel's own sides tell the two apart. The band at the top of Play, the sheet's title and the treaty's byline keep the name.
 - **"Still to pay"** replaces "To pay this row, in order": one line per payer with every opponent they still owe ("bob against alice and carol"), under your own controls, and gone while peace terms are on the table.
 - **You choose how to pay before whom you pay against,** because proposing peace has no opponent.
-- **Two kinds of label, as [Inside a step](inside-a-step.md) already says.** Gold capitals name a section (How you pay, Peace terms, What each player pays, Still to pay). A grey label names one pick inside it (Opponent, Marginalium to tear). Sections sit 24px apart, more than the parts inside them. "Spoils of war" goes: the step heading above it says "Take the spoils of war".
+- **Two kinds of label, as [Inside a step](inside-a-step.md) already says.** Gold capitals name a section (How you pay, Peace terms, Still to pay, and What each player pays once the peace talks are built). A grey label names one pick inside it (Opponent, Marginalium to tear). Sections sit 24px apart, more than the parts inside them. "Spoils of war" goes: the step heading above it says "Take the spoils of war".
 - **The written peace terms are a centred quote,** "bob's peace terms", like the casus belli, in place of "Peace proposal from bob" over left-aligned text.
+
+*Settled while building it (the build session's, not drawn or ruled on):*
+
+- The Opponent chips are put away while "Propose peace" is picked, and the pick is kept for a change of mind.
+- "Peace terms are on the table — the cost of battle waits on the vote." went with the list it headed: the terms and their vote say it.
+- "Surrendered" under a name no longer says which row.
+- "Accepted by" is centred under the terms' quote.
+- Two wars on screen at once stand 32px apart.

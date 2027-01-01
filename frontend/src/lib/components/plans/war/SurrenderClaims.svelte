@@ -65,7 +65,6 @@
 </script>
 
 <div class="choices-section">
-	<p class="choices-header">Spoils of war</p>
 	{#each claims as c (c.id)}
 		{const claimable = $derived(targetAssetsFor(c.surrendered_id))}
 		{const picked = $derived(pickedFor(c.id, c.surrendered_id))}

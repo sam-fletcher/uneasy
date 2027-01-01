@@ -5,7 +5,6 @@ import {
 	activeWarPlans,
 	dedupeWars,
 	keepOpenWar,
-	nameWarInTakeover,
 	PEACE_VOTE_LABEL,
 	peaceVoteLabel,
 	warCanExist,
@@ -257,23 +256,6 @@ describe('keepOpenWar', () => {
 		open = keepOpenWar(open, []); // the war left the list
 		open = keepOpenWar(open, [7]); // the next fetch lists the war again
 		expect(open).toBeNull();
-	});
-});
-
-describe('nameWarInTakeover', () => {
-	const band = new Set([7, 8]);
-
-	it('is not needed for one war under its own band', () => {
-		expect(nameWarInTakeover(7, [7], band)).toBe(false);
-	});
-
-	it('is needed for each panel when two wars owe at once', () => {
-		expect(nameWarInTakeover(7, [7, 8], band)).toBe(true);
-		expect(nameWarInTakeover(8, [7, 8], band)).toBe(true);
-	});
-
-	it('is needed for a war with no band: one that has just ended and left a claim', () => {
-		expect(nameWarInTakeover(9, [9], band)).toBe(true);
 	});
 });
 

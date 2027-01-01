@@ -1146,7 +1146,7 @@ test('a payment passing the cost on: the old list, then the new one with its for
 	await form.getByRole('button', { name: 'alice', exact: true }).click();
 	await form.locator('.card', { hasText: "bob's holding" }).locator('.m-tap').click();
 	await form.getByRole('button', { name: 'Pay cost' }).click();
-	for (const n of SEATS) await expect(pages[n].locator('.war-area .owed-line')).toHaveCount(1);
+	for (const n of SEATS) await expect(pages[n].locator('.war-area .owed-against')).toHaveCount(1);
 
 	const old = "2 bob's cost of battle: Pay cost";
 	const next = "1 alice's cost of battle: Pay cost";
@@ -1166,7 +1166,7 @@ test('two payments in quick succession: each list whole and in order, at every s
 	expect(await frontPayer(g)).toBe('carol');
 	await pay(g, 'carol', 'alice');
 	await pay(g, 'bob', 'alice');
-	for (const n of SEATS) await expect(pages[n].locator('.war-area .owed-line')).toHaveCount(2);
+	for (const n of SEATS) await expect(pages[n].locator('.war-area .owed-against')).toHaveCount(2);
 
 	const whose = (who: Seat, at: Seat) => (who === at ? 'Your' : `${who}'s`);
 	for (const n of SEATS) {
@@ -1201,7 +1201,7 @@ test('a read of the wars that answers after the cap takes nothing back, at a wat
 		await ownDue;
 		await route.fallback().catch(() => {});
 	});
-	const owed = alice.locator('.war-area .owed-line');
+	const owed = alice.locator('.war-area .owed-against');
 
 	await pay(g, 'carol', 'alice');
 	await expect(alice.locator('.step-heading .who-line .layer.current')).toContainText('bob', { timeout: 10_000 });
@@ -1264,7 +1264,7 @@ test('two payments, then the cap: a slow read of the list leaves the next payer 
 	await (await answered).finished();
 	await afterTwoFrames(alice);
 	answerRest();
-	await expect(alice.locator('.war-area .owed-line')).toHaveCount(2);
+	await expect(alice.locator('.war-area .owed-against')).toHaveCount(2);
 	const form = alice.getByRole('group', { name: 'Your cost of battle' });
 	await expect(form.locator('button.primary')).toHaveText('Pay cost');
 	await alice.unrouteAll({ behavior: 'ignoreErrors' });
@@ -1282,7 +1282,8 @@ test('peace terms proposed: the terms and their vote arrive with the heading, at
 	for (const n of SEATS) await expect(pages[n].locator('.war-area').getByText('A hostage each way.')).toBeVisible();
 
 	for (const n of ['alice', 'carol'] as const) {
-		expect.soft(await costs(pages[n]), n).toEqual(["2 bob's cost of battle: Pay cost", '2 no form + Accept']);
+		// Nobody pays while terms are on the table, so the list goes as the vote arrives.
+		expect.soft(await costs(pages[n]), n).toEqual(["2 bob's cost of battle: Pay cost", '0 no form + Accept']);
 	}
 });
 

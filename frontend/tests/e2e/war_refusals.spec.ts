@@ -72,7 +72,7 @@ test('the spoils: an asset another claimant took leaves the pick, and Take goes 
 	await payBreak(g, 'alice', 'bob', "alice's holding", true);
 
 	const bob = await pageFor(g, 'bob');
-	const spoils = bob.locator('.choices-section', { hasText: 'Spoils of war' });
+	const spoils = bob.locator('.choices-section', { hasText: 'surrendered. Pick one of their assets' });
 	const artifact = spoils.locator('.card', { hasText: "alice's artifact" });
 	const take = spoils.getByRole('button', { name: 'Take', exact: true });
 	await artifact.getByRole('checkbox').click();
@@ -100,7 +100,7 @@ test('a peace vote on terms already turned down: the refusal takes the proposal 
 	const alice = await pageFor(g, 'alice');
 	const accept = alice.getByRole('button', { name: 'Accept' });
 	await expect(accept).toBeVisible();
-	await expect(alice.getByText('Peace proposal from carol')).toBeVisible();
+	await expect(alice.locator('.war-area .terms', { hasText: "carol's peace terms" })).toBeVisible();
 	await post(g, 'bob', 'vote-peace', {
 		proposal_id: (await War.warState(g)).open_proposal!.id,
 		accepted: false,
@@ -110,7 +110,7 @@ test('a peace vote on terms already turned down: the refusal takes the proposal 
 	await accept.click();
 
 	await expect.poll(() => relayedStatus(alice)).toBe(409);
-	await expect(alice.getByText('Peace proposal from carol')).toHaveCount(0);
+	await expect(alice.locator('.war-area .terms', { hasText: "carol's peace terms" })).toHaveCount(0);
 	await expect(accept).toHaveCount(0);
 	// The page takes the refusal's words off with the terms they were about, so they are
 	// not asserted on the way past: only that none is left.
@@ -228,7 +228,7 @@ test('peace terms whose answer was lost are not offered again in a later form', 
 	await box.fill('The old border.');
 	await loseNext(carol, /propose-peace/);
 	await form.getByRole('button', { name: 'Propose peace' }).last().click();
-	await expect(carol.getByText('Peace proposal from carol')).toBeVisible();
+	await expect(carol.locator('.war-area .terms', { hasText: "carol's peace terms" })).toBeVisible();
 
 	await post(g, 'bob', 'vote-peace', {
 		proposal_id: (await War.warState(g)).open_proposal!.id,
@@ -324,7 +324,7 @@ for (const first of ['the war is read', 'the refusal arrives']) {
 		let release = () => {};
 		const held = new Promise<void>((done) => (release = done));
 		const answerFirst = first === 'the refusal arrives';
-		await expect(bob.getByText('Peace proposal from alice')).toBeVisible();
+		await expect(bob.locator('.war-area .terms', { hasText: "alice's peace terms" })).toBeVisible();
 		let reread!: Promise<Response>;
 		await relayNext(bob, /vote-peace/, async () => {
 			if (answerFirst) {
@@ -337,7 +337,7 @@ for (const first of ['the war is read', 'the refusal arrives']) {
 			}
 			await post(g, 'alice', 'withdraw-peace', { proposal_id });
 			if (!answerFirst) {
-				await expect(bob.getByText('Peace proposal from alice')).toHaveCount(0);
+				await expect(bob.locator('.war-area .terms', { hasText: "alice's peace terms" })).toHaveCount(0);
 				// The read the refusal sets off, listened for once the withdrawal's own reads are in.
 				await tableDrawn(bob);
 				reread = bob.waitForResponse(/\/war-state$/);
@@ -357,7 +357,7 @@ for (const first of ['the war is read', 'the refusal arrives']) {
 			await afterTwoFrames(bob);
 		}
 		await expect(costForm(bob)).toBeVisible();
-		await expect(bob.getByText('Peace proposal from alice')).toHaveCount(0);
+		await expect(bob.locator('.war-area .terms', { hasText: "alice's peace terms" })).toHaveCount(0);
 		await expect(refusal).toHaveCount(0);
 	});
 }
@@ -368,11 +368,11 @@ test('a Withdraw that a rejection beat leaves no refusal under the next terms', 
 	await post(g, 'bob', 'propose-peace', { terms: 'The old border.' });
 	const proposal_id = (await War.warState(g)).open_proposal!.id;
 	const bob = await pageFor(g, 'bob', '(?!)');
-	await expect(bob.getByText('Peace proposal from bob')).toBeVisible();
+	await expect(bob.locator('.war-area .terms', { hasText: "bob's peace terms" })).toBeVisible();
 	let reread!: Promise<Response>;
 	await relayNext(bob, /withdraw-peace/, async () => {
 		await post(g, 'alice', 'vote-peace', { proposal_id, accepted: false });
-		await expect(bob.getByText('Peace proposal from bob')).toHaveCount(0);
+		await expect(bob.locator('.war-area .terms', { hasText: "bob's peace terms" })).toHaveCount(0);
 		await tableDrawn(bob);
 		reread = bob.waitForResponse(/\/war-state$/);
 	});

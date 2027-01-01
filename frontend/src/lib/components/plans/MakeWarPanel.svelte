@@ -10,20 +10,19 @@
   visible long after the plan itself has resolved.
 
   This panel is a dispatcher. The actual phase-specific UI lives in
-  `war/`: DelayReveal, WarStatus, CostOfBattle, PeaceFlow,
+  `war/`: WarOpening, DelayReveal, WarStatus, CostOfBattle, PeaceFlow,
   SurrenderClaims. The parent owns the war-state fetch and refresh
   lifecycle; children receive a slice + `onChanged` callback that re-fetches.
 
   It draws no card and no title of its own. The war is named where it is
-  reached: by its band at the top of Play, by the title of the sheet the band
-  opens, or by `war/WarName` where neither is on screen. What the declarer wrote
+  reached: by its band at the top of Play and by the title of the sheet the band
+  opens; where neither is on screen, its two sides say which war it is. What the declarer wrote
   is a finished-step line, as in every other plan, and the rest is the war's own
   steps in the order a player has to act on them. The open step's heading is the
   page's (MainEventView), so there is exactly one.
 -->
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
-	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import './planPanel.css';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
 	import { TABLE_RESYNCED, WAR_EVENTS } from '#lib/sync/ws.js';
@@ -34,11 +33,11 @@
 	import { useHandOffIdle, useLandRead } from '#lib/sync/handOffContext.js';
 	import { inSendOrder } from '#lib/sync/handOff.js';
 	import { parseResolutionData, finaleSlotSpent } from './shared';
-	import QuotedText from './shared/QuotedText.svelte';
 	import OwnSettled from './shared/OwnSettled.svelte';
 	import AsPlayer from './shared/AsPlayer.svelte';
 
 	import DelayReveal from './war/DelayReveal.svelte';
+	import WarOpening from './war/WarOpening.svelte';
 	import WarStatus from './war/WarStatus.svelte';
 	import CostOfBattle from './war/CostOfBattle.svelte';
 	import PeaceFlow from './war/PeaceFlow.svelte';
@@ -334,27 +333,19 @@
 				: (war.outstanding_costs.length > 0 && !war.waits_on_older_war) || war.open_proposal != null),
 	);
 	const pointToPlay = $derived(settledInPlay() && holdsRow);
-
-	// What the declarer wrote: the casus belli, shown as the quote the war is about.
-	const notes = $derived((plan?.preparation_notes ?? '').trim());
 </script>
 
 {#if plan && !shouldHide}
-	<div class="plan-panel resolving">
+	<div class="plan-panel resolving war-panel">
 		<!-- A copy is drawn fresh when whose copy it is changes (the first payer pays, the next is drawn): a
 		     copy keeps nothing of the last payer. The viewer's own move below the copy is outside this, so
 		     it stays through the change with its pick and its half-filled payment (it re-checks them
 		     itself: WarJoin). A live screen's key never changes. -->
 		{#key copyOfKey}
-			<!-- The casus belli is what every step of the war is about, for as long as it lasts, and the
-		     step heading is drawn above this panel by the page. So it is the centred quote under a
-		     small label, like the decree and the rumor, never a finished line (which sits above
-		     the heading): owner ruling, 2026-11-30 (docs/style/components/play-steps.md "Play steps"). -->
-			{#if notes}
-				<QuotedText text={notes}>
-					{#snippet label()}<PlayerName {players} id={plan.preparer_id} />'s casus belli{/snippet}
-				</QuotedText>
-			{/if}
+			<!-- One order for every war step, each skipping what it doesn't need ("The war's screens",
+		     owner, 2027-01-01): what can happen or that the war is over, the sides, the casus belli,
+		     the peace terms, what you do now, "Still to pay", and last a move of your own. -->
+			<WarOpening {war} {plan} {players} />
 			{#if warLine}<ErrorText message={warLine} variant="panel" />{/if}
 			{#if actionLine.text}<ErrorText message={actionLine.text} variant="panel" />{/if}
 
@@ -374,11 +365,6 @@
 				/>
 			{/if}
 
-			<!-- Order is by what the viewer has to DO, not by what the war is. The
-		     panel is the whole play area while a cost of battle or surrender
-		     claim blocks the row, and on a phone the Sides block alone is most of a
-		     screen — Accept / Reject and the payment form used to sit below it, out
-		     of sight. Sides (review, joining) goes last. -->
 			{#if pointToPlay}
 				<p class="holds-row">This war is holding up the row. Close this sheet to settle it in the play area.</p>
 			{/if}
@@ -489,6 +475,10 @@
 {/if}
 
 <style>
+	/* The step's parts sit 24px apart, more than what is inside each ("The war's screens"). */
+	.war-panel {
+		gap: var(--space-5);
+	}
 	.own-moves {
 		display: flex;
 		flex-direction: column;

@@ -1,9 +1,10 @@
 <!-- MakeWar/CostOfBattle.svelte
-  What is to pay this row (every payer and the opponent each payment is against,
-  in the order they pay) and the active payer's picker, tied to the same refresh
-  cycle and the `BattleCostForm` sub-component. A player joining a war pays through
-  WarStatus's join, not here: joining and paying are one action. Whose turn it is to pay is the open step's heading, drawn by
-  the page, so it is not repeated here.
+  The active payer's picker, tied to the same refresh cycle and the `BattleCostForm`
+  sub-component, and under it "Still to pay": one line per payer with every opponent they still
+  owe, in the order they pay ("The war's screens", owner, 2027-01-01). While an older war pays
+  first, a line says so where the picker would be. A player joining a war pays through
+  WarStatus's join, not here: joining and paying are one action. Whose turn it is to pay is the
+  open step's heading, drawn by the page, so it is not repeated here.
 -->
 <script lang="ts">
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
@@ -14,7 +15,7 @@
 	import { useReader } from '#lib/plans/screenPlayerContext.js';
 	import { useSavedText, useSavedTextOwner } from '#lib/savedText.svelte.js';
 	import { afterFailedMove } from '#lib/plans/stepError.js';
-	import { draftIsOnTheTable } from '#lib/war/warText.js';
+	import { draftIsOnTheTable, stillToPay } from '#lib/war/warText.js';
 
 	let {
 		war,
@@ -113,27 +114,10 @@
 	}
 </script>
 
-{#if !settledInPlay && war.status === 'active' && war.outstanding_costs.length > 0}
-	<div class="owed">
-		{#if waitsOnOlder}
-			<p class="owed-note">The older war pays its cost of battle first. This war's follows once it is settled.</p>
-		{:else if peaceOnTable}
-			<p class="owed-note">Peace terms are on the table — the cost of battle waits on the vote.</p>
-		{/if}
-		<!-- Who pays is the open step's heading ("Your move", "Pay the cost of battle"),
-		     so it is not said again here. What the heading can't carry is the whole
-		     list: every payer and the opponent each payment is against, in the order they pay. -->
-		<div class="owed-label">To pay this row, in order</div>
-		<ul class="owed-list">
-			{#each war.outstanding_costs as k (`${k.payer_id}-${k.opponent_id}`)}
-				<li class="owed-line">
-					{@render person(k.payer_id)}
-					<span class="owed-to">against</span>
-					{@render person(k.opponent_id)}
-				</li>
-			{/each}
-		</ul>
-	</div>
+<!-- Why there is nothing to do here. With peace terms on the table the vote says the same
+     of itself (PeaceFlow). -->
+{#if !settledInPlay && war.status === 'active' && war.outstanding_costs.length > 0 && waitsOnOlder && !peaceOnTable}
+	<p class="owed-note">The older war pays its cost of battle first. This war's follows once it is settled.</p>
 {/if}
 
 {#if !settledInPlay && itsMyCostTurn && amFullParticipant && currentPlayerID != null}
@@ -157,6 +141,27 @@
 	</div>
 {/if}
 
+<!-- Nobody pays while peace terms are on the table, so the list goes then. `.owed-against` marks
+     each payment inside a payer's line (the browser specs count them). -->
+{#if !settledInPlay && war.status === 'active' && !peaceOnTable && war.outstanding_costs.length > 0}
+	<div class="owed">
+		<p class="choices-header">Still to pay</p>
+		<ul class="owed-list">
+			{#each stillToPay(war.outstanding_costs) as line (line.payer_id)}
+				<li class="owed-line">
+					<span>
+						{@render person(line.payer_id)}
+						<span class="owed-to">against</span>
+						{#each line.opponent_ids as opponent, i (opponent)}{#if i > 0}<span class="owed-to">
+									{i === line.opponent_ids.length - 1 ? ' and ' : ', '}
+								</span>{/if}<span class="owed-against">{@render person(opponent)}</span>{/each}
+					</span>
+				</li>
+			{/each}
+		</ul>
+	</div>
+{/if}
+
 <!-- A player as the table knows them everywhere: their shape, then their name
      in their colour. -->
 {#snippet person(id: number)}
@@ -174,10 +179,6 @@
 		font-size: var(--text-small);
 		color: var(--color-text-secondary);
 	}
-	.owed-label {
-		font-size: var(--text-label);
-		color: var(--color-text-faint);
-	}
 	.owed-list {
 		list-style: none;
 		margin: 0;
@@ -185,12 +186,11 @@
 		display: flex;
 		flex-direction: column;
 	}
-	/* A line, with a hairline above it, like a side's members. */
+	/* A line, with a hairline above it. Its words run on as one sentence, so a payer with many
+	   opponents wraps like text. */
 	.owed-line {
 		display: flex;
 		align-items: center;
-		flex-wrap: wrap;
-		gap: var(--space-1) var(--space-2);
 		min-height: 2rem;
 		padding: var(--space-1) 0;
 		border-top: 1px solid var(--color-border);

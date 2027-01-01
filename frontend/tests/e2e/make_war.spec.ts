@@ -1,4 +1,12 @@
-import { test, expect, expectFailedRequest, request as pwRequest, type BrowserContext, type Page } from './fixtures';
+import {
+	test,
+	expect,
+	expectFailedRequest,
+	request as pwRequest,
+	type BrowserContext,
+	type Locator,
+	type Page,
+} from './fixtures';
 import { E2E } from './baseUrl';
 import {
 	afterTwoFrames,
@@ -57,6 +65,8 @@ const track = cleanupGameAfterEach();
 closeContextsAfterEach();
 
 const NOTES = 'The border has been insulted once too often.';
+// The words only a claimant's own pick says.
+const SPOILS = /surrendered\. Pick one of their assets to take/;
 
 async function game(browser: Parameters<typeof seedWarGame>[0], viewport = { width: 375, height: 812 }) {
 	const g = await seedWarGame(browser, viewport);
@@ -88,6 +98,12 @@ async function tearMarginalia(page: Page, assetName: string) {
 
 async function opponentChip(page: Page, name: string) {
 	await costForm(page).getByRole('button', { name, exact: true }).click();
+}
+
+/** Each side's column, either side of war's mark. */
+async function expectSides(page: Page | Locator, one: string, two: string) {
+	await expect(page.locator('.war-sides .side[data-side="1"]')).toContainText(one);
+	await expect(page.locator('.war-sides .side[data-side="2"]')).toContainText(two);
 }
 
 /** The war band at the top of Play, named for the war ("alice’s war on bob"). */
@@ -154,10 +170,8 @@ test('delay vote: a bystander sees the sides and the join choices; the participa
 	const { alice, bob, carol } = await openAll(g);
 
 	for (const p of [alice, bob, carol]) {
-		// The sides are named after their leaders, and so is the war.
-		await expect(p.getByText('alice’s side')).toBeVisible();
-		await expect(p.getByText('bob’s side')).toBeVisible();
-		await expect(p.getByText('alice’s war on bob')).toBeVisible();
+		// Who is on each side, and the war's name: no band names it before the vote closes.
+		await expectSides(p, 'alice', 'bob');
 		await expect(stepHeading(p)).toContainText('The plan’s delay');
 	}
 	// The two in the war reveal a face and owe nothing else; carol only watches.
@@ -298,19 +312,29 @@ test('cost of battle: owed per opponent, shown in the play area to everyone, and
 	for (const who of ['alice', 'bob', 'carol'] as Who[]) {
 		const p = pages[who];
 		// The whole thing is in the play area, not behind the header chip.
-		await expect(p.getByText('To pay this row, in order')).toBeVisible();
+		await expect(p.getByText('Still to pay')).toBeVisible();
 		await expect(stepHeading(p)).toContainText('Pay the cost of battle');
-		await expect(p.getByText('alice’s side')).toBeVisible();
+		await expect(p.locator('.war-sides .side[data-side="1"]')).toContainText('alice');
 		await expect(warBand(p, 'alice’s war on bob')).toBeVisible();
 	}
 	// Every payer and the opponent each payment is against, in the order they pay: the one thing
 	// the heading cannot carry.
 	await expect(pages.bob.locator('.owed-line')).toHaveText([
 		'carol against bob',
-		'bob against alice',
-		'bob against carol',
+		'bob against alice and carol',
 		'alice against bob',
 	]);
+	// One order for every war step: what can happen, the sides, the casus belli, then your own
+	// controls, and who is still to pay under them.
+	const order = [
+		pages.carol.getByRole('button', { name: /What can happen/ }),
+		pages.carol.locator('.war-sides'),
+		pages.carol.locator('.quoted-text', { hasText: 'casus belli' }),
+		costForm(pages.carol),
+		pages.carol.getByText('Still to pay'),
+	];
+	const tops = await Promise.all(order.map(async (l) => (await l.boundingBox())!.y));
+	expect(tops, 'the parts of the step, top to bottom').toEqual([...tops].sort((a, b) => a - b));
 	// The payer is told it is their turn and given the form; the rest are told who.
 	await expect(stepHeading(pages.carol)).toContainText(
 		/^Your\s+move(?:\s+·\s+also\s+.+)?\.\s+Pay\s+the\s+cost\s+of\s+battle$/,
@@ -453,7 +477,7 @@ test('cost of battle: leverage two pays it, and once every cost is paid the row 
 
 	expect((await warState(g)).outstanding_costs).toEqual([]);
 	for (const p of [alice, bob, carol]) {
-		await expect(p.getByText('To pay this row, in order')).toHaveCount(0);
+		await expect(p.getByText('Still to pay')).toHaveCount(0);
 		await expect(stepHeading(p)).not.toContainText('Pay the cost of battle');
 	}
 	// An overpayment has nothing left to pay against.
@@ -482,8 +506,8 @@ test('peace: the bar names the voters, a rejection is announced and returns the 
 	// The vote is the wait: alice and bob are named, carol (the proposer, who
 	// has already accepted) is not, and nobody is told to pay meanwhile.
 	for (const p of [alice, bob, carol]) {
-		await expect(p.getByText('Peace proposal from carol')).toBeVisible();
-		await expect(p.getByText('Peace terms are on the table — the cost of battle waits on the vote.')).toBeVisible();
+		await expect(p.locator('.war-area .terms', { hasText: "carol's peace terms" })).toBeVisible();
+		await expect(p.getByText('Still to pay'), 'nobody pays while the terms are on the table').toHaveCount(0);
 	}
 	// The heading says what is asked, a vote and not a payment, to the voters and
 	// to the proposer alike (the row state is still "pay the cost of battle").
@@ -535,7 +559,7 @@ test('peace: the proposer takes their terms back below a voter’s copy, and get
 	// carol has voted by proposing, so the screen above is a copy; Withdraw is the viewer's own, below it.
 	const own = carol.locator('.own-moves');
 	await expect(own.locator('.step-heading')).toContainText('While you wait. Your peace terms');
-	await expect(alice.getByText('Peace proposal from carol')).toBeVisible(); // alice has the proposal too
+	await expect(alice.locator('.war-area .terms', { hasText: "carol's peace terms" })).toBeVisible(); // alice has the proposal too
 	await expect(alice.getByRole('button', { name: 'Withdraw' })).toHaveCount(0);
 	// In the war's sheet there is nothing to press: the play area is settling this war.
 	await warBand(carol, 'alice’s war on bob').click();
@@ -546,9 +570,9 @@ test('peace: the proposer takes their terms back below a voter’s copy, and get
 
 	await own.getByRole('button', { name: 'Withdraw' }).click();
 	await expect(costForm(carol)).toBeVisible();
-	await expect(carol.getByText('Peace proposal from')).toHaveCount(0);
+	await expect(carol.getByText(/'s\s+peace\s+terms$/)).toHaveCount(0);
 	await expect(carol.getByRole('button', { name: 'Withdraw' })).toHaveCount(0);
-	await expect(alice.getByText('Peace proposal from')).toHaveCount(0);
+	await expect(alice.getByText(/'s\s+peace\s+terms$/)).toHaveCount(0);
 	await expect(stepHeading(alice)).toContainText('Waiting on carol. Pay the cost of battle');
 });
 
@@ -558,7 +582,7 @@ test('peace: unanimous acceptance ends the war and clears the table', async ({ b
 	const { alice, bob, carol } = await openAll(g);
 
 	await proposePeace(carol, 'bob', 'A white peace.');
-	await expect(bob.getByText('Peace proposal from carol')).toBeVisible();
+	await expect(bob.locator('.war-area .terms', { hasText: "carol's peace terms" })).toBeVisible();
 	const proposalID = (await warState(g)).open_proposal!.id;
 
 	await bob.getByRole('button', { name: 'Accept' }).click();
@@ -575,8 +599,8 @@ test('peace: unanimous acceptance ends the war and clears the table', async ({ b
 	// Nothing was spent and nothing is owed; the war panel is gone for everyone.
 	expect((await assetNamed(g, "carol's holding")).marginalia[0].is_torn).toBe(false);
 	for (const p of [alice, bob, carol]) {
-		await expect(p.getByText('To pay this row, in order')).toHaveCount(0);
-		await expect(p.getByText('Peace proposal from carol')).toHaveCount(0);
+		await expect(p.getByText('Still to pay')).toHaveCount(0);
+		await expect(p.locator('.war-area .terms', { hasText: "carol's peace terms" })).toHaveCount(0);
 		await expect(stepHeading(p)).not.toContainText('Pay the cost of battle');
 	}
 	// Voting after the war is over is refused.
@@ -615,8 +639,8 @@ test('surrender: emptying a side ends the war while the claim stays open for the
 
 	// The war is over but the table is still held on the claim, on every screen.
 	for (const p of [alice, bob, carol]) {
-		// The band is gone with the war, so the war is named where its panel is.
-		await expect(p.getByText('alice’s war on bob')).toBeVisible();
+		// The band is gone with the war: the panel's own sides say which it was.
+		await expectSides(p, 'alice', 'bob');
 		await expect(p.getByRole('button', { name: /war on/ })).toHaveCount(0);
 		await expect(p.getByText('The war is over.')).toBeVisible();
 		await expect(p.getByText('(a side surrendered)')).toBeVisible();
@@ -628,11 +652,11 @@ test('surrender: emptying a side ends the war while the claim stays open for the
 	await expectWaitingOn(carol, ['alice'], 'carol');
 	// Claimant gets the form; the surrendered player and a bystander are told why
 	// the panel is up, in words, and given no form.
-	await expect(alice.getByText('Spoils of war', { exact: true })).toBeVisible();
+	await expect(alice.getByText(SPOILS)).toBeVisible();
 	await expect(alice.getByRole('button', { name: 'Take', exact: true })).toBeVisible();
 	for (const p of [bob, carol]) {
 		// Everyone else sees the claimant's own form as a copy (round 16): drawn, greyed, doing nothing.
-		await expect(p.getByText('Spoils of war', { exact: true })).toBeVisible();
+		await expect(p.getByText(SPOILS)).toBeVisible();
 		await expect(p.getByRole('button', { name: 'Take', exact: true })).toHaveAttribute('aria-disabled', 'true');
 		await expect(p.getByText("alice is choosing one of bob's assets to take.")).toHaveCount(0);
 	}
@@ -649,14 +673,14 @@ test('surrender: the claimant takes an asset of their choice; then the panel and
 	const claim = alice.getByRole('button', { name: 'Take', exact: true });
 	await expect(claim).toBeDisabled(); // nothing picked
 	// The destroyed holding is not on offer; the artifact is.
-	const picker = alice.locator('.choices-section', { hasText: 'Spoils of war' });
+	const picker = alice.locator('.choices-section', { hasText: SPOILS });
 	await expect(picker.locator('.card', { hasText: "bob's artifact" })).toBeVisible();
 	await expect(picker.locator('.card', { hasText: "bob's holding" })).toHaveCount(0);
 	await alice.locator('.card', { hasText: "bob's artifact" }).getByRole('checkbox').click();
 	await expect(claim).toBeEnabled();
 	// The others have the spoils on screen before the take, so their going means something.
 	for (const p of [bob, carol]) {
-		await expect(p.getByText('Spoils of war', { exact: true })).toBeVisible();
+		await expect(p.getByText(SPOILS)).toBeVisible();
 		await expect(p.getByText('The war is over.')).toBeVisible();
 	}
 	await claim.click();
@@ -668,7 +692,7 @@ test('surrender: the claimant takes an asset of their choice; then the panel and
 	await expectLogged(g, 'seized');
 
 	for (const p of [alice, bob, carol]) {
-		await expect(p.getByText('Spoils of war', { exact: true })).toHaveCount(0);
+		await expect(p.getByText(SPOILS)).toHaveCount(0);
 		await expect(p.getByText('The war is over.')).toHaveCount(0);
 		await expect(stepHeading(p)).not.toContainText('Take the spoils of war');
 	}
@@ -781,7 +805,7 @@ test('surrender: a side with an ally left keeps the war going and the surrendere
 	).toBe(false);
 
 	const { alice, bob, carol } = await openAll(g);
-	await expect(bob.getByText('Spoils of war', { exact: true })).toBeVisible();
+	await expect(bob.getByText(SPOILS)).toBeVisible();
 	await expectWaitingOn(alice, ['bob'], 'alice'); // alice's page has the step first
 	// The ended-war note names another player's claim, and the step above is drawn as bob (the claimant), whose own
 	// claim it leaves out: alice's step can't show it either way. Her war sheet is drawn as herself, so check there.
@@ -791,7 +815,7 @@ test('surrender: a side with an ally left keeps the war going and the surrendere
 	await expect(sheet.getByText("bob is choosing one of carol's assets to take.")).toHaveCount(0); // war still active: no ended-war note
 	await alice.goBack();
 	await expect(alice.getByRole('dialog')).toHaveCount(0);
-	await expect(carol.getByText('surrendered, row 5')).toBeVisible();
+	await expect(carol.locator('.war-sides .member', { hasText: 'surrendered' })).toHaveCount(1);
 	await expectWaitingOn(alice, ['bob'], 'alice');
 });
 
@@ -800,7 +824,7 @@ test('a bystander who never joined sees the whole war but is never asked for any
 	await warAtCostRow(g); // alice v bob, carol outside
 	const { carol } = await openAll(g);
 
-	await expect(carol.getByText('To pay this row, in order')).toBeVisible();
+	await expect(carol.getByText('Still to pay')).toBeVisible();
 	await expect(stepHeading(carol)).toContainText('Waiting on bob. Pay the cost of battle');
 	// A copy of bob's own form, drawn and doing nothing: carol is never asked for anything.
 	await expect(costForm(carol, "bob's")).toBeVisible();
@@ -853,8 +877,7 @@ test('the war band: one line at the top of Play for everyone, opening a sheet wh
 	const sheet = carol.getByRole('dialog');
 	await expect(sheet.getByRole('heading', { name: 'alice’s war on bob' })).toBeVisible();
 	await expect(sheet.getByText('Under way since row 3.')).toBeVisible();
-	await expect(sheet.getByText('alice’s side')).toBeVisible();
-	await expect(sheet.getByText('bob’s side')).toBeVisible();
+	await expectSides(sheet, 'alice', 'bob');
 	// Nothing is owed on this row, so the sheet doesn't say the war is holding it up.
 	await expect(sheet.getByText('This war is holding up the row.')).toHaveCount(0);
 
@@ -890,7 +913,7 @@ test('the war band: one line at the top of Play for everyone, opening a sheet wh
 });
 
 // The band exists from the moment the delay vote closes. Until then the war has no
-// row, the play area is the vote itself, and the war is named by a plain label.
+// row, the play area is the vote itself, and its sides say whose war it is.
 test('the war band: a war still in its delay vote is only named; the band comes when the vote closes, with "and others"', async ({
 	browser,
 }) => {
@@ -903,7 +926,8 @@ test('the war band: a war still in its delay vote is only named; the band comes 
 	const { alice, bob, carol } = await openAll(g);
 
 	for (const p of [alice, bob, carol]) {
-		await expect(p.locator('.war-name', { hasText: 'alice’s war on bob and others' })).toBeVisible();
+		await expectSides(p, 'alice', 'bob');
+		await expect(p.locator('.war-sides .side[data-side="2"]')).toContainText('carol');
 		await expect(p.getByRole('button', { name: /war on/ })).toHaveCount(0);
 	}
 
@@ -1067,7 +1091,7 @@ test('the war band: while a cost is owed the sheet points to the play area inste
 	await expect(sheet.getByText('This war is holding up the row.')).toBeVisible();
 	await expect(sheet.getByText('Close this sheet to settle it in the play area.')).toBeVisible();
 	await expect(sheet.getByRole('group', { name: 'Your cost of battle' })).toHaveCount(0);
-	await expect(sheet.getByText('To pay this row, in order')).toHaveCount(0);
+	await expect(sheet.getByText('Still to pay')).toHaveCount(0);
 	// The sides are still there, and so is the way to close.
 	await expect(sheet.locator('.side[data-side="2"]')).toContainText('bob');
 	await bob.keyboard.press('Escape');
@@ -1229,7 +1253,7 @@ test('cost of battle: an outsider joins and pays in one tap, and the opponent wh
 
 	// The step is open, so the chips are live; picking prices the join and draws the
 	// payment against bob. Nothing is sent by picking.
-	await expect(carol.getByText('To pay this row, in order')).toBeVisible();
+	await expect(carol.getByText('Still to pay')).toBeVisible();
 	const join = carol.getByRole('button', { name: 'Join alice', exact: true });
 	await expect(join).toBeEnabled();
 	await join.click();
@@ -1279,7 +1303,7 @@ test('cost of battle: an outsider’s Join pick and payment survive the payer ch
 	const carol = await g.ctx.carol.newPage();
 	const held = await slowRowState(carol, 2500);
 	await visitTable(carol, g.gameID);
-	await expect(carol.getByText('To pay this row, in order')).toBeVisible();
+	await expect(carol.getByText('Still to pay')).toBeVisible();
 
 	// carol picks a side and a payment, sending nothing.
 	await carol.getByRole('button', { name: 'Join alice', exact: true }).click();
@@ -1404,7 +1428,7 @@ test('cost of battle: a payer whose tab slept through the last payment gets thei
 	const socket = await sleepySocket(alice);
 	await visitTable(alice, g.gameID);
 	await expect(stepHeading(alice)).toContainText('bob');
-	await expect(alice.locator('.owed-line')).toHaveCount(2);
+	await expect(alice.locator('.owed-against')).toHaveCount(2);
 
 	socket.sleep();
 	await payBreak(g, 'bob', 'alice', "bob's holding");
@@ -1413,7 +1437,7 @@ test('cost of battle: a payer whose tab slept through the last payment gets thei
 
 	await expect(stepHeading(alice)).not.toContainText('bob', { timeout: 15_000 });
 	await expect(alice.getByRole('group', { name: 'Your cost of battle' })).toBeVisible({ timeout: 10_000 });
-	await expect(alice.locator('.owed-line')).toHaveCount(1);
+	await expect(alice.locator('.owed-against')).toHaveCount(1);
 });
 
 test('cost of battle: an outsider’s pick survives her tab waking to a payer who has changed', async ({ browser }) => {
@@ -1563,7 +1587,7 @@ test('cost of battle: a copy re-reads on waking when the same player is still wa
 	const alice = await g.ctx.alice.newPage();
 	const socket = await sleepySocket(alice);
 	await visitTable(alice, g.gameID);
-	await expect(alice.getByText('To pay this row, in order')).toBeVisible();
+	await expect(alice.getByText('Still to pay')).toBeVisible();
 	socket.sleep();
 	// carol joins alice's side while alice is away; bob is still the one waited on.
 	await joinWar(g, 'carol', 1, [
@@ -1704,7 +1728,7 @@ test('cost of battle: a failed re-read keeps the war and the pick on screen, and
 	await expect(carol.getByRole('button', { name: 'Join alice’s side' })).toBeEnabled();
 	await expect(carol.locator('.own-moves')).toHaveCount(1);
 	// ...and it is asked again, so the war is brought up to date.
-	await expect(carol.locator('.owed-line')).toHaveCount(1, { timeout: 10_000 });
+	await expect(carol.locator('.owed-against')).toHaveCount(1, { timeout: 10_000 });
 	await expect(carol.getByRole('button', { name: 'Join alice’s side' })).toBeEnabled();
 });
 
@@ -1745,7 +1769,7 @@ test('cost of battle: after paying one of two opponents, the next payment is not
 		.first()
 		.click();
 	await tearMarginalia(bob, "bob's holding");
-	const owed = bob.locator('.owed-line');
+	const owed = bob.locator('.owed-against');
 	const before = await owed.count();
 	await form.getByRole('button', { name: 'Pay cost' }).click();
 	await expect(owed).toHaveCount(before - 1, { timeout: 10_000 });
@@ -1793,14 +1817,14 @@ test('cost of battle: the row moving on takes an outsider’s pick; it does not 
 	);
 	await pay('bob', 'alice', "bob's holding");
 	await pay('alice', 'bob', "alice's holding");
-	await expect(carol.getByText('To pay this row, in order')).toHaveCount(0);
+	await expect(carol.getByText('Still to pay')).toHaveCount(0);
 	await expect(carol.getByText('Joining now is this row’s cost of battle')).toHaveCount(0);
 	await (await nothingOwed).finished();
 	await afterTwoFrames(carol);
 
 	// The cost falls due again: carol is offered the way in from the start, not with last row's pick.
 	await advanceTo(g, 6);
-	await expect(carol.getByText('To pay this row, in order')).toBeVisible();
+	await expect(carol.getByText('Still to pay')).toBeVisible();
 	await expect(carol.getByRole('button', { name: 'Choose an option' })).toBeDisabled();
 	await expect(carol.getByRole('group', { name: 'Your payment against bob' })).toHaveCount(0);
 });
@@ -1822,7 +1846,7 @@ test('cost of battle: joining during an open peace proposal makes the joiner a v
 	expect(await awaiting()).toEqual([g.ids.alice]);
 
 	// Joining is open with terms on the table.
-	await expect(carol.getByText('Peace terms are on the table')).toBeVisible();
+	await expect(carol.getByText(/'s\s+peace\s+terms/)).toBeVisible();
 	await carol.getByRole('button', { name: 'Join bob', exact: true }).click();
 	await carol
 		.getByRole('group', { name: 'Your payment against alice' })
@@ -1886,7 +1910,7 @@ async function watchSurrender(
 	const socket = await sleepySocket(alice);
 	await visitTable(alice, g.gameID);
 	await expect(stepHeading(alice)).toContainText('bob');
-	await expect(alice.locator('.owed-line')).toHaveCount(2);
+	await expect(alice.locator('.owed-against')).toHaveCount(2);
 	let reads = 0;
 	await alice.route(/\/api\/plans\/\d+\/war-state$/, async (route) => {
 		if (!held) {
@@ -1985,7 +2009,7 @@ test('a tab that wakes to a payment passed on draws the new list with the new he
 		pages[n] = await g.ctx[n].newPage();
 		sockets.push(await sleepySocket(pages[n]));
 		await visitTable(pages[n], g.gameID);
-		await expect(pages[n].locator('.owed-line')).toHaveCount(2);
+		await expect(pages[n].locator('.owed-against')).toHaveCount(2);
 		await pages[n].route(/\/api\/(tables\/\d+\/wars|plans\/\d+\/war-state)$/, async (route) => {
 			await new Promise((r) => setTimeout(r, 600));
 			await route.fallback().catch(() => {});
@@ -2000,7 +2024,7 @@ test('a tab that wakes to a payment passed on draws the new list with the new he
 		['alice', 'Your'],
 		['carol', "alice's"],
 	] as const) {
-		await expect(pages[n].locator('.owed-line')).toHaveCount(1, { timeout: 15_000 });
+		await expect(pages[n].locator('.owed-against')).toHaveCount(1, { timeout: 15_000 });
 		const seen = changes(await framesOf(pages[n]), (f) => f.cost);
 		expect.soft(seen, n).toEqual(["2 bob's cost of battle: Pay cost", `1 ${whose} cost of battle: Pay cost`]);
 		await dropRoutes(pages[n]);
@@ -2020,7 +2044,7 @@ test('a failed read of the war leaves an older good one, still out, free to land
 		pages[n] = await g.ctx[n].newPage();
 		sockets.push(await sleepySocket(pages[n]));
 		await visitTable(pages[n], g.gameID);
-		await expect(pages[n].locator('.owed-line')).toHaveCount(2);
+		await expect(pages[n].locator('.owed-against')).toHaveCount(2);
 	}
 	for (const s of sockets) s.sleep();
 	await payBreak(g, 'bob', 'alice', "bob's holding");
@@ -2043,7 +2067,7 @@ test('a failed read of the war leaves an older good one, still out, free to land
 		await ask();
 		await ask();
 		// Both are in well before the retry.
-		await expect(page.locator('.owed-line'), n).toHaveCount(1, { timeout: 2000 });
+		await expect(page.locator('.owed-against'), n).toHaveCount(1, { timeout: 2000 });
 		await expect(page.getByText('down', { exact: true }), n).toHaveCount(0, { timeout: 500 });
 		await dropRoutes(page);
 	}
@@ -2064,7 +2088,7 @@ async function twoToPay(browser: Parameters<typeof seedWarGame>[0]) {
 	});
 	const socket = await sleepySocket(alice);
 	await visitTable(alice, g.gameID);
-	await expect(alice.locator('.owed-line')).toHaveCount(2);
+	await expect(alice.locator('.owed-against')).toHaveCount(2);
 	const form = alice.getByRole('group', { name: 'Your cost of battle' });
 	const pay = async () => {
 		await opponentChip(alice, 'bob');
@@ -2085,7 +2109,7 @@ test('a payment answered late leaves the next one’s picks', async ({ browser }
 		await route.fulfill({ response });
 	});
 	await pay();
-	await expect(alice.locator('.owed-line')).toHaveCount(1);
+	await expect(alice.locator('.owed-against')).toHaveCount(1);
 	await opponentChip(alice, 'carol');
 	await tearMarginalia(alice, "alice's resource");
 	answer();
@@ -2105,7 +2129,7 @@ test('the payer’s button works until the new list is drawn: never the old form
 	});
 	await recordFrames(alice);
 	await pay();
-	await expect(alice.locator('.owed-line')).toHaveCount(1);
+	await expect(alice.locator('.owed-against')).toHaveCount(1);
 	await expect(alice.getByRole('group', { name: 'Your cost of battle' }).locator('button.primary')).toHaveText(
 		'Pay cost',
 	);

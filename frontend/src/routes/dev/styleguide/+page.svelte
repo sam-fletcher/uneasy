@@ -59,6 +59,7 @@
 	import PlayerChips from '#lib/components/plans/PlayerChips.svelte';
 	import WarBand from '#lib/components/plans/war/WarBand.svelte';
 	import WarName from '#lib/components/plans/war/WarName.svelte';
+	import WarOpening from '#lib/components/plans/war/WarOpening.svelte';
 	import WarSheet from '#lib/components/plans/war/WarSheet.svelte';
 	import WarStatus from '#lib/components/plans/war/WarStatus.svelte';
 	import type { PlanContext } from '#lib/components/plans/types.js';
@@ -269,7 +270,7 @@
 			resolution_data: JSON.stringify({ make_war: { enemy_player_ids: enemies } }),
 			...over,
 		}) as Plan;
-	const warUnderway = warPlan({}, [2]);
+	const warUnderway = warPlan({ preparation_notes: 'The salt road was closed to us.' }, [2]);
 	const warPlanned = warPlan({ id: -2, preparer_id: 1, status: 'pending', row_number: 8 }, [2, 4]);
 	// otto and Mira are on one side, Wren on the other; Mira joined at row 5.
 	const warState = {
@@ -1534,13 +1535,16 @@
 				<WarBand plan={warPlanned} {players} onOpen={() => (warSheetOpen = true)} />
 			</div>
 		</Cell>
-		<Cell
-			label="The war's name where no band names it (the delay vote, a claim left by a war that has just ended, two wars owing at once)"
-		>
+		<Cell label="The war's name as a plain label (a treaty's byline)">
 			<WarName plan={warUnderway} {players} />
 		</Cell>
+		<Cell label="The top of every war step: what can happen, the sides (a set piece), the casus belli">
+			<div class="step-col">
+				<WarOpening war={warState} plan={warUnderway} {players} />
+			</div>
+		</Cell>
 		<Cell
-			label="Sides and the way in, in the cost of battle · pick a side, pay against each opponent, and one button joins and pays (this is the panel's body, as Ash)"
+			label="The way in, in the cost of battle · pick a side, pay against each opponent, and one button joins and pays (as Ash)"
 		>
 			<div class="step-col">
 				<WarStatus
@@ -1582,6 +1586,7 @@
 	ctx={{} as PlanContext}
 	onClose={() => (warSheetOpen = false)}
 >
+	<WarOpening war={warBetween} plan={warUnderway} {players} />
 	<WarStatus
 		war={warBetween}
 		plan={warUnderway}

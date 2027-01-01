@@ -95,8 +95,10 @@ scene in quotes at body size, each player's name in their colour, the peers in i
 and 24px around it. It bends three of a step's rules on purpose (centring, deep gold and the
 18px size), so keep it rare ([Inside a step](../../decisions/screen-anatomy/inside-a-step.md), "A set piece"). It
 carries no difficulty line: the difficulty piece shows that. This is one form of set piece. A war's
-two sides, shown with its casus belli, are to be another, as "a mildly artistic way to display
-information" (owner, 2027-01-01), not built yet ([The war's screens](../../decisions/screen-anatomy/the-wars-screens.md)).
+two sides are another (`plans/war/WarOpening.svelte`), "a mildly artistic way to display
+information" (owner, 2027-01-01): on every war step, above the casus belli, a column of names
+either side of war's barbute over a small "against", each name at body size with its shape, and
+"surrendered" in faint text under a name ([The war's screens](../../decisions/screen-anatomy/the-wars-screens.md)).
 Make Introductions' newcomer was considered and dropped (owner, 2026-12-24).
 
 **A pairing shows in its own step only.** Later steps carry what it settled as plain text in the

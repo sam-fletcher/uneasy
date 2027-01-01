@@ -48,6 +48,17 @@
 	overflow-wrap: anywhere;
 }
 
+/* In a war's two sides (war/WarOpening) each name is centred in its column, so the shape
+   stays with the name's first word when the name wraps: as a flex row it would be left at
+   the column's edge, apart from its centred name. */
+.war-sides .player-name.labelled {
+	display: inline;
+}
+.war-sides .player-shape {
+	display: inline-block;
+	margin-right: var(--space-1);
+}
+
 /* INSIDE A CONTROL THE CONTROL'S TEXT COLOUR WINS. A player colour fails
    contrast on the gold main button, and on a choice chip the whole label
    follows the chip's states. Inheriting from the control means no caller
