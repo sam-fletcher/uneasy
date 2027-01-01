@@ -230,8 +230,8 @@ players.
 - **blue** (`--color-highlight`, `--color-info`): something to gain (a difficulty that others roll
   against included, `DifficultyPiece`'s `forGuests`), or
   information. In the Prologue, a take, always beside its word: "Takes" in the tile picker,
-  "Took" in a claim in the chat. In the Events log, the mark of an asset taken (the words say
-  who took what; the reader may be the one who lost it). The log's colours: [Log marks](components/log-marks.md).
+  "Took" in a claim in the chat. In the Events log, the mark of an asset that changed hands (the words say
+  who took or gave what; the reader may be the one who lost it). The log's colours: [Log marks](components/log-marks.md).
 
 Options a player is choosing between stay uncoloured (Aid and Interfere are
 told apart by their words and position), because colouring one would steer
