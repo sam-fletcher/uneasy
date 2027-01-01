@@ -45,7 +45,12 @@ export interface AllowedConsoleError {
 export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 	{
 		spec: 'make_war.spec.ts',
-		test: ['a failed refresh leaves the band and sheet as they were', 'an older page list does not wipe'],
+		test: [
+			'a failed refresh leaves the band and sheet as they were',
+			'an older page list does not wipe',
+			'a failed list of wars',
+			'waits on the older war’s spoils',
+		],
 		match: /status of 500 .* @ \S+\/api\/tables\/\d+\/wars$/,
 		reason:
 			'The specs fail every GET /wars for a while, and the page asks a failed one again a moment later, so how many fail depends on how long the test takes.',

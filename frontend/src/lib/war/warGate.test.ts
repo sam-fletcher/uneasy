@@ -93,6 +93,11 @@ describe('warGatePlans', () => {
 		expect(out.map((p) => p.id)).toEqual([7]);
 	});
 
+	it('a list that hasn’t heard of the claim yet doesn’t empty the play area', () => {
+		const out = warGatePlans(rs('await_surrender_claim'), [war(7, { outstanding_costs: owes })], [plan(7)]);
+		expect(out.map((p) => p.id)).toEqual([7]);
+	});
+
 	it('skips a war with nothing outstanding, and an ended war that owes a cost', () => {
 		const wars = [war(7), war(8, { status: 'ended', outstanding_costs: owes }), war(9, { outstanding_costs: owes })];
 		const out = warGatePlans(rs('await_battle_cost'), wars, [plan(7), plan(8), plan(9)]);

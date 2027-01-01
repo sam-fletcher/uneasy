@@ -56,11 +56,6 @@ export function choosesElsewhere(
 	return !leaving.some(mine) && wars.some((w) => !left.has(w.war_id) && mine(w));
 }
 
-/** Are spoils still to be taken in any of these wars? Then no war takes a payment. */
-export function spoilsUntaken(wars: readonly WarStateResponse[]): boolean {
-	return wars.some((w) => w.open_claims.length > 0);
-}
-
 /**
  * The step label to use in place of "pay the cost of battle" when that is not what
  * the table is doing.
@@ -175,7 +170,7 @@ export function warGateActive(rowState: RowState | null | undefined): boolean {
  * The Make War plans whose panels the play area must show while a war gate is
  * open — one per war that owes something now: the older war's cost, or each open claim.
  * While spoils are untaken no war takes a payment (RULINGS, Make War; the server refuses,
- * mwRefuseWhileSpoilsUntaken), so then only the wars with a claim are the step.
+ * mwRefuseWhileSpoilsUntaken), so once the list shows a claim, only the wars with one are the step.
  *
  * Driven off the war state rather than `rowState.war_id` alone: the row state
  * carries no war id at all for await_surrender_claim, and several wars can have a
@@ -189,7 +184,9 @@ export function warGateActive(rowState: RowState | null | undefined): boolean {
  */
 export function warGatePlans(rowState: RowState | null | undefined, wars: WarStateResponse[], plans: Plan[]): Plan[] {
 	if (!warGateActive(rowState)) return [];
-	const spoils = rowState?.kind === 'await_surrender_claim';
+	// Narrowed to the claims only once the list has heard of one: a list that is behind (its reads
+	// failing) would otherwise leave the claimant an empty play area.
+	const spoils = rowState?.kind === 'await_surrender_claim' && wars.some((w) => w.open_claims.length > 0);
 	const out: Plan[] = [];
 	for (const w of wars) {
 		// An ended war owes no cost of battle, but a surrender that emptied a

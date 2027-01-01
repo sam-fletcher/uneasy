@@ -28,14 +28,7 @@
 	import { TABLE_RESYNCED, WAR_EVENTS } from '#lib/sync/ws.js';
 	import { retryOnce } from '#lib/sync/retryOnce.js';
 	import { ApiError, getWarState, type WarStateResponse, type WarParticipantInfo } from '#lib/api/index.js';
-	import {
-		warCanExist,
-		warIsLater,
-		choosesElsewhere,
-		warOnScreen,
-		warPanelHidden,
-		spoilsUntaken,
-	} from '#lib/war/warGate.js';
+	import { warCanExist, warIsLater, choosesElsewhere, warOnScreen, warPanelHidden } from '#lib/war/warGate.js';
 	import { useSettledInPlay } from './war/sheetContext';
 	import { useHandOffIdle, useLandRead } from '#lib/sync/handOffContext.js';
 	import { inSendOrder } from '#lib/sync/handOff.js';
@@ -272,8 +265,11 @@
 	const amFullParticipant = $derived(myPart != null && !amSurrendered);
 
 	const proposal = $derived(war?.open_proposal ?? null);
-	// Spoils in any war hold every war's payments: this war's own read, and the page's list of the rest.
-	const waitsOnSpoils = $derived(spoilsUntaken([...(war ? [war] : []), ...(ctx.wars ?? [])]));
+	// Spoils in any war hold every war's payments (RULINGS, Make War): this war's own read says its own, and
+	// the row state, which the server pushes, says another war's (only an open roll or the endgame vote come
+	// before a claim there, and the server's refusal stands behind those). Not the page's list of wars: one
+	// that keeps failing to load goes on naming a claim already taken, and would keep the form from the payer.
+	const waitsOnSpoils = $derived((war?.open_claims.length ?? 0) > 0 || ctx.rowKind === 'await_surrender_claim');
 	const myClaims = $derived(war?.open_claims.filter((c) => c.claimant_id === currentPlayerID) ?? []);
 
 	const revealParticipants = $derived(

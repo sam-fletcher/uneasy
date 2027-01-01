@@ -889,6 +889,57 @@ test('surrender: a claimant who pays next takes their spoils before a payment fo
 	await expect(costForm(alice, "bob's")).toBeVisible();
 });
 
+/** From here this page's reads of the list of wars fail, and what it shows is the last list that loaded. */
+async function loseWarList(page: Page) {
+	await page.route('**/api/tables/*/wars', (r) =>
+		r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' }),
+	);
+	return page.waitForResponse((r) => /\/wars$/.test(r.url()) && r.status() === 500);
+}
+
+/** carol, who pays first in the three-way war, pays and surrenders: bob takes the spoils, and pays next. */
+async function carolSurrenders(g: WarGame) {
+	const pay = await g.ctx.carol.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+		data: {
+			opponent_id: g.ids.bob,
+			choice: 'break_asset',
+			surrender: true,
+			marginalia_id: (await assetNamed(g, "carol's holding")).marginalia[0].id,
+		},
+	});
+	expect(pay.status(), await pay.text()).toBe(200);
+}
+
+// The panel reads its own war, and the row state comes by push: a list of wars that keeps failing never takes
+// the move from the player who must act.
+test('a failed list of wars: a claim that opens still reaches the claimant', async ({ browser }) => {
+	const g = await game(browser);
+	await threeWayWar(g);
+	const { bob } = await openAll(g);
+	await expect(bob.locator('.war-area .war-sides')).toBeVisible();
+	const failed = loseWarList(bob);
+
+	await carolSurrenders(g);
+	await failed;
+	await expect(bob.getByRole('button', { name: 'Take', exact: true })).toBeVisible();
+});
+
+test('a failed list of wars: the spoils once taken, the next payer still gets their form', async ({ browser }) => {
+	const g = await game(browser);
+	await threeWayWar(g);
+	await carolSurrenders(g);
+	const { bob } = await openAll(g);
+	await expect(bob.getByRole('button', { name: 'Take', exact: true })).toBeVisible();
+	const failed = loseWarList(bob);
+
+	const taken = await g.ctx.bob.request.post(`/api/plans/${g.planID}/take-surrender-asset`, {
+		data: { surrendered_id: g.ids.carol, asset_id: (await assetNamed(g, "carol's resource")).id },
+	});
+	expect(taken.status(), await taken.text()).toBe(200);
+	await failed;
+	await expect(costForm(bob)).toBeVisible();
+});
+
 test('a bystander who never joined sees the whole war but is never asked for anything', async ({ browser }) => {
 	const g = await game(browser);
 	await warAtCostRow(g); // alice v bob, carol outside
@@ -1217,6 +1268,8 @@ test('the war band: the newer of two wars waits on the older war’s spoils, and
 	await expect(mine.locator('.war-area')).toHaveCount(1);
 	await expect(costForm(mine)).toHaveCount(0);
 
+	// The payer's list of wars stops loading here, so it goes on naming the older war's claim.
+	void loseWarList(mine);
 	const asset = await assetNamed(g, `${surrendering}'s resource`);
 	const taken = await g.ctx[payer].request.post(`/api/plans/${older}/take-surrender-asset`, {
 		data: { surrendered_id: g.ids[surrendering], asset_id: asset.id },
