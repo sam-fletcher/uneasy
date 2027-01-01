@@ -272,7 +272,7 @@ func mwPay(ctx context.Context, deps *PlanDeps, game dbgen.Game, p mwPaid) error
 		announceTake(ctx, deps.Manager, game.ID, p.asset.ID, taken, p.payer, p.to)
 		// p.asset is the row before the move, so the note on a main character is about
 		// the giver's.
-		EmitAssetTaken(ctx, q, deps.Manager, game.ID, taken, p.payer, p.to, p.asset.IsMainCharacter, logRow(game))
+		EmitAssetGiven(ctx, q, deps.Manager, game.ID, taken, p.payer, p.to, p.asset.IsMainCharacter, logRow(game))
 		return nil
 	}
 	by := ownBreak(p.payer)

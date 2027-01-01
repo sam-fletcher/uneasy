@@ -1046,6 +1046,30 @@ func EmitAssetTaken(
 		map[string]any{"asset_id": asset.ID, "old_owner_id": oldOwnerID, "new_owner_id": newOwnerID})
 }
 
+// EmitAssetGiven is EmitAssetTaken for an asset its owner hands over, as a peace asks:
+// "alice gave X to bob", the giver being who did it in the story (RULINGS, Make War, owner
+// 2027-01-01). Only the words differ: it is the same change of hands, so it keeps the
+// asset.taken code and data, and with them the log's blue mark.
+func EmitAssetGiven(
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	gameID int64,
+	asset dbgen.Asset,
+	giverID, receiverID int64,
+	wasMainCharacter bool,
+	rowNumber *int16,
+) {
+	giver := playerDisplayName(ctx, q, giverID)
+	receiver := playerDisplayName(ctx, q, receiverID)
+	EmitSystemPost(ctx, q, manager, gameID, "asset.taken",
+		model.SeverityDefault,
+		fmt.Sprintf("%s gave %s to %s.", giver, assetMark(asset.ID, asset.Name), receiver)+
+			mainCharacterNote(ctx, q, wasMainCharacter, giverID),
+		rowNumber, nil, nil,
+		map[string]any{"asset_id": asset.ID, "old_owner_id": giverID, "new_owner_id": receiverID})
+}
+
 // EmitSecretWritten writes the Default secret.written post for a secret placed
 // on an asset's underside. Call it through announceSecret (secrets.go), not
 // directly.

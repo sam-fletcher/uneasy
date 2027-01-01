@@ -657,8 +657,10 @@ func TestPeaceTalks_WhatIsPaidIsDoneAsAnywhereElse(t *testing.T) {
 		}), "%s tore their own: %v", name(payer), lines["marginalia.torn"])
 	}
 	require.Len(t, lines["asset.taken"], 1, "a line for the gift")
-	assert.Contains(t, lines["asset.taken"][0], name(k.enemy))
-	assert.Contains(t, lines["asset.taken"][0], name(k.prep))
+	gift, err := k.h.q.GetAssetByID(ctx, given)
+	require.NoError(t, err)
+	assert.Equal(t, name(k.enemy)+" gave **"+gift.Name+"** to "+name(k.prep)+".", lines["asset.taken"][0],
+		"the giver is who did it")
 	assert.Len(t, lines["asset.destroyed"], 1, "a line for the asset destroyed")
 
 	// What an open page is sent.
