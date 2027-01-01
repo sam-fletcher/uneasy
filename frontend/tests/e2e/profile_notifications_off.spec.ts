@@ -1,5 +1,5 @@
 import { test, expect, expectFailedRequest, request as pwRequest, type APIRequestContext, type Page } from './fixtures';
-import { deleteGame } from './helpers';
+import { deleteGame, tableDrawn } from './helpers';
 import { E2E } from './baseUrl';
 import { fakeEndpoint, fakePush, loseSubscription, saveDevice } from './helpers/push';
 
@@ -180,6 +180,10 @@ test('coming back keeps the line’s place while the account is read again', asy
 
 	await rowOf(page, id).locator('a.table-link').click();
 	await expect(page).toHaveURL(new RegExp(`/table/${id}$`));
+	// The table reads the account too, and `getMe` (lib/api/accounts.ts) shares one unanswered read between
+	// callers. Gone back while that read is out, the profile joins it and sends none for `hold` to catch,
+	// which is how this test failed on a busy machine. The table stays on "Loading…" until it is answered.
+	await tableDrawn(page);
 	const held: import('@playwright/test').Route[] = [];
 	const hold = (route: import('@playwright/test').Route) => void held.push(route);
 	await page.route('**/api/accounts/me', hold);
