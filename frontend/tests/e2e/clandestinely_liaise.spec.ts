@@ -222,14 +222,16 @@ test('prep: bad meeting peers are refused, then the delay reveal is shared with 
 	const pages = await openAll(g);
 
 	// The pair settle the time; everyone can read who is meeting whom.
-	await expect(pages.alice.getByText('Pick a die face to set the delay')).toBeVisible({ timeout: 10_000 });
-	await expect(pages.bob.getByText('Pick a die face to set the delay')).toBeVisible();
+	await expect(pages.alice.getByText('Vote on how many rows should pass before the plan resolves.')).toBeVisible({
+		timeout: 10_000,
+	});
+	await expect(pages.bob.getByText('Vote on how many rows should pass before the plan resolves.')).toBeVisible();
 	await expect(stepHeading(pages.carol)).toHaveText(
-		/^Waiting\s+on\s+(alice\s+and\s+bob|bob\s+and\s+alice)\.\s+The\s+delay\s+reveal$/,
+		/^Waiting\s+on\s+(alice\s+and\s+bob|bob\s+and\s+alice)\.\s+The\s+plan’s\s+delay$/,
 	);
 	// Both players owe the face, so each reads the other beside "Your move".
-	await expect(stepHeading(pages.alice)).toHaveText('Your move · also bob. The delay reveal');
-	await expect(stepHeading(pages.bob)).toHaveText('Your move · also alice. The delay reveal');
+	await expect(stepHeading(pages.alice)).toHaveText('Your move · also bob. The plan’s delay');
+	await expect(stepHeading(pages.bob)).toHaveText('Your move · also alice. The plan’s delay');
 	await expect(pages.carol.locator('.set-piece')).toContainText("alice's Alice Confidant meets bob's Bob Confidant");
 	// The bystander sees the first waiting seat's own ballot (round 16), empty and greyed: the buttons are
 	// drawn and do nothing. No face is anyone's yet, and none is shown.
@@ -263,7 +265,7 @@ test('prep: bad meeting peers are refused, then the delay reveal is shared with 
 	// Nobody else is shown alice's face. Carol's page first has to be on the state after alice's submit (the
 	// who-line drops her), or "nothing shown" is true of a page that has not heard yet; then no ballot of any
 	// kind is locked or picked on it.
-	await expect(stepHeading(pages.carol)).toHaveText(/^Waiting\s+on\s+bob\.\s+The\s+delay\s+reveal$/);
+	await expect(stepHeading(pages.carol)).toHaveText(/^Waiting\s+on\s+bob\.\s+The\s+plan’s\s+delay$/);
 	await expect(pages.carol.getByRole('group', { name: 'Your locked ballot' })).toHaveCount(0);
 	await expect(pages.carol.locator('[aria-pressed="true"]')).toHaveCount(0);
 	expect((await fetchPlan(g)).row_number, 'no row until both faces are in').toBeNull();

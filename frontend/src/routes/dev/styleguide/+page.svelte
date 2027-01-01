@@ -186,8 +186,8 @@
 	const whoStates: [string, ReturnType<typeof stepHeading>][] = [
 		['only you are owed', stepHeading(asWaitees([1], 'aid or interfere'), 1, players)],
 		['one other is owed', stepHeading(asWaitees([3], 'the roll'), 1, players)],
-		['two others', stepHeading(asWaitees([2, 3], 'the delay reveal'), 1, players)],
-		['you and one other', stepHeading(asWaitees([1, 2], 'the delay reveal'), 1, players)],
+		['two others', stepHeading(asWaitees([2, 3], 'the plan’s delay'), 1, players)],
+		['you and one other', stepHeading(asWaitees([1, 2], 'the plan’s delay'), 1, players)],
 		['more than two others', stepHeading(asWaitees([2, 3, 4, 5], 'aid or interfere'), 1, players)],
 		['you and more than two others', stepHeading(asWaitees([1, 2, 3, 4], 'aid or interfere'), 1, players)],
 	];
@@ -1338,7 +1338,7 @@
 		blurb="The Play pane reads as a plan's steps in order. Finished steps are one line each, and only the open step is expanded, under a heading that states the current ask. The roll is one of the steps. There are no boxes: a step is a heading and space, and the only things drawn as objects are what you press."
 	>
 		<Cell
-			label="Step heading · the step alone in deep gold (18px) under a who-line (14px): &quot;Your move&quot; in bright gold, or faint &quot;Waiting on&quot; and the players' names in their colours. At most two names, then &quot;and others&quot;; when you are one of several it names one other (&quot;also&quot;), then &quot;and others&quot;. It reads aloud as &quot;Waiting on Wren and otto. The delay reveal.&quot;"
+			label="Step heading · the step alone in deep gold (18px) under a who-line (14px): &quot;Your move&quot; in bright gold, or faint &quot;Waiting on&quot; and the players' names in their colours. At most two names, then &quot;and others&quot;; when you are one of several it names one other (&quot;also&quot;), then &quot;and others&quot;. It reads aloud as &quot;Waiting on Wren and otto. The plan’s delay.&quot;"
 		>
 			<div class="step-col sg-col">
 				{#each whoStates as [situation, heading] (situation)}

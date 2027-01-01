@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import type { Player } from '#lib/api/index.js';
+	import { DELAY_VOTE_PROMPT } from '#lib/plans/stepLabels/make_war.js';
 	import SimultaneousRevealInput from '../SimultaneousRevealInput.svelte';
 	import DelayThresholdNote from '../shared/DelayThresholdNote.svelte';
 
@@ -41,7 +42,6 @@
 </script>
 
 <div class="choices-section">
-	<p class="choices-note">The row delay is the average of each participant's choice, rounded up.</p>
 	<!-- Everyone sees the line, participant or not: the faces are chosen rather
 	     than rolled, so overflowing row 13 is a decision the table is making. -->
 	<DelayThresholdNote {currentRow} {endingMode} {slotSpent} {players} {preparerID} />
@@ -53,7 +53,7 @@
 			{players}
 			participants={revealParticipants}
 			{viewerSeats}
-			prompt=""
+			prompt={DELAY_VOTE_PROMPT}
 		/>
 	{/if}
 </div>

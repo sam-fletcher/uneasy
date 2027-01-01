@@ -54,7 +54,7 @@ it never reaches up into the finished line above or off the screen at a wrapped 
 inside it the `<h2>` is named by its words alone (`headingName`), and a line turning over is `inert`. On an open roll the Make Demands winner who still
 owes the choice is named first.
 Under it, the heading is the step label alone: **"Aid or interfere"**. It reads aloud as
-"Waiting on alice and bob. The delay reveal." The rulings, with what lost: [Inside a
+"Waiting on alice and bob. The plan’s delay." The rulings, with what lost: [Inside a
 step](../../decisions/screen-anatomy/inside-a-step.md) and [Tighter names and the title bar's
 edge](../../decisions/screen-anatomy/tighter-names-and-the-title-bars-edge.md).
 

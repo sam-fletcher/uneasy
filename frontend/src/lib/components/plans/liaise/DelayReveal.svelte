@@ -8,6 +8,7 @@
 <script lang="ts">
 	import SetPiece from '../shared/SetPiece.svelte';
 	import QuotedText from '../shared/QuotedText.svelte';
+	import { DELAY_VOTE_PROMPT } from '#lib/plans/stepLabels/make_war.js';
 	import SimultaneousRevealInput from '../SimultaneousRevealInput.svelte';
 	import DelayThresholdNote from '../shared/DelayThresholdNote.svelte';
 	import { finaleSlotSpent } from '../shared';
@@ -76,7 +77,7 @@
 				{players}
 				participants={seats.participants}
 				{viewerSeats}
-				prompt="Pick a die face to set the delay"
+				prompt={DELAY_VOTE_PROMPT}
 			/>
 		{/if}
 	</div>

@@ -272,17 +272,17 @@ describe('await_delay_reveal', () => {
 			}),
 		);
 		expect(playerIDs(got.waitees)).toEqual([1, 2]);
-		expect(got.stepLabel).toBe('the delay reveal');
+		expect(got.stepLabel).toBe('the plan’s delay');
 	});
 
 	it('labels clandestinely_liaise the same way', () => {
 		const got = mainEventWaitingOn(input({ rowState: rowState('await_delay_reveal') }));
-		expect(got.stepLabel).toBe('the delay reveal');
+		expect(got.stepLabel).toBe('the plan’s delay');
 	});
 
 	it('needs no plan type to label the reveal', () => {
 		const got = mainEventWaitingOn(input({ rowState: rowState('await_delay_reveal') }));
-		expect(got.stepLabel).toBe('the delay reveal');
+		expect(got.stepLabel).toBe('the plan’s delay');
 	});
 });
 

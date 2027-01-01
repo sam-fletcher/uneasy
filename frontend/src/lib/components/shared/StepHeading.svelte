@@ -17,7 +17,7 @@
   nowrap), so a wrapped line can never start with a comma or a stray "and".
 
   One <h2> holds both lines so a screen reader gets one heading: "Waiting on alice
-  and bob. The delay reveal". The wording comes from lib/table/stepHeading.ts, which is
+  and bob. The plan’s delay". The wording comes from lib/table/stepHeading.ts, which is
   fed by the same derivation as the clocks, so they can't disagree.
 
   The who-line is the viewer's own reading of who the game waits on, so it carries `data-own`: inside
