@@ -1043,7 +1043,8 @@ export interface WarStateResponse {
 	open_proposal: WarPeaceProposalInfo | null;
 	open_claims: WarSurrenderClaimInfo[];
 	/** A player outside the war can join it now: its cost of battle is being paid
-	 *  this row, an open peace proposal included. The server refuses otherwise. */
+	 *  this row, an open peace proposal included, and no older war still owes its
+	 *  own. The server refuses otherwise. */
 	join_open: boolean;
 	/** Players outside the war who own fewer assets than a side has opponents, so the
 	 *  server refuses that join whatever they pay; `reason` is that refusal. */

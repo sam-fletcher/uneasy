@@ -24,11 +24,15 @@ picked. The chips take no meaning colour, and the cost is ordinary secondary tex
 side's members are plain lines of shape and name.
 
 **A war under way is joined only in the cost of battle, and joining is paying it** (owner,
-2026-11-30). In that step the pick draws one payment per opponent ("How you pay against bob",
-the cost step's own `BattleCostForm`, with no button of its own) and the one main button joins
-and pays; there is no "joining, entry to pay" stage. At any other time the two Join chips are
-greyed out (a disabled chip), Stay out stays live, and one line names the row it can next be done.
-In the delay vote joining is free and has no payment.
+2026-11-30). While it can be joined, the pick draws one payment per opponent ("How you pay
+against bob", the cost step's own `BattleCostForm`, with no button of its own) and the one main
+button joins and pays; there is no "joining, entry to pay" stage. While it can't, the two Join
+chips are greyed out (a disabled chip), Stay out stays live, and one line says when it can: the
+row it can next be done or, while this row's cost is still being paid, that something comes first
+(a roll, a vote or a surrender claim) or that the older war is settled first (with two wars on a
+row, each is joined only in its own turn to pay: RULINGS, Make War). With no later row on the
+record, the line says the war can't be joined any more. In the delay vote joining is free and has
+no payment.
 
 **Controls on the sheet take the raised-twice fill**, since the sheet is itself a raised
 surface (`WarSheet` sets this for the chips inside it; a secondary button has no fill to move).

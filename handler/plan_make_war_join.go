@@ -16,6 +16,9 @@ package handler
 // joiner's break can never land inside a duel or a festivity. An open peace
 // proposal doesn't close the window (the joiner then votes with the rest).
 //
+// With two wars on a row, each is joined only in its own turn to pay: the newer once
+// the older is settled (owner, 2027-01-01; warJoinWindow).
+//
 // Either way a joiner needs a live asset for each opponent on the other side (owner,
 // 2026-12-17; RULINGS, Make War), so that joining can't leave them owing what they have
 // nothing to pay with.
@@ -48,13 +51,36 @@ type mwJoinPayment struct {
 	AssetID2     int64  `json:"asset_id_2"`
 }
 
+// mwJoinClosedRefusal is the refusal of a join the window is shut to. owes is whether
+// this war still owes a cost this row.
+func mwJoinClosedRefusal(
+	ctx context.Context,
+	q *dbgen.Queries,
+	plan *dbgen.Plan,
+	game dbgen.Game,
+	war dbgen.War,
+	owes bool,
+) error {
+	waits, err := warWaitsOnOlder(ctx, q, war, game.CurrentRow, owes)
+	if err != nil {
+		return fmt.Errorf("older wars: %w", err)
+	}
+	return mwJoinRefusalError{http.StatusConflict, mwJoinClosedMessage(plan, game, owes, waits)}
+}
+
 // mwJoinClosedMessage is the 409 for a join outside the cost step, naming when it
-// is next possible.
-func mwJoinClosedMessage(plan *dbgen.Plan, game dbgen.Game, owes bool) string {
+// is next possible. waitsOnOlder is whether this war waits behind an older one that
+// still owes (warWaitsOnOlder).
+func mwJoinClosedMessage(plan *dbgen.Plan, game dbgen.Game, owes, waitsOnOlder bool) string {
 	// Past the Main Event nothing is "settled first" and no later row is coming: say what
 	// the other war moves say. The join is already refused (mwJoinWindowOpen).
 	if closed := warMovesClosed[game.Phase]; closed != nil {
 		return closed.Error()
+	}
+	if waitsOnOlder {
+		// RULINGS, Make War, owner 2027-01-01.
+		return "the older war is settled first: this war can be joined once it is, " +
+			"while its cost of battle is still being paid"
 	}
 	if owes {
 		// This war's cost is still being paid, but something comes first in the row
@@ -233,15 +259,12 @@ func mwJoinInTx(
 	if err != nil {
 		return nil, dbgen.Game{}, fmt.Errorf("outstanding costs: %w", err)
 	}
-	open, err := mwJoinWindowOpen(ctx, q, g, missing)
+	open, err := mwJoinWindowOpen(ctx, q, g, war.ID, missing)
 	if err != nil {
 		return nil, dbgen.Game{}, fmt.Errorf("row state: %w", err)
 	}
 	if !open {
-		return nil, dbgen.Game{}, mwJoinRefusalError{
-			http.StatusConflict,
-			mwJoinClosedMessage(plan, g, len(missing) > 0),
-		}
+		return nil, dbgen.Game{}, mwJoinClosedRefusal(ctx, q, plan, g, war, len(missing) > 0)
 	}
 
 	// Hold the joiner's assets still and count them first, so a joiner who is short is
@@ -310,12 +333,14 @@ func (e mwJoinRefusalError) Error() string { return e.msg }
 // roll, the endgame vote or a surrender claim, is holding the table) AND this war still
 // owes a cost this row. Both matter: the ruling is that a joiner's break can't land
 // inside anything else, and a war that has paid its cost has no step left to join.
+// With two wars owing, only the older is open (warJoinWindow).
 // `missing` is this war's outstanding costs on the row being played. The war-state view
 // decides by the same rule (warJoinWindow), so the chips and the refusal agree.
 func mwJoinWindowOpen(
 	ctx context.Context,
 	q *dbgen.Queries,
 	game dbgen.Game,
+	warID int64,
 	missing []gamepkg.BattleCostKey,
 ) (bool, error) {
 	if len(missing) == 0 {
@@ -325,7 +350,7 @@ func mwJoinWindowOpen(
 	if err != nil {
 		return false, err
 	}
-	return warJoinWindow(rs, missing), nil
+	return warJoinWindow(rs, warID, missing), nil
 }
 
 // mwJoinDuringDelayVote adds a free joiner to the delay vote, in one transaction

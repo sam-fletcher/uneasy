@@ -947,18 +947,19 @@ async function passFocus(g: WarGame, who: Who) {
 	expect(res.status(), `refresh as ${who}: ${await res.text()}`).toBe(200);
 }
 
-/** `who` declares war on bob and both reveal `face`, closing the delay vote. */
-async function declareAndReveal(g: WarGame, who: Who, face: number) {
+/** `who` declares war on `enemy` and both reveal `face`, closing the delay vote. Returns the plan's id. */
+async function declareAndReveal(g: WarGame, who: Who, face: number, enemy: Who = 'bob') {
 	const res = await g.ctx[who].request.post(`/api/tables/${g.gameID}/prepare-plan`, {
-		data: { plan_type: 'make_war', enemy_player_ids: [g.ids.bob], preparation_notes: NOTES },
+		data: { plan_type: 'make_war', enemy_player_ids: [g.ids[enemy]], preparation_notes: NOTES },
 	});
 	expect(res.status(), `declare as ${who}: ${await res.text()}`).toBe(201);
 	const { plan } = await res.json();
 	const rd = typeof plan.resolution_data === 'string' ? JSON.parse(plan.resolution_data) : plan.resolution_data;
-	for (const name of [who, 'bob'] as Who[]) {
+	for (const name of [who, enemy]) {
 		const r = await g.ctx[name].request.post(`/api/reveals/${rd.make_war.delay_reveal_id}/submit`, { data: { face } });
 		expect(r.status(), `reveal as ${name}: ${await r.text()}`).toBe(200);
 	}
+	return plan.id as number;
 }
 
 test('the war band: two wars at once are two bands, and each opens its own war', async ({ browser }) => {
@@ -989,6 +990,66 @@ test('the war band: two wars at once are two bands, and each opens its own war',
 	await warBand(bob, 'alice’s war on bob').click();
 	await expect(bob.getByRole('dialog').getByRole('heading', { name: 'alice’s war on bob' })).toBeVisible();
 });
+
+// With two wars on a row, the newer is joined only in its own turn to pay (RULINGS, Make War, owner
+// 2027-01-01). An outsider's open sheet of the newer war learns that turn has come from the war events,
+// without a reload.
+for (const how of ['ends in peace', 'is paid off'] as const) {
+	test(`the war band: the newer of two wars offers the join once the older ${how}, without a reload`, async ({
+		browser,
+	}) => {
+		const g = await game(browser);
+		// bob declares first, so that alice, who outranks him, may declare the second; carol is in neither.
+		await sceneAs(g, 'alice');
+		await passFocus(g, 'alice');
+		await sceneAs(g, 'bob');
+		const older = await declareAndReveal(g, 'bob', 3, 'alice');
+		await sceneAs(g, 'carol');
+		await passFocus(g, 'carol');
+		await sceneAs(g, 'alice');
+		const newer = await declareAndReveal(g, 'alice', 2);
+		for (const id of [older, newer]) {
+			const own = await g.ctx.alice.request.post('/api/dev/advance-row', { data: { plan_id: id } });
+			expect(own.status(), await own.text()).toBe(200);
+		}
+		await advanceTo(g, 8);
+		const { carol } = await openAll(g);
+
+		await warBand(carol, 'alice’s war on bob').click();
+		const sheet = carol.getByRole('dialog');
+		await expect(sheet.getByText('You can join once the older war is settled for this row.')).toBeVisible();
+		await expect(sheet.getByRole('button', { name: 'Join alice', exact: true })).toBeDisabled();
+
+		// The older war is settled, and the newer war's turn comes: its way in is the play area's.
+		g.planID = older;
+		if (how === 'ends in peace') {
+			const offer = await g.ctx.bob.request.post(`/api/plans/${older}/propose-peace`, { data: { terms: 'A truce.' } });
+			expect(offer.status(), await offer.text()).toBe(200);
+			const { proposal_id } = await offer.json();
+			const vote = await g.ctx.alice.request.post(`/api/plans/${older}/vote-peace`, {
+				data: { proposal_id, accepted: true },
+			});
+			expect(vote.status(), await vote.text()).toBe(200);
+		} else {
+			for (let i = 0; i < 2; i++) {
+				const who = await frontPayer(g);
+				const paid = await g.ctx[who].request.post(`/api/plans/${older}/pay-battle-cost`, {
+					data: {
+						opponent_id: (await warState(g)).outstanding_costs[0].opponent_id,
+						choice: 'break_asset',
+						marginalia_id: (await assetNamed(g, `${who}'s holding`)).marginalia[0].id,
+					},
+				});
+				expect(paid.status(), await paid.text()).toBe(200);
+			}
+		}
+
+		await expect(sheet.getByText('This war is holding up the row.')).toBeVisible();
+		await expect(sheet.getByText('once the older war is settled')).toHaveCount(0);
+		await carol.keyboard.press('Escape');
+		await expect(carol.getByRole('button', { name: 'Join alice', exact: true })).toBeEnabled();
+	});
+}
 
 // While the play area is settling a war (a cost is owed), the sheet opened from its
 // band must not hold a second copy of the payment form.

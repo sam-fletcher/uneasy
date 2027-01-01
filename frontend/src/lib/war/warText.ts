@@ -104,6 +104,14 @@ export function joinOpponents(war: WarStateResponse, side: 1 | 2): number[] {
  * server, the same row its refusal names.
  */
 export function joinClosedLine(war: WarStateResponse): string {
+	// With two wars on a row, each is joined only in its own turn to pay (RULINGS, Make War, owner
+	// 2027-01-01). The server refuses the same way (handler/plan_make_war_join.go).
+	if (war.waits_on_older_war && war.next_join_row != null && war.next_join_row <= war.current_row) {
+		return (
+			'You can join once the older war is settled for this row. ' +
+			'Joining then is that row’s cost: one payment against each opponent.'
+		);
+	}
 	if (war.next_join_row != null && war.next_join_row <= war.current_row) {
 		// Its cost is being paid this row, but something comes first (a roll, a vote or a
 		// surrender claim): the same step, shut for the moment.
