@@ -122,3 +122,26 @@ test('a labelled name keeps its shape centred on the name', async ({ page }) => 
 	expect(offsets.length).toBeGreaterThan(0);
 	for (const off of offsets) expect(off).toBeLessThan(0.5);
 });
+
+// A war's sides centre each name in its column, so the shape is in the running text there, and has
+// to stay with the first line of a name that wraps.
+test('a war side’s shape stays with the first line of a name that wraps', async ({ page }) => {
+	// A phone's width, where a long first word does not fit beside its shape.
+	await page.setViewportSize({ width: 375, height: 812 });
+	const names = await page.locator('.war-sides .player-name-text').evaluateAll((els) =>
+		els.map((el) => {
+			el.textContent = 'Bartholomew-Ashcombe of the Marches';
+			const shape = el.parentElement!.querySelector('.player-shape')!.getBoundingClientRect();
+			const lines = el.getClientRects();
+			return {
+				lines: lines.length,
+				offFirstLine: Math.abs(shape.top + shape.height / 2 - (lines[0].top + lines[0].height / 2)),
+			};
+		}),
+	);
+	expect(names.length, 'the style guide draws a war’s sides').toBeGreaterThan(0);
+	for (const name of names) {
+		expect(name.lines, 'the name wraps').toBeGreaterThan(1);
+		expect(name.offFirstLine, 'shape centre minus the first line’s').toBeLessThan(0.5);
+	}
+});

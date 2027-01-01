@@ -53,9 +53,19 @@
    the column's edge, apart from its centred name. */
 .war-sides .player-name.labelled {
 	display: inline;
+	/* No break between the shape and the first letter; the name itself still wraps (below). */
+	white-space: nowrap;
 }
+.war-sides .player-name-text {
+	white-space: normal;
+}
+/* In running text there is no flex to centre the shape, so its box is made as tall as the
+   name's own (one line of the font) and hung from the same top; the drawing sits centred in it. */
 .war-sides .player-shape {
 	display: inline-block;
+	line-height: normal;
+	height: 1lh;
+	vertical-align: text-top;
 	margin-right: var(--space-1);
 }
 
