@@ -177,7 +177,7 @@ test('delay vote: a bystander sees the sides and the join choices; the participa
 	const { alice, bob, carol } = await openAll(g);
 
 	for (const p of [alice, bob, carol]) {
-		// Who is on each side, and the war's name: no band names it before the vote closes.
+		// Who is on each side: no band names the war before the vote closes.
 		await expectSides(p, 'alice', 'bob');
 		await expect(stepHeading(p)).toContainText('The plan’s delay');
 	}
