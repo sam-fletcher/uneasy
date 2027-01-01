@@ -60,7 +60,7 @@ ON CONFLICT DO NOTHING;
 
 -- name: LockWarsByGame :many
 -- Every war of the game, locked in id order. A move that can leave a player with no
--- asset (a cost of battle, a spoils take) may write any war they are in, so it
+-- asset (a cost of battle, a spoils take, a peace) may write any war they are in, so it
 -- takes them all first: two such moves in two wars queue instead of each holding the
 -- war the other wants next. The mode is LockWarForPayment's.
 SELECT id FROM wars WHERE game_id = $1 ORDER BY id FOR NO KEY UPDATE;

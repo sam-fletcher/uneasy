@@ -1,7 +1,7 @@
 package handler
 
 // handler/plan_make_war_emptied.go — what follows when a war move leaves a player with
-// nothing: a cost of battle or a spoils take (RULINGS, Make War, owner
+// nothing: a cost of battle, a spoils take or a peace (RULINGS, Make War, owner
 // 2026-12-17). Losing the last asset to a plan is not this case: that player picks a new
 // main character before the next row's costs fall due.
 
