@@ -498,8 +498,22 @@ test('peace: the bar names the voters, a rejection is announced and returns the 
 	await threeWayWar(g);
 	const { alice, bob, carol } = await openAll(g);
 
-	// Carol is next to pay, and proposes peace in place of paying (UI).
-	await proposePeace(carol, 'bob', 'Both hosts withdraw to the old border.');
+	// Carol is next to pay, and proposes peace in place of paying (UI). Proposing peace has no
+	// opponent, so the chips go while it is picked, and the pick is there again for paying.
+	const bobChip = costForm(carol).getByRole('button', { name: 'bob', exact: true });
+	const proposeChip = carol.getByRole('button', { name: 'Propose peace' }).first();
+	await opponentChip(carol, 'bob');
+	await proposeChip.click();
+	await expect(bobChip).toHaveCount(0);
+	await carol.getByRole('button', { name: 'Break an asset' }).click();
+	await expect(bobChip).toHaveAttribute('aria-pressed', 'true');
+
+	// Sent after that switch, the proposal names no opponent.
+	await proposeChip.click();
+	await carol.getByPlaceholder('Describe the terms you propose…').fill('Both hosts withdraw to the old border.');
+	const proposed = carol.waitForRequest((r) => r.url().endsWith('/propose-peace'));
+	await carol.getByRole('button', { name: 'Propose peace' }).last().click();
+	expect((await proposed).postDataJSON()).toEqual({ terms: 'Both hosts withdraw to the old border.' });
 
 	await expect.poll(async () => (await warState(g)).open_proposal?.proposer_id).toBe(g.ids.carol);
 

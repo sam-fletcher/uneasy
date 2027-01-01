@@ -235,16 +235,16 @@ describe('CostOfBattle while an older war pays first', () => {
 			.replace(/<!--[\s\S]*?-->/g, '')
 			.replace(/<[^>]+>/g, '')
 			.replace(/\s+/g, ' ');
-	const draw = (war: WarStateResponse) =>
+	const draw = (war: WarStateResponse, as = 1) =>
 		render(CostOfBattle, {
-			context: screenContext(1),
+			context: screenContext(as),
 			props: {
 				war,
 				planID: 1,
 				players,
 				assets: [],
-				currentPlayerID: 1,
-				amFullParticipant: true,
+				currentPlayerID: as,
+				amFullParticipant: as === 1,
 				onChanged: noop,
 				rereadWar: noop,
 				setError: noop,
@@ -261,5 +261,11 @@ describe('CostOfBattle while an older war pays first', () => {
 		const body = draw({ ...owing, waits_on_older_war: true } as unknown as WarStateResponse);
 		expect(body).not.toContain('Your cost of battle');
 		expect(said(body)).toContain('The older war pays its cost of battle first.');
+	});
+
+	it('says why to a surrendered player too, and leaves one outside the war to the join line', () => {
+		const waiting = { ...owing, waits_on_older_war: true } as unknown as WarStateResponse;
+		expect(said(draw(waiting, 2))).toContain('The older war pays');
+		expect(said(draw(waiting, 3))).not.toContain('The older war pays');
 	});
 });

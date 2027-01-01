@@ -33,3 +33,4 @@ Ruled on the "Peace terms that do something" board (private canvas https://claud
 - "Surrendered" under a name no longer says which row.
 - "Accepted by" is centred under the terms' quote.
 - Two wars on screen at once stand 32px apart.
+- "The older war pays its cost of battle first…" is said only to a player in the newer war: one outside it reads the reason in the line under their Join chips.

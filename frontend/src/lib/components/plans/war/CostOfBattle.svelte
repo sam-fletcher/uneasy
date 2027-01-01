@@ -64,6 +64,9 @@
 	// War): while an older war still owes, nobody here is owed a payment, and the server
 	// refuses it (mwEarlierWarMsg).
 	const waitsOnOlder = $derived(war.waits_on_older_war);
+	// Why nobody here pays is said to a player in the war. One outside it reads the reason once, in
+	// the line under their Join chips (joinClosedLine). The build's call, not the owner's.
+	const inTheWar = $derived(war.participants.some((p) => p.player_id === currentPlayerID));
 	const itsMyCostTurn = $derived(
 		!waitsOnOlder && !peaceOnTable && activePayerID != null && activePayerID === currentPlayerID,
 	);
@@ -116,7 +119,7 @@
 
 <!-- Why there is nothing to do here. With peace terms on the table the vote says the same
      of itself (PeaceFlow). -->
-{#if !settledInPlay && war.status === 'active' && war.outstanding_costs.length > 0 && waitsOnOlder && !peaceOnTable}
+{#if !settledInPlay && war.status === 'active' && war.outstanding_costs.length > 0 && waitsOnOlder && !peaceOnTable && inTheWar}
 	<p class="owed-note">The older war pays its cost of battle first. This war's follows once it is settled.</p>
 {/if}
 
