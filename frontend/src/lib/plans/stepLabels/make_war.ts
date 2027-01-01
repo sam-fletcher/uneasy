@@ -5,6 +5,8 @@
 
 /** The delay vote: both Make War and Clandestinely Liaise reveal this way, so one phrase does. */
 export const DELAY_REVEAL_LABEL = 'the delay reveal';
+/** What the vote itself asks, for both plans (owner, 2027-01-01: plain words, no talk of die faces). */
+export const DELAY_VOTE_PROMPT = 'Vote on how many rows the plan should be delayed before resolving.';
 /** The start of a row on which a war is paid for. */
 export const BATTLE_COST_LABEL = 'pay the cost of battle';
 /** An outsider's way into a war, in the delay vote and in the cost of battle (owner, 2026-12-24):

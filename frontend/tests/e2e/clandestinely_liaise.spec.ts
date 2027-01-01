@@ -222,8 +222,10 @@ test('prep: bad meeting peers are refused, then the delay reveal is shared with 
 	const pages = await openAll(g);
 
 	// The pair settle the time; everyone can read who is meeting whom.
-	await expect(pages.alice.getByText('Pick a die face to set the delay')).toBeVisible({ timeout: 10_000 });
-	await expect(pages.bob.getByText('Pick a die face to set the delay')).toBeVisible();
+	await expect(pages.alice.getByText('Vote on how many rows the plan should be delayed before resolving.')).toBeVisible(
+		{ timeout: 10_000 },
+	);
+	await expect(pages.bob.getByText('Vote on how many rows the plan should be delayed before resolving.')).toBeVisible();
 	await expect(stepHeading(pages.carol)).toHaveText(
 		/^Waiting\s+on\s+(alice\s+and\s+bob|bob\s+and\s+alice)\.\s+The\s+delay\s+reveal$/,
 	);
