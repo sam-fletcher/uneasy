@@ -84,11 +84,18 @@ const (
 )
 
 // poolMaxConnIdleTime closes pool connections that sit unused, rather than
-// pgx's 30-minute default. A serverless Postgres (e.g. Neon) suspends after
-// ~5 idle minutes and severs open connections when it does; closing ours
-// first means the pool isn't holding dead connections through a quiet
-// stretch. The pool reopens connections on demand.
-const poolMaxConnIdleTime = 2 * time.Minute
+// pgx's 30-minute default. Opening a connection and preparing statements on it
+// again makes a move a few hundred ms slower, so it is long enough that a move
+// a few minutes after the last request finds its connections open. Not 5
+// minutes or more: a serverless Postgres (e.g. Neon) suspends after 5 minutes
+// without a query and severs open connections when it does. The pool checks
+// once a minute, so a connection closes 4 to 5 minutes after its last use, and
+// reopens on demand.
+//
+// pgx also pings a connection idle for over a second before handing it out, a
+// round trip. We keep that on purpose: it hides a connection the database has
+// closed, as when Neon restarts for maintenance (DECISIONS, hosting).
+const poolMaxConnIdleTime = 4 * time.Minute
 
 // credentialRateLimit and credentialRateWindow bound POST /api/sessions
 // (login), POST /api/accounts (signup), the password-reset routes and the
