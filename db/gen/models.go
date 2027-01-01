@@ -703,15 +703,28 @@ type WarParticipant struct {
 	SurrenderedAtRow *int16 `db:"surrendered_at_row" json:"surrendered_at_row"`
 }
 
-type WarPeaceProposal struct {
-	ID         int64              `db:"id" json:"id"`
-	WarID      int64              `db:"war_id" json:"war_id"`
-	ProposerID int64              `db:"proposer_id" json:"proposer_id"`
-	Terms      string             `db:"terms" json:"terms"`
-	Status     string             `db:"status" json:"status"`
+type WarPeaceAnswer struct {
+	ProposalID int64              `db:"proposal_id" json:"proposal_id"`
+	PlayerID   int64              `db:"player_id" json:"player_id"`
+	Kind       string             `db:"kind" json:"kind"`
+	Prices     []byte             `db:"prices" json:"prices"`
 	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	ResolvedAt pgtype.Timestamptz `db:"resolved_at" json:"resolved_at"`
-	Rev        *int64             `db:"rev" json:"rev"`
+}
+
+type WarPeaceProposal struct {
+	ID          int64              `db:"id" json:"id"`
+	WarID       int64              `db:"war_id" json:"war_id"`
+	ProposerID  int64              `db:"proposer_id" json:"proposer_id"`
+	Terms       string             `db:"terms" json:"terms"`
+	Status      string             `db:"status" json:"status"`
+	CreatedAt   pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	ResolvedAt  pgtype.Timestamptz `db:"resolved_at" json:"resolved_at"`
+	Rev         *int64             `db:"rev" json:"rev"`
+	Step        string             `db:"step" json:"step"`
+	RowNumber   *int16             `db:"row_number" json:"row_number"`
+	Prices      []byte             `db:"prices" json:"prices"`
+	FinalTerms  *string            `db:"final_terms" json:"final_terms"`
+	FinalPrices []byte             `db:"final_prices" json:"final_prices"`
 }
 
 type WarPeaceVote struct {

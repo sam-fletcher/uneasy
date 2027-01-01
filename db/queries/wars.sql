@@ -129,8 +129,8 @@ ORDER BY created_at;
 -- ── Peace proposals ───────────────────────────────────────────────────
 
 -- name: CreatePeaceProposal :one
-INSERT INTO war_peace_proposals (war_id, proposer_id, terms)
-VALUES ($1, $2, $3)
+INSERT INTO war_peace_proposals (war_id, proposer_id, terms, row_number, prices)
+VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
 -- name: GetOpenPeaceProposal :one
@@ -141,13 +141,35 @@ ORDER BY id DESC LIMIT 1;
 -- name: GetPeaceProposal :one
 SELECT * FROM war_peace_proposals WHERE id = $1;
 
--- name: SetPeaceProposalStatus :exec
--- For closing without agreement: a rejection or the proposer's withdrawal, both stored
--- as 'rejected' (handler.mwCloseUnagreed). Accepting goes through AcceptPeaceProposal,
+-- name: ClosePeaceProposal :exec
+-- Closing without agreement: a refusal or the proposer's withdrawal, both stored as
+-- 'rejected' (handler.mwCloseUnagreed). Accepting goes through AcceptPeaceProposal,
 -- which also draws the treaty's rev; the table's CHECK refuses an 'accepted' row without one.
+-- row_number is set here too for an offer made before it was recorded: the proposer is
+-- barred from offering again on the row the offer was closed on.
 UPDATE war_peace_proposals
-SET status = $2, resolved_at = now()
-WHERE id = $1;
+SET status = 'rejected', resolved_at = now(),
+    row_number = COALESCE(row_number, sqlc.arg(row_number)::SMALLINT)
+WHERE id = sqlc.arg(id);
+
+-- name: SetPeaceStep :exec
+UPDATE war_peace_proposals SET step = $2 WHERE id = $1;
+
+-- name: SetPeaceFinalOffer :exec
+UPDATE war_peace_proposals
+SET step = 'final', final_terms = sqlc.arg(final_terms)::TEXT, final_prices = sqlc.arg(final_prices)
+WHERE id = sqlc.arg(id);
+
+-- name: ListRefusedPeaceProposersByGame :many
+-- Who can't offer peace in which war again on the row being played: their offer there
+-- was refused or withdrawn on it. Per war (the coordinator's reading of the ruling, not
+-- the owner's words): a refusal in one war doesn't close talks with the players of another.
+SELECT DISTINCT p.war_id, p.proposer_id
+FROM war_peace_proposals p
+JOIN wars w ON w.id = p.war_id
+JOIN games g ON g.id = w.game_id
+WHERE w.game_id = $1 AND p.status = 'rejected' AND p.row_number = g.current_row
+ORDER BY p.war_id, p.proposer_id;
 
 -- name: AcceptPeaceProposal :one
 -- The proposal becomes a treaty (migration 061). It draws a rev from the laws
@@ -169,7 +191,9 @@ RETURNING *;
 -- surrendered before the vote closed was no longer a party to the peace.
 -- ended_at_row is the row the war ended on, which the Laws tab prints after the
 -- names; the origin plan's row is when the war began.
-SELECT p.id, p.war_id, w.origin_plan_id, w.ended_at_row, p.terms, COALESCE(p.rev, 0)::BIGINT AS rev, p.resolved_at,
+SELECT p.id, p.war_id, w.origin_plan_id, w.ended_at_row,
+       -- The words agreed to: the final offer's, if one was sent.
+       COALESCE(p.final_terms, p.terms)::TEXT AS terms, COALESCE(p.rev, 0)::BIGINT AS rev, p.resolved_at,
        COALESCE(array_agg(v.player_id ORDER BY v.player_id)
                 FILTER (WHERE v.accepted AND wp.player_id IS NOT NULL), '{}')::BIGINT[] AS agreed_by
 FROM war_peace_proposals p
@@ -190,6 +214,21 @@ SET accepted = EXCLUDED.accepted, created_at = now();
 
 -- name: ListPeaceVotes :many
 SELECT * FROM war_peace_votes
+WHERE proposal_id = $1
+ORDER BY player_id;
+
+-- name: DeletePeaceVotes :exec
+-- At the final offer, ahead of writing who has already said yes to it.
+DELETE FROM war_peace_votes WHERE proposal_id = $1;
+
+-- name: CreatePeaceAnswer :exec
+-- A player's one answer to the first offer. Never changed once written.
+INSERT INTO war_peace_answers (proposal_id, player_id, kind, prices)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (proposal_id, player_id) DO NOTHING;
+
+-- name: ListPeaceAnswers :many
+SELECT * FROM war_peace_answers
 WHERE proposal_id = $1
 ORDER BY player_id;
 
@@ -253,6 +292,14 @@ SELECT p.* FROM war_peace_proposals p
 JOIN wars w ON w.id = p.war_id
 WHERE w.game_id = $1 AND p.status = 'open'
 ORDER BY p.id DESC;
+
+-- name: ListPeaceAnswersByGame :many
+-- The answers to the game's open offers.
+SELECT a.* FROM war_peace_answers a
+JOIN war_peace_proposals p ON p.id = a.proposal_id
+JOIN wars w ON w.id = p.war_id
+WHERE w.game_id = $1 AND p.status = 'open'
+ORDER BY a.proposal_id, a.player_id;
 
 -- name: ListPeaceVotesByGame :many
 SELECT v.* FROM war_peace_votes v

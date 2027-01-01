@@ -15,8 +15,8 @@ package handler
 //
 // Cost of battle — the recurring mechanic — is implemented in two places:
 //   - turn.go's advanceRowInner gates row advance on unpaid costs.
-//   - /pay-battle-cost, /propose-peace, /vote-peace and /withdraw-peace are the
-//     endpoints players use to resolve those costs and negotiate an ending.
+//   - /pay-battle-cost and the peace routes are the endpoints players use to
+//     resolve those costs and negotiate an ending.
 //
 // Extra routes:
 //
@@ -27,8 +27,12 @@ package handler
 //	                                              (optional surrender modifier).
 //	POST /api/plans/:planId/take-surrender-asset — claim one asset from a
 //	                                              surrendered opposing player.
-//	POST /api/plans/:planId/propose-peace      — open a peace proposal.
-//	POST /api/plans/:planId/vote-peace         — accept/reject open proposal.
+//	POST /api/plans/:planId/propose-peace      — make the first peace offer.
+//	POST /api/plans/:planId/answer-peace       — accept, accept with changes or
+//	                                              refuse the offer that stands.
+//	POST /api/plans/:planId/vote-peace         — accept or refuse it, from a
+//	                                              screen that doesn't show prices.
+//	POST /api/plans/:planId/final-peace        — the proposer's one final offer.
 //	POST /api/plans/:planId/withdraw-peace     — the proposer takes it back.
 
 import (
@@ -234,6 +238,8 @@ func (mwHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
 		"pay-battle-cost":      mwPayBattleCostHandler(deps),
 		"take-surrender-asset": mwTakeSurrenderAssetHandler(deps),
 		"propose-peace":        mwProposePeaceHandler(deps),
+		"answer-peace":         mwAnswerPeaceHandler(deps),
+		"final-peace":          mwFinalPeaceHandler(deps),
 		"vote-peace":           mwVotePeaceHandler(deps),
 		"withdraw-peace":       mwWithdrawPeaceHandler(deps),
 	}
@@ -243,8 +249,8 @@ func (mwHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
 var errWarsClosedShakeUp = httpErr(http.StatusConflict,
 	"The Shake-Up has begun, so nothing more can be done in this war.")
 
-// warMovesClosed closes the moves in a war under way (paying the cost of battle, proposing,
-// voting on and withdrawing peace terms, taking a surrendered asset) once the Main Event is
+// warMovesClosed closes the moves in a war under way (paying the cost of battle, every move
+// in the peace talks, taking a surrendered asset) once the Main Event is
 // over (RULINGS, Make War). Nothing ends a war when the Main Event does, so the war rows
 // stay active and only the phase can refuse the move. Each takes it first in its
 // transaction, ahead of the wars' and the assets' locks (holdGameOpen). /join-war needs

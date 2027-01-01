@@ -35,6 +35,8 @@ type WarReads struct {
 	costs        []WarBattleCost
 	proposals    []WarPeaceProposal
 	votes        []WarPeaceVote
+	answers      []WarPeaceAnswer
+	refused      []ListRefusedPeaceProposersByGameRow
 	plans        []Plan
 }
 
@@ -58,6 +60,8 @@ func (q *Queries) WarReads(ctx context.Context, gameID int64) (*WarReads, error)
 	queueMany(b, &out.costs, pgx.RowToStructByName, listBattleCostsByGame, gameID)
 	queueMany(b, &out.proposals, pgx.RowToStructByName, listOpenPeaceProposalsByGame, gameID)
 	queueMany(b, &out.votes, pgx.RowToStructByName, listPeaceVotesByGame, gameID)
+	queueMany(b, &out.answers, pgx.RowToStructByName, listPeaceAnswersByGame, gameID)
+	queueMany(b, &out.refused, pgx.RowToStructByName, listRefusedPeaceProposersByGame, gameID)
 	queueMany(b, &out.plans, pgx.RowToStructByName, listPlansByGame, gameID)
 	queueMany(b, &out.Rankings, pgx.RowToStructByName, listRankingsByGame, gameID)
 	queueMany(b, &out.Players, pgx.RowToStructByName, getPlayersByGame, gameID)
@@ -157,6 +161,21 @@ func (r *WarReads) GetOpenPeaceProposal(_ context.Context, warID int64) (WarPeac
 // ListPeaceVotes is the query of the same name.
 func (r *WarReads) ListPeaceVotes(_ context.Context, proposalID int64) ([]WarPeaceVote, error) {
 	return keep(r.votes, func(v WarPeaceVote) bool { return v.ProposalID == proposalID }), nil
+}
+
+// ListPeaceAnswers is the query of the same name, for an offer that is open.
+func (r *WarReads) ListPeaceAnswers(_ context.Context, proposalID int64) ([]WarPeaceAnswer, error) {
+	return keep(r.answers, func(a WarPeaceAnswer) bool { return a.ProposalID == proposalID }), nil
+}
+
+// ListRefusedPeaceProposersByGame is the query of the same name.
+func (r *WarReads) ListRefusedPeaceProposersByGame(
+	_ context.Context, gameID int64,
+) ([]ListRefusedPeaceProposersByGameRow, error) {
+	if gameID != r.gameID {
+		return nil, errOtherGame
+	}
+	return r.refused, nil
 }
 
 // ListOpenSurrenderClaimsByWar is the query of the same name.

@@ -229,9 +229,8 @@ func TestMakeWarHTTP_PeaceAcceptedWithoutARevIsRefused(t *testing.T) {
 	h.jumpToRow(warRow + 1)
 	proposalID := proposePeace(t, h, planID, prepIdx, "Withdraw to the old border.")
 
-	err := h.q.SetPeaceProposalStatus(context.Background(), dbgen.SetPeaceProposalStatusParams{
-		ID: proposalID, Status: "accepted",
-	})
+	_, err := h.pool.Exec(context.Background(),
+		`UPDATE war_peace_proposals SET status = 'accepted' WHERE id = $1`, proposalID)
 	require.Error(t, err)
 
 	accepted, err := h.q.AcceptPeaceProposal(context.Background(), proposalID)
@@ -328,7 +327,7 @@ func TestMakeWarHTTP_PeaceSecondFinalAcceptChangesNothing(t *testing.T) {
 	require.NoError(t, err)
 	deps := &PlanDeps{Store: h.store, Manager: h.manager}
 
-	err = mwAgreePeace(ctx, deps, &plan, g, war, prop)
+	err = mwAgreePeace(ctx, deps, &plan, g, war, prop, mwOffer{Terms: prop.Terms})
 	require.ErrorIs(t, err, pgx.ErrNoRows)
 	assert.Len(t, warSystemPosts(t, h.q, h.tg.Game.ID), before, "nothing more is logged")
 	assert.Len(t, treatiesFor(t, h, 0), 1)

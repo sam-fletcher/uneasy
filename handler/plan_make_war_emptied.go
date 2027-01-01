@@ -71,30 +71,3 @@ func mwWithdrawEmptied(
 		playerDisplayName(ctx, q, playerID), joinWithAnd(lost)))
 	return nil
 }
-
-// mwAgreeIfNobodyLeftToVote agrees an open peace proposal whose last missing voter has
-// just surrendered: every active participant has accepted, and there is no vote left that
-// would say so. It skips the older-war wait that vote-peace applies
-// (mwRefuseWhileOlderWarOwes) on purpose: that keeps the game waiting on one step at a
-// time, and here every vote is already in, so nobody is asked to act. The treaty is read and announced inside the surrender's transaction, so
-// its frame is held until the commit like the rest.
-func mwAgreeIfNobodyLeftToVote(
-	ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, game dbgen.Game, war dbgen.War,
-) error {
-	prop, err := deps.Q.GetOpenPeaceProposal(ctx, war.ID)
-	if isNoRows(err) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("check for an open peace proposal: %w", err)
-	}
-	unanimous, _, err := mwPeaceTally(ctx, deps.Q, war.ID, prop.ID)
-	if err != nil || !unanimous {
-		return err
-	}
-	if err := mwAgreePeace(ctx, deps, plan, game, war, prop); err != nil {
-		return fmt.Errorf("agree peace: %w", err)
-	}
-	broadcastTreaty(ctx, deps, war.GameID, prop.ID)
-	return nil
-}

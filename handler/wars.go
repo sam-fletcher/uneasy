@@ -59,13 +59,40 @@ type peaceVoteInfo struct {
 	Accepted bool  `json:"accepted"`
 }
 
+// peaceProposalInfo is an open offer as the whole table sees it: answers show as they
+// arrive, and the final offer beside the first says what changed.
 type peaceProposalInfo struct {
-	ID         int64           `json:"id"`
-	ProposerID int64           `json:"proposer_id"`
-	Terms      string          `json:"terms"`
-	Status     string          `json:"status"`
-	Votes      []peaceVoteInfo `json:"votes"`
-	Awaiting   []int64         `json:"awaiting"`
+	ID         int64 `json:"id"`
+	ProposerID int64 `json:"proposer_id"`
+	// Terms is the written terms of the offer on the table: the final one's once sent.
+	Terms  string `json:"terms"`
+	Status string `json:"status"`
+	// Step is gamepkg.PeaceStep*, and Offer the number an answer names (1, then 2).
+	Step  string `json:"step"`
+	Offer int    `json:"offer"`
+	// Prices is what the offer on the table asks; First and Final are the two offers,
+	// Final null until sent.
+	Prices []gamepkg.PeacePrice `json:"prices"`
+	First  mwOffer              `json:"first"`
+	Final  *mwOffer             `json:"final"`
+	// Answers is each player's one answer to the first offer.
+	Answers []peaceAnswerInfo `json:"answers"`
+	// Votes is who has said yes (or no) to the offer on the table, the proposer included.
+	Votes []peaceVoteInfo `json:"votes"`
+	// WaitingOn is who the talks wait on (gamepkg.PeaceAwaited), as the row state has it.
+	WaitingOn []int64 `json:"waiting_on"`
+	// Awaiting is who hasn't said yes to the offer on the table, empty while the final one
+	// is being written: whether one more yes makes peace. A player who suggested changes is
+	// in it though nobody waits on them (WaitingOn).
+	Awaiting []int64 `json:"awaiting"`
+}
+
+type peaceAnswerInfo struct {
+	PlayerID int64  `json:"player_id"`
+	Kind     string `json:"kind"`
+	// Prices is what the answer stands for: the first offer's for an accept, the player's
+	// own suggestion for "changes".
+	Prices []gamepkg.PeacePrice `json:"prices"`
 }
 
 type surrenderClaimInfo struct {
@@ -90,10 +117,12 @@ type WarStateResponse struct {
 	OutstandingCosts []warOutstandingCost `json:"outstanding_costs"`
 	// WaitsOnOlderWar is true while this war owes costs this row but an older war
 	// still owes its own: the older war pays first, so nobody in this one is owed
-	// a payment or a peace proposal yet (earlierWarOwesCosts).
-	WaitsOnOlderWar bool                 `json:"waits_on_older_war"`
-	OpenProposal    *peaceProposalInfo   `json:"open_proposal"`
-	OpenClaims      []surrenderClaimInfo `json:"open_claims"`
+	// a payment or a peace offer yet (earlierWarOwesCosts).
+	WaitsOnOlderWar bool               `json:"waits_on_older_war"`
+	OpenProposal    *peaceProposalInfo `json:"open_proposal"`
+	// PeaceBarred is who can't offer peace in this war again this row (mwPeaceBarred).
+	PeaceBarred []int64              `json:"peace_barred"`
+	OpenClaims  []surrenderClaimInfo `json:"open_claims"`
 	// JoinOpen is whether a player outside a war under way can join it right
 	// now: the table is at the cost of battle and this war's cost is being paid
 	// this row (an open peace proposal included), with no older war still owing its
@@ -277,6 +306,67 @@ func (v *warViews) joinOpen(ctx context.Context, warID int64, missing []gamepkg.
 	return warJoinWindow(*v.gate, warID, missing), nil
 }
 
+// warPeaceInfo is the wire form of an open offer.
+func warPeaceInfo(ctx context.Context, q warReader, prop dbgen.WarPeaceProposal) (*peaceProposalInfo, error) {
+	standing, err := loadPeaceStanding(ctx, q, prop)
+	if err != nil {
+		return nil, err
+	}
+	votes, err := q.ListPeaceVotes(ctx, prop.ID)
+	if err != nil {
+		return nil, err
+	}
+	first, err := mwFirstOffer(prop)
+	if err != nil {
+		return nil, err
+	}
+	final, err := mwFinalOffer(prop)
+	if err != nil {
+		return nil, err
+	}
+	current, err := mwStandingOffer(prop)
+	if err != nil {
+		return nil, err
+	}
+	voteInfos := make([]peaceVoteInfo, 0, len(votes))
+	for _, v := range votes {
+		voteInfos = append(voteInfos, peaceVoteInfo{PlayerID: v.PlayerID, Accepted: v.Accepted})
+	}
+	answers := make([]peaceAnswerInfo, 0, len(standing.answers))
+	for _, a := range standing.answers {
+		prices, err := mwAnswerPrices(prop, a)
+		if err != nil {
+			return nil, err
+		}
+		answers = append(answers, peaceAnswerInfo{PlayerID: a.PlayerID, Kind: a.Kind, Prices: prices})
+	}
+	// JSON [], not null, for the three lists of players.
+	waitingOn := append([]int64{}, standing.awaited()...)
+	awaiting := []int64{}
+	if prop.Step != gamepkg.PeaceStepRevising {
+		for _, p := range standing.active {
+			if !standing.agreed[p] {
+				awaiting = append(awaiting, p)
+			}
+		}
+	}
+	return &peaceProposalInfo{
+		ID:         prop.ID,
+		ProposerID: prop.ProposerID,
+		Terms:      current.Terms,
+		Status:     prop.Status,
+		Step:       prop.Step,
+		Offer:      mwOfferNumber(prop),
+		Prices:     current.Prices,
+		First:      first,
+		Final:      final,
+		Answers:    answers,
+		Votes:      voteInfos,
+		WaitingOn:  waitingOn,
+		Awaiting:   awaiting,
+	}, nil
+}
+
 // warState is one war's state, read for it alone.
 func warState(ctx context.Context, q *dbgen.Queries, war dbgen.War) (WarStateResponse, error) {
 	views, err := loadWarViews(ctx, q, war.GameID)
@@ -348,49 +438,21 @@ func (v *warViews) state(ctx context.Context, war dbgen.War) (WarStateResponse, 
 	prop, err := q.GetOpenPeaceProposal(ctx, war.ID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		// No open proposal, which is a common state. Not an error.
-		openProposal = nil
+		// No open offer, which is a common state. Not an error.
 	case err != nil:
 		return WarStateResponse{}, err
 	default:
-		votes, errVotes := q.ListPeaceVotes(ctx, prop.ID)
-		if errVotes != nil {
-			return WarStateResponse{}, errVotes
-		}
-		voteInfos := make([]peaceVoteInfo, 0, len(votes))
-		acceptedSet := map[int64]bool{}
-		for _, v := range votes {
-			voteInfos = append(voteInfos, peaceVoteInfo{PlayerID: v.PlayerID, Accepted: v.Accepted})
-			if v.Accepted {
-				acceptedSet[v.PlayerID] = true
-			}
-		}
-		// "Awaiting" = active full participants who haven't voted accept yet.
-		// Surrendered participants don't vote. The row-state gate names the
-		// same set through gamepkg.PeaceAwaiting (battleCostWaitees), so the
-		// panel and the Waiting On bar cannot disagree about who is owed.
-		activeIDs := make([]int64, 0, len(parts))
-		for _, p := range parts {
-			if p.SurrenderedAtRow == nil {
-				activeIDs = append(activeIDs, p.PlayerID)
-			}
-		}
-		awaiting := gamepkg.PeaceAwaiting(activeIDs, acceptedSet)
-		if awaiting == nil {
-			awaiting = []int64{} // JSON [], not null
-		}
-		openProposal = &peaceProposalInfo{
-			ID:         prop.ID,
-			ProposerID: prop.ProposerID,
-			Terms:      prop.Terms,
-			Status:     prop.Status,
-			Votes:      voteInfos,
-			Awaiting:   awaiting,
+		if openProposal, err = warPeaceInfo(ctx, q, prop); err != nil {
+			return WarStateResponse{}, err
 		}
 	}
+	barred, err := mwPeaceBarred(ctx, q, war.GameID, war.ID)
+	if err != nil {
+		return WarStateResponse{}, err
+	}
 
-	// A war with costs owed, or a proposal left open, waits behind an older war that owes.
-	waitsOnOlder, err := warWaitsOnOlder(ctx, q, war, game.CurrentRow, len(missing) > 0 || openProposal != nil)
+	// A war with costs owed waits behind an older war that owes.
+	waitsOnOlder, err := warWaitsOnOlder(ctx, q, war, game.CurrentRow, len(missing) > 0)
 	if err != nil {
 		return WarStateResponse{}, err
 	}
@@ -437,6 +499,7 @@ func (v *warViews) state(ctx context.Context, war dbgen.War) (WarStateResponse, 
 		OutstandingCosts: outCosts,
 		WaitsOnOlderWar:  waitsOnOlder,
 		OpenProposal:     openProposal,
+		PeaceBarred:      barred,
 		OpenClaims:       claimInfos,
 		JoinOpen:         joinOpen,
 		ShortToJoin:      shortToJoin,

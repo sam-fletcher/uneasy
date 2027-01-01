@@ -43,7 +43,7 @@ import (
 // open surrender claim, redeemable via /take-surrender-asset.
 //
 // While peace terms are open nobody already in the war pays, surrender included, until the
-// vote closes (mwRefuseWhileTermsOpen).
+// talks end (mwRefuseWhileTermsOpen).
 //
 // A payment that leaves the payer with nothing is a surrender (RULINGS, Make War, owner
 // 2026-12-02): a break that destroys their last live asset must carry `surrender: true`,
@@ -275,7 +275,7 @@ func mwPayBattleCostInTx(
 }
 
 // mwRefuseWhileTermsOpen refuses (an mwPayRefusalError) a payment while the war has open
-// peace terms: nobody already in it pays until the vote closes, surrender included
+// peace terms: nobody already in it pays until the talks end, surrender included
 // (RULINGS, Make War, owner 2026-12-24). An outsider still pays to join (/join-war, ruled
 // 2026-11-30), and a surrender forced by another war is no payment
 // (plan_make_war_emptied.go). Read under the war's lock, which a proposal takes too.
@@ -295,7 +295,7 @@ func mwRefuseWhileTermsOpen(ctx context.Context, q *dbgen.Queries, warID, payerI
 // The refusals of a payment while peace terms are open: to their proposer, and to anyone else.
 const (
 	mwOwnTermsOpenMsg = "your peace terms are still open: withdraw them before you pay or surrender"
-	mwTermsOpenMsg    = "peace terms are open: nobody pays the cost of battle until the vote closes"
+	mwTermsOpenMsg    = "peace terms are open: nobody pays the cost of battle until the talks end"
 )
 
 // mwRefuseLastAssetBreak refuses (an mwPayRefusalError) a break that would destroy the
@@ -353,8 +353,9 @@ func mwBreakDestroysLastAsset(
 
 // mwApplySurrender marks payer surrendered, opens a surrender claim for each
 // opposing non-surrendered full participant (none if the payer has nothing to
-// take), broadcasts events, and ends the war if a side is now empty. A war that
-// goes on may have lost its last missing peace vote, which agrees the peace.
+// take), broadcasts events, and ends the war if a side is now empty. It never runs in a war
+// with an open peace offer: nobody in talks can lose their last asset, since an offer opens
+// only once every spoils claim is taken and nobody pays while it stands.
 // The surrender is recorded at, and logged against, the row being played.
 func mwApplySurrender(
 	ctx context.Context,
@@ -409,7 +410,7 @@ func mwApplySurrender(
 
 	ended, reason := gamepkg.SurrenderOutcome(snap.Sides, snap.Surrendered, payerID)
 	if !ended {
-		return mwAgreeIfNobodyLeftToVote(ctx, deps, plan, game, war)
+		return nil
 	}
 	if err := deps.Q.EndWar(ctx, dbgen.EndWarParams{
 		ID: war.ID, EndReason: new(reason), EndedAtRow: &row,
