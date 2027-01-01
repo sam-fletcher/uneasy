@@ -9,8 +9,10 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -556,14 +558,110 @@ func TestPeaceTalks_APlayerLeftWithNothingSurrendersTheirOtherWars(t *testing.T)
 	assert.Equal(t, 1, warLines(t, k.h, "agreed to peace terms"), "%v", warSystemPosts(t, k.h.q, k.h.tg.Game.ID))
 }
 
-// A broken asset's last marginalia destroys it, with the same lines as any tear, and the
-// players who see the board are not shown its secrets.
-func TestPeaceTalks_ABreakIsAnOrdinaryTear(t *testing.T) {
+// What a peace asks is done as anywhere else: the payer is the one breaking, so only they
+// read what the break uncovers; a last marginalia destroys its asset; a gift hands over
+// the secrets; and each posts its own line and sends its own events.
+func TestPeaceTalks_WhatIsPaidIsDoneAsAnywhereElse(t *testing.T) {
 	k := newTalks(t)
-	prices := slices.Concat(breaks(t, k.h, k.prep, k.prepM), breaks(t, k.h, k.ally, k.allyM))
+	ctx := context.Background()
+	assetOf := func(margID int64) int64 {
+		m, err := k.h.q.GetMarginaliaByID(ctx, margID)
+		require.NoError(t, err)
+		return m.AssetID
+	}
+	author := (k.prep + 3) % 5
+	kept, lost, given := assetOf(k.prepM), assetOf(k.allyM), assetOf(k.enemyM)
+	_, err := k.h.q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{AssetID: kept, Position: 2, Text: "another"})
+	require.NoError(t, err)
+	keptSecret := k.h.seedSecret(kept, author, "under the granary")
+	lostSecret := k.h.seedSecret(lost, author, "under the ferry")
+	givenSecret := k.h.seedSecret(given, author, "under the mill")
+
+	prices := slices.Concat(breaks(t, k.h, k.prep, k.prepM), breaks(t, k.h, k.ally, k.allyM),
+		[]game.PeacePrice{gives(k.h, k.enemy, given, k.prep)})
 	id := k.propose("Old borders.", prices)
 	k.answer(k.ally, id, 1, "accept", nil)
+	listen := k.h.watch(k.ally)
 	k.answer(k.enemy, id, 1, "accept", nil)
-	assert.True(t, k.torn(k.prepM))
-	assert.True(t, k.torn(k.allyM))
+	require.Equal(t, "ended", k.warStatus())
+
+	// The board.
+	for marg, payer := range map[int64]int{k.prepM: k.prep, k.allyM: k.ally} {
+		m, err := k.h.q.GetMarginaliaByID(ctx, marg)
+		require.NoError(t, err)
+		require.True(t, m.IsTorn)
+		require.NotNil(t, m.TornByID)
+		assert.Equal(t, k.id(payer), *m.TornByID, "the payer tore it")
+	}
+	for asset, destroyed := range map[int64]bool{kept: false, lost: true, given: false} {
+		a, err := k.h.q.GetAssetByID(ctx, asset)
+		require.NoError(t, err)
+		assert.Equalf(t, destroyed, a.IsDestroyed, "asset %d destroyed", asset)
+	}
+	reads := func(asset, secret int64, idx int) bool {
+		visible, err := k.h.q.ListVisibleSecrets(ctx, dbgen.ListVisibleSecretsParams{
+			AssetID: asset, PlayerID: k.id(idx),
+		})
+		require.NoError(t, err)
+		return slices.ContainsFunc(visible, func(s dbgen.ListVisibleSecretsRow) bool { return s.ID == secret })
+	}
+	k.h.assertSecretVisible("the payer who tore it", kept, keptSecret, k.prep)
+	k.h.assertSecretVisible("the payer who tore it", lost, lostSecret, k.ally)
+	k.h.assertSecretVisible("its new owner", given, givenSecret, k.prep)
+	for _, other := range []int{k.enemy, k.ally} {
+		assert.Falsef(t, reads(kept, keptSecret, other), "player %d learns nothing from another's tear", other)
+	}
+	for _, other := range []int{k.enemy, k.prep} {
+		assert.Falsef(t, reads(lost, lostSecret, other), "player %d learns nothing from another's tear", other)
+	}
+
+	// The log.
+	posts, err := k.h.q.ListGamePosts(ctx, k.h.tg.Game.ID)
+	require.NoError(t, err)
+	lines := map[string][]string{}
+	for _, p := range posts {
+		if p.SystemCode != nil {
+			lines[*p.SystemCode] = append(lines[*p.SystemCode], p.Body)
+		}
+		assert.NotContains(t, p.Body, "under the", "no line says a secret")
+	}
+	name := func(idx int) string { return playerDisplayName(ctx, k.h.q, k.id(idx)) }
+	require.Len(t, lines["marginalia.torn"], 2, "a line for each tear")
+	for _, payer := range []int{k.prep, k.ally} {
+		assert.Truef(t, slices.ContainsFunc(lines["marginalia.torn"], func(l string) bool {
+			return strings.HasPrefix(l, name(payer)+" tore their own marginalia")
+		}), "%s tore their own: %v", name(payer), lines["marginalia.torn"])
+	}
+	require.Len(t, lines["asset.taken"], 1, "a line for the gift")
+	assert.Contains(t, lines["asset.taken"][0], name(k.enemy))
+	assert.Contains(t, lines["asset.taken"][0], name(k.prep))
+	assert.Len(t, lines["asset.destroyed"], 1, "a line for the asset destroyed")
+
+	// What an open page is sent.
+	sent := map[string][]map[string]any{}
+	for _, frame := range listen() {
+		var msg struct {
+			Type    string         `json:"type"`
+			Payload map[string]any `json:"payload"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(frame), &msg))
+		sent[msg.Type] = append(sent[msg.Type], msg.Payload)
+	}
+	pairs := func(event, player string) map[[2]int64]bool {
+		out := map[[2]int64]bool{}
+		for _, p := range sent[event] {
+			asset, _ := p["asset_id"].(float64)
+			who, _ := p[player].(float64)
+			out[[2]int64{int64(asset), int64(who)}] = true
+		}
+		return out
+	}
+	assert.Equal(t, map[[2]int64]bool{{kept, k.id(k.prep)}: true, {lost, k.id(k.ally)}: true},
+		pairs(model.EventMarginaliaTorn, "torn_by_id"), "a tear's event each")
+	assert.Equal(t, map[[2]int64]bool{
+		{kept, k.id(k.prep)}: true, {lost, k.id(k.ally)}: true, {given, k.id(k.prep)}: true,
+	}, pairs(model.EventSecretVisibilityGrant, "player_id"), "who may now read what")
+	require.Len(t, sent[model.EventAssetTaken], 1)
+	assert.EqualValues(t, k.id(k.prep), sent[model.EventAssetTaken][0]["new_owner_id"])
+	assert.Len(t, sent[model.EventAssetDestroyed], 1)
 }

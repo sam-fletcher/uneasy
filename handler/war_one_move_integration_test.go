@@ -267,6 +267,52 @@ func TestWarOneMove_AnAnswerBehindTheFinalOffer(t *testing.T) {
 	require.Equal(t, "active", k.warStatus())
 }
 
+// A younger war's peace that empties a player writes the older war too (here it ends it:
+// they were alone on their side), so every peace move takes all the wars' locks. With only
+// its own war's, the peace and a payment in the older war would each hold the war the
+// other wants next: a deadlock.
+func TestWarOneMove_APeaceThatEmptiesAndAPaymentInTheOlderWar(t *testing.T) {
+	k := newTalks(t)
+	ctx := context.Background()
+	foe := (k.prep + 3) % 5
+	originB, warB := addWar(t, k.h, k.warRow, []int{k.enemy}, []int{foe})
+	// The older war is paid up, so the younger one can talk.
+	for range 8 {
+		owed, err := mwOutstandingCostsForGame(ctx, k.h.q, k.h.tg.Game.ID, k.warRow+1)
+		require.NoError(t, err)
+		if len(owed[k.war.ID]) == 0 {
+			break
+		}
+		next := owed[k.war.ID][0]
+		idx := pdPlayerIdx(t, k.h, next.PayerID)
+		_, marg := k.h.seedPeerWithMarginalia(idx, "Payment")
+		code, body := k.h.payCost(idx, k.planID, breakPay(next.OpponentID, marg))
+		require.Equalf(t, http.StatusOK, code, "pay: %v", body)
+	}
+	k.h.stripOwned(k.enemy)
+	last := k.h.seedPeer(k.enemy, "The last thing they own")
+	_, spare := k.h.seedPeerWithMarginalia(k.prep, "Spare")
+	// Whoever's turn it is in the younger war proposes, and the other accepts.
+	owed, err := mwOutstandingCostsForGame(ctx, k.h.q, k.h.tg.Game.ID, k.warRow+1)
+	require.NoError(t, err)
+	require.NotEmpty(t, owed[warB.ID])
+	proposer := pdPlayerIdx(t, k.h, owed[warB.ID][0].PayerID)
+	other := k.enemy + foe - proposer
+	code, body := k.h.post(proposer, warRoute(originB, "propose-peace"), map[string]any{
+		"terms": "Tribute.", "prices": []game.PeacePrice{gives(k.h, k.enemy, last, foe)},
+	})
+	require.Equalf(t, http.StatusOK, code, "propose: %v", body)
+	id := int64(body["proposal_id"].(float64))
+
+	// Holding the asset stops the peace after it has taken the wars' locks.
+	res := heldWhile(t, k.h, lockRow("assets", last, "FOR UPDATE"), nil,
+		sending(k.h, other, warRoute(originB, "answer-peace"), answerBody(id, 1, "accept", nil)),
+		sending(k.h, k.prep, warRoute(k.planID, "pay-battle-cost"), breakPay(k.id(k.enemy), spare)))
+	require.Equalf(t, http.StatusOK, res[0].code, "the peace: %v", res[0].body)
+	require.Equalf(t, http.StatusConflict, res[1].code, "the payment: %v", res[1].body)
+	requireInWar(t, k.h, k.war.ID, k.enemy, false)
+}
+
 // The vote that ends the war and a surrender sent behind it: the surrender finds no war.
 func TestWarOneMove_AVoteAndASurrenderAtOnce(t *testing.T) {
 	w := warUnderWay(t)
