@@ -113,23 +113,9 @@ export function systemCodeFamily(code: string | null): string | null {
 }
 
 // ── Pure: system_code → LogMark family (adr/LOG_MARKS_PLAN.md) ────────────
-// One mark per family — except that verb class has no channel of its own in
-// the panel (severity is the gold rule, identity is the player's colour,
-// objects are italic), and tearing isn't a severity of writing, it's a
-// different act on the same noun. So a family carries a second mark when it
-// contains a categorically hostile verb. Two families qualify and no others:
-// marginalia's `torn`, and asset's `taken`/`destroyed`/`leveraged`.
-//
-// The hostile mark is a different object, not a damaged one — at 16px a crack
-// or a nick is invisible (this was tested on a crest and its cracked twin; the
-// crack vanished, which is why the hostile mark is a different shape).
-
-const HOSTILE_MARKS: Record<string, string> = {
-	'marginalia.torn': 'tear',
-	'asset.taken': 'seize',
-	'asset.destroyed': 'seize',
-	'asset.leveraged': 'seize',
-};
+// One mark per family, and the mark is the noun: what the line is about. An asset's lines wear
+// its type icon (assetTypeForLogPost says which). A verb that costs a player something is told by
+// the mark's colour (toneForCode), and a torn note draws its sheet torn.
 
 // A handful of codes read better under another family's mark than their own.
 // `prologue.track_ranked` announces a track's opening standing — the same
@@ -144,8 +130,11 @@ const HOSTILE_MARKS: Record<string, string> = {
 // type instead: see `planMarkFamily` in chatView.ts.)
 // `asset.refreshed` takes the die: a refresh is the leveraged die coming back
 // (the same die the card and the Refresh heading wear). Only the refresh does:
-// a forced leverage is `asset.leveraged`, which stays on the crossed swords.
+// a forced leverage is `asset.leveraged`, which wears its asset's type icon in orange.
+// `marginalia.torn` takes the torn sheet, the note's sheet torn: a different object, not a damaged
+// one, because a crack or a nick is invisible at 16px.
 const CODE_MARK_OVERRIDES: Record<string, string> = {
+	'marginalia.torn': 'tear',
 	'prologue.track_ranked': 'ranking',
 	// The line that ends a Prologue round and says where each peer gained in it serves: a standing
 	// being announced, so it takes the podium too (owner, 2026-12-10, "Points replace ANY: the screens").
@@ -170,7 +159,26 @@ const CODE_MARK_OVERRIDES: Record<string, string> = {
 
 export function markForCode(code: string | null): string | null {
 	if (!code) return null;
-	return HOSTILE_MARKS[code] ?? CODE_MARK_OVERRIDES[code] ?? systemCodeFamily(code);
+	return CODE_MARK_OVERRIDES[code] ?? systemCodeFamily(code);
+}
+
+// ── Pure: the colour a log line's mark takes (owner, 2026-12-31, "Icons and torn sheet") ───────
+// Blue for an asset taken, red for one destroyed or a note torn, orange for one leveraged. Only
+// the mark is coloured; the words say what happened, so colour is never the only signal. The colour
+// holds on an important line too: the coordinator's proposal, which the owner read and didn't
+// object to. Any other line, null: the mark takes the slot's own ink. A plan's or phase's own line
+// keeps its mark, uncoloured, even when it tells of a take; see "Chat and the action log".
+export type MarkTone = 'taken' | 'broken' | 'leveraged';
+
+const MARK_TONES: Record<string, MarkTone> = {
+	'asset.taken': 'taken',
+	'asset.destroyed': 'broken',
+	'marginalia.torn': 'broken',
+	'asset.leveraged': 'leveraged',
+};
+
+export function toneForCode(code: string | null): MarkTone | null {
+	return code ? (MARK_TONES[code] ?? null) : null;
 }
 
 // ── Pure: which type an asset log line wears (the `asset` family's mark) ──────
@@ -178,16 +186,18 @@ export function markForCode(code: string | null): string | null {
 // that asset everywhere else (owner ruling 2026-12-08, which retired the crest
 // that nothing else drew). `markForCode` says only that a line is about an asset;
 // this says which type. A main character and a delayed newcomer are always peers, so no lookup. A
-// created, renamed or taken line names its asset in `system_data.asset_id`, found in the
-// client's asset list (which keeps destroyed assets). Any other line, or an asset
-// the list does not hold, gets null: the slot stays empty, never a crest. A take's
-// own line wears the swords (markForCode); its type is for a take inside a Prologue claim.
+// created, renamed, taken, destroyed or leveraged line names its asset in `system_data.asset_id`,
+// found in the client's asset list (which keeps destroyed assets). Any other line, or an asset
+// the list does not hold, gets null: the slot stays empty, never a crest. A take inside a Prologue
+// claim asks here too.
+const TYPED_ASSET_CODES = ['asset.created', 'asset.renamed', 'asset.taken', 'asset.destroyed', 'asset.leveraged'];
+
 export function assetTypeForLogPost(
 	post: { system_code: string | null; system_data: unknown },
 	assets: readonly Pick<Asset, 'id' | 'asset_type'>[],
 ): Asset['asset_type'] | null {
 	if (post.system_code === 'asset.main_character' || systemCodeFamily(post.system_code) === 'arrival') return 'peer';
-	if (!['asset.created', 'asset.renamed', 'asset.taken'].includes(post.system_code ?? '')) return null;
+	if (!TYPED_ASSET_CODES.includes(post.system_code ?? '')) return null;
 	const data = post.system_data;
 	const id = data && typeof data === 'object' ? (data as Record<string, unknown>).asset_id : undefined;
 	if (typeof id !== 'number') return null;

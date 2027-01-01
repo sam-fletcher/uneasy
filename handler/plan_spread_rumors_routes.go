@@ -1299,7 +1299,7 @@ func takeRumorAsset(
 // announceRumorTake posts the action-log line for a take takeRumorAsset made. A take
 // by the asset's own owner (a Make Demands keep_assets winner who is the victim, or a
 // preparer taking their own) moved nothing: the line says they keep it, as the duel does
-// (pduelClaimLine), under the plan's own code so it wears no crossed swords.
+// (pduelClaimLine), under the plan's own code so it wears no taking's blue icon.
 func announceRumorTake(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, t rumorTake, newOwnerID int64) {
 	if t.oldOwnerID == newOwnerID {
 		srLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf("%s keeps %s.",

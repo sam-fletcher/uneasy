@@ -332,6 +332,86 @@ test('hide edits switch: hides a Trace rename post, keeps a Default take post vi
 	await bobCtx.close();
 });
 
+// A taken asset's mark is blue, a leveraged one orange, a destroyed one red, and a torn note's sheet
+// red (owner, 2026-12-31). They keep those colours on an important line (another player's break),
+// where most marks are gold: the coordinator's proposal, which the owner read and didn't object to.
+// The unit tests see the slot's tone; only a page sees the painted colour. A destroyed
+// asset's line must still find the asset's type, as it arrives and after a reload.
+test('a take, leverage, break and torn note colour their marks, on gold lines too', async ({ browser }) => {
+	const reset = await pwRequest.newContext({ baseURL: E2E });
+	const seedRes = await reset.post('/api/dev/seed', {
+		data: { phase: 'main_event', players: ['alice', 'bob'] },
+	});
+	const { game_id: tableId, players } = await seedRes.json();
+	const [alice, bob]: number[] = players.map((p: { id: number }) => p.id);
+	track(tableId);
+	await reset.dispose();
+
+	const ctx = await browser.newContext({ baseURL: E2E, viewport: { width: 375, height: 812 } });
+	await devLogin(ctx.request, 'alice');
+	const page = await ctx.newPage();
+	await visitTable(page, tableId);
+	await openPane(page, 'Chat');
+	const feed = page.getByRole('complementary', { name: 'Chat' }).locator('.feed');
+
+	const post = async (path: string, data: object) => {
+		const res = await ctx.request.post(path, { data });
+		expect(res.ok(), `${path} failed: ${await res.text()}`).toBeTruthy();
+		return res.json();
+	};
+	// Each has one note, on position 1 to 4, so one tear destroys it.
+	const make = async (name: string) => {
+		const { asset } = await post(`/api/dev/tables/${tableId}/assets`, {
+			asset_type: 'holding',
+			name,
+			marginalia: ['a note'],
+		});
+		return { asset_id: asset.id as number, position: asset.marginalia[0].position as number };
+	};
+	const mill = await make('The Mill');
+	const key = await make('The Key');
+	const grain = await make('Grain');
+	const ott = await make('Ott');
+	await post('/api/dev/take-asset', { asset_id: mill.asset_id, player_id: bob });
+	await post(`/api/dev/assets/${key.asset_id}/leverage`, {});
+	await post('/api/dev/tear-marginalia', { ...grain, player_id: alice });
+	await post('/api/dev/tear-marginalia', { ...ott, player_id: bob });
+
+	const painted = (token: string) =>
+		page.evaluate((name) => {
+			const probe = document.body.appendChild(document.createElement('span'));
+			probe.style.color = `var(${name})`;
+			const colour = getComputedStyle(probe).color;
+			probe.remove();
+			return colour;
+		}, token);
+	const check = async () => {
+		const blue = await painted('--color-highlight');
+		const red = await painted('--color-danger');
+		const orange = await painted('--color-leveraged');
+		// The drawing's own colour, which is what its strokes take.
+		const drawing = (code: string) => feed.locator(`.log[data-code="${code}"] .log-mark svg`);
+		const holding = (code: string) => feed.locator(`.log[data-code="${code}"] .log-mark [aria-label="Holding"]`);
+		await expect(holding('asset.taken')).toHaveCount(1);
+		await expect(holding('asset.leveraged')).toHaveCount(1);
+		await expect(holding('asset.destroyed')).toHaveCount(2);
+		await expect(drawing('asset.taken')).toHaveCSS('color', blue);
+		await expect(drawing('asset.leveraged')).toHaveCSS('color', orange);
+		for (const code of ['asset.destroyed', 'marginalia.torn']) {
+			const ordinary = feed.locator(`.log:not(.important)[data-code="${code}"]`);
+			const important = feed.locator(`.log.important[data-code="${code}"]`);
+			await expect(ordinary.locator('.log-mark svg')).toHaveCSS('color', red);
+			await expect(important.locator('.log-mark svg')).toHaveCSS('color', red);
+		}
+	};
+	await check();
+	await reloadTable(page);
+	await openPane(page, 'Chat');
+	await check();
+
+	await ctx.close();
+});
+
 // Chat Overhaul Phase 4: scene containers. A turn scene's whole span —
 // in-character lines and table-talk alike (single chronology) — renders
 // inside one collapsible container, distinct from plain messages sent

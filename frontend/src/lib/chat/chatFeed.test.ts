@@ -10,6 +10,7 @@ import {
 	withoutHeld,
 	systemCodeFamily,
 	markForCode,
+	toneForCode,
 	assetTypeForLogPost,
 	joinedPlayerID,
 	planOutcomeOf,
@@ -1059,13 +1060,12 @@ describe('markForCode', () => {
 	// The routing table nothing else guards (adr/LOG_MARKS_PLAN.md S3 item 1):
 	// unlike colour literals, which the app.css guard test catches, the mark map
 	// had no unit coverage at all. `markForCode` is `systemCodeFamily` plus the
-	// hostile-verb override, so these assertions are what keep a family from
-	// silently losing its mark (rule 1: every family has one) or a bookkeeping
-	// verb from wrongly inheriting a hostile one.
+	// overrides, so these assertions are what keep a family from silently losing
+	// its mark (rule 1: every family has one) or a bookkeeping verb from wrongly
+	// taking the torn sheet.
 
-	// One representative real code per non-hostile family in "The set" table.
-	// The two remaining keys — tear and seize — are only reachable through the
-	// hostile override, so they're covered by the routing test below, not here.
+	// One representative real code per family in "The set" table. The torn sheet is
+	// only reachable through its override, so the routing test below covers it.
 	const familyForCode: Record<string, string> = {
 		'plan.prepared': 'plan',
 		'plan.declared': 'plan',
@@ -1084,7 +1084,7 @@ describe('markForCode', () => {
 		'secret.written': 'secret',
 	};
 
-	it('resolves a mark for every non-hostile family in the set', () => {
+	it('resolves a mark for every family in the set', () => {
 		for (const [code, family] of Object.entries(familyForCode)) {
 			expect(markForCode(code)).toBe(family);
 		}
@@ -1137,17 +1137,11 @@ describe('markForCode', () => {
 		expect(markForCode('plan.seek_answers')).toBe('plan');
 	});
 
-	it('routes the three hostile verbs to their second mark', () => {
+	it('gives a torn note the torn sheet, and a taken, destroyed or leveraged asset the asset mark', () => {
 		expect(markForCode('marginalia.torn')).toBe('tear');
-		expect(markForCode('asset.taken')).toBe('seize');
-		expect(markForCode('asset.destroyed')).toBe('seize');
-		expect(markForCode('asset.leveraged')).toBe('seize');
-	});
-
-	it('leaves bookkeeping verbs on the family mark, not the hostile one', () => {
-		// The amendment is verb-scoped, not family-scoped: only marginalia.torn
-		// becomes the tear — marginalia.added stays the pencil — and only
-		// asset.taken/destroyed/leveraged become the crossed swords.
+		expect(markForCode('asset.taken')).toBe('asset');
+		expect(markForCode('asset.destroyed')).toBe('asset');
+		expect(markForCode('asset.leveraged')).toBe('asset');
 		expect(markForCode('marginalia.added')).toBe('marginalia');
 		expect(markForCode('marginalia.edited')).toBe('marginalia');
 		expect(markForCode('asset.created')).toBe('asset');
@@ -1158,12 +1152,34 @@ describe('markForCode', () => {
 		expect(markForCode(null)).toBeNull();
 	});
 
-	it('gives a refresh the die, and a forced leverage the swords, never the other way round', () => {
-		// A refresh is the leveraged die coming back, so it takes the die. A forced
-		// leverage is `asset.leveraged` (hostile, and it yields no die), so it keeps the
-		// crossed swords. Only the refresh code is routed to the die.
+	it('gives a refresh the die, and a forced leverage the asset mark, never the other way round', () => {
+		// A refresh is the leveraged die coming back, so it takes the die. A forced leverage is
+		// `asset.leveraged` (it yields no die), so it wears the asset's type.
 		expect(markForCode('asset.refreshed')).toBe('roll');
-		expect(markForCode('asset.leveraged')).toBe('seize');
+		expect(markForCode('asset.leveraged')).toBe('asset');
+	});
+});
+
+describe('toneForCode', () => {
+	// Owner, 2026-12-31: blue taken, orange leveraged, red destroyed, red torn sheet.
+	it('colours the four lines that cost a player something', () => {
+		expect(toneForCode('asset.taken')).toBe('taken');
+		expect(toneForCode('asset.destroyed')).toBe('broken');
+		expect(toneForCode('marginalia.torn')).toBe('broken');
+		expect(toneForCode('asset.leveraged')).toBe('leveraged');
+	});
+
+	it("colours no other line: a refresh is not orange, and a plan's own take or break is not coloured", () => {
+		for (const code of [
+			'asset.refreshed',
+			'asset.created',
+			'marginalia.added',
+			'plan.make_war',
+			'plan.spread_rumors',
+		]) {
+			expect(toneForCode(code)).toBeNull();
+		}
+		expect(toneForCode(null)).toBeNull();
 	});
 });
 
@@ -1220,16 +1236,15 @@ describe('assetTypeForLogPost', () => {
 		expect(assetTypeForLogPost(line('asset.renamed', { asset_id: '4' }), assets)).toBeNull();
 	});
 
-	// A take's own log line wears the swords (markForCode); a Prologue claim draws the type.
-	it("says a taken asset's type", () => {
-		expect(assetTypeForLogPost(line('asset.taken', { asset_id: 4 }), assets)).toBe('holding');
+	it("says a taken, destroyed or leveraged asset's type", () => {
+		for (const code of ['asset.taken', 'asset.destroyed', 'asset.leveraged']) {
+			expect(assetTypeForLogPost(line(code, { asset_id: 4 }), assets)).toBe('holding');
+		}
 	});
 
-	it('gives nothing to the lines that are not a type: a refresh, a destruction, a leverage', () => {
-		// These take a mark of their own (the die, the swords) or none, never the type.
-		for (const code of ['asset.refreshed', 'asset.destroyed', 'asset.leveraged']) {
-			expect(assetTypeForLogPost(line(code, { asset_id: 4 }), assets)).toBeNull();
-		}
+	it('gives nothing to the lines that are not a type', () => {
+		// A refresh takes the die, never the type.
+		expect(assetTypeForLogPost(line('asset.refreshed', { asset_id: 4 }), assets)).toBeNull();
 		expect(assetTypeForLogPost(line('plan.prepared', { asset_id: 4 }), assets)).toBeNull();
 	});
 });

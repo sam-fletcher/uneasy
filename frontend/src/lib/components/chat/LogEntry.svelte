@@ -10,7 +10,14 @@
 	import '#lib/components/shared/inlineText.css';
 	import '#lib/components/chat/timeChip.css';
 	import type { Asset, ChatPost, Plan, Player } from '#lib/api/index.js';
-	import { assetTypeForLogPost, joinedPlayerID, markForCode, type FeedItem } from '#lib/chat/chatFeed.js';
+	import {
+		assetTypeForLogPost,
+		joinedPlayerID,
+		markForCode,
+		toneForCode,
+		type FeedItem,
+		type MarkTone,
+	} from '#lib/chat/chatFeed.js';
 	import { fmtFullTime, fmtTime, playerByID as playerIn } from '#lib/chat/chatText.js';
 	import { claimLineWords, claimNoteWords, readClaim, type ClaimLine } from '#lib/chat/prologueClaim.js';
 	import { pressSeeTheDice, rollLine } from '#lib/roll/rollLine.js';
@@ -66,15 +73,22 @@
 	so they are worth picking out). An asset line wears its asset's type icon, the
 	mark the app shows for that asset everywhere (assetTypeForLogPost says which
 	type; a line whose asset is not in the list gets an empty slot, never a crest).
+	A log line for an asset taken, destroyed or leveraged, or a note torn, colours its mark
+	(toneForCode); its words keep their colour.
 	A join line wears the joiner's shape in their colour, empty if the roster
 	lacks them. Every other family is one of LogMark's.
 -->
-{#snippet logMark(family: string | null, assetType: Asset['asset_type'] | null = null, joiner: Player | null = null)}
-	<span class="log-mark" aria-hidden="true">
+{#snippet logMark(
+	family: string | null,
+	assetType: Asset['asset_type'] | null = null,
+	joiner: Player | null = null,
+	tone: MarkTone | null = null,
+)}
+	<span class="log-mark" data-tone={tone} aria-hidden="true">
 		{#if family === 'war'}
 			<BarbuteMark />
 		{:else if family === 'demand'}
-			<!-- The hand stays red on an important line too, where the other marks turn gold. -->
+			<!-- The hand stays red on an important line too, where most marks turn gold. -->
 			<DemandHandMark />
 		{:else if family === 'no_asset'}
 			<NoAssetGlyph size={16} />
@@ -174,6 +188,7 @@
 			markForCode(post.system_code),
 			assetTypeForLogPost(post, assets),
 			playerByID(joinedPlayerID(post)),
+			toneForCode(post.system_code),
 		)}
 		<span class="log-body" id={roll ? `roll-words-${post.id}` : undefined}>
 			<!-- eslint-disable-next-line svelte/no-at-html-tags -->
@@ -317,8 +332,19 @@
 	.log.important .log-mark {
 		color: var(--color-accent);
 	}
+	/* A taken, broken or leveraged asset's mark keeps its meaning colour, on an important line too
+	   (so these follow the gold rule). */
+	.log .log-mark[data-tone='taken'] {
+		color: var(--color-highlight);
+	}
+	.log .log-mark[data-tone='broken'] {
+		color: var(--color-danger);
+	}
+	.log .log-mark[data-tone='leveraged'] {
+		color: var(--color-leveraged);
+	}
 	/* An asset line's type icon paints itself --color-text (AssetTypeIcon's own rule);
-	   in the log slot it takes the slot's faint ink, like every other log mark. */
+	   in the log slot it takes the slot's ink: faint, gold on an important line, or its meaning colour. */
 	.log-mark :global(.type-icon),
 	.log-mark :global(.no-asset-glyph) {
 		color: inherit;

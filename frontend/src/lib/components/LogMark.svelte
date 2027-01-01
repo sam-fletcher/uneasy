@@ -68,21 +68,12 @@
 			<path d="M4 20h4l10-10a2.83 2.83 0 0 0-4-4L4 16z" />
 			<path d="M13.5 6.5l4 4" />
 		{:else if family === 'tear'}
-			<!-- torn sheet — the hostile counterpart to the sheet. Staggered on
+			<!-- torn sheet — the sheet torn: a note torn off an asset. Staggered on
 			     purpose: squared up, its silhouette is the die's. -->
 			<path d="M10 2.5H4.5v15H10" />
 			<path d="M14 6.5h5.5v15H14" />
 			<path d="M10 2.5l-1.4 3 1.4 3-1.4 3 1.4 3-1.4 3" />
 			<path d="M14 6.5l-1.4 3 1.4 3-1.4 3 1.4 3-1.4 3" />
-		{:else if family === 'seize'}
-			<!-- crossed swords — the hostile mark for an asset's taking, destruction or
-			     leveraging. The asset family's routine lines wear the asset's own type
-			     icon (AssetTypeIcon), not a mark of this set, and so does a take inside a
-			     Prologue claim. -->
-			<path d="M4 4l11.5 11.5" />
-			<path d="M20 4L8.5 15.5" />
-			<path d="M5.5 17.5l3-3 1.5 1.5-3 3z" />
-			<path d="M18.5 17.5l-3-3-1.5 1.5 3 3z" />
 		{:else if family === 'roll'}
 			<!-- die: two r-2 pips stay crisp at 16px where three r-1.5 pips
 			     soften into the face. The count is legibility, not a value. -->
@@ -170,8 +161,7 @@
 		{:else if family === 'war'}
 			<!-- barbute: an open-faced helmet with a T-shaped opening, WAR's mark.
 			     A rounded crown over an open bottom looks like no other mark in
-			     the set (the flag is every plan's and the crossed swords are
-			     seize's). Rendered in war red wherever it appears; <BarbuteMark>
+			     the set (the flag is every plan's). Rendered in war red wherever it appears; <BarbuteMark>
 			     carries that colour. In the feed it marks every line a war posts
 			     (`plan.make_war`, see markForCode) and a Make War plan's header
 			     row, in the flag's place. -->

@@ -3,6 +3,7 @@ import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import type { Asset, ChatPost, Plan, Player, Scene, ScenePeerView } from '#lib/api/index.js';
 import type { ChatFeedContext } from '#lib/chat/chatFeed.js';
+import LogEntry from './chat/LogEntry.svelte';
 import ChatPanel from './ChatPanel.svelte';
 import FeedDivider from './chat/FeedDivider.svelte';
 import SpanHeader from './chat/SpanHeader.svelte';
@@ -359,8 +360,9 @@ describe("a demand's lines", () => {
 });
 
 describe("an asset line's mark", () => {
-	// The asset family wears the asset's own type icon; a refresh wears the die; a
-	// taking keeps the crossed swords. The crest is gone from every line.
+	// The asset family wears the asset's own type icon; a refresh wears the die. A taking,
+	// destruction, leverage or torn note colours its mark (owner, 2026-12-31). The crest is gone
+	// from every line.
 	const assets = [
 		{ id: 4, asset_type: 'holding', name: 'The Mill' } as Asset,
 		{ id: 9, asset_type: 'artifact', name: 'The Key' } as Asset,
@@ -436,11 +438,33 @@ describe("an asset line's mark", () => {
 		expect(mark).not.toContain('type-icon');
 	});
 
-	it('keeps the crossed swords on a taking', () => {
+	// Each of the four lines, on a plain line and on an important one: what it draws, and in which
+	// colour (the slot's data-tone, which the stylesheet turns into the token).
+	const COLOURED = [
+		['asset.taken', 'taken', 'aria-label="Holding"'],
+		['asset.destroyed', 'broken', 'aria-label="Holding"'],
+		['asset.leveraged', 'leveraged', 'aria-label="Holding"'],
+		['marginalia.torn', 'broken', 'M10 2.5H4.5v15H10'],
+	] as const;
+	for (const severity of [50, 75]) {
+		it(`colours each of the four marks, at severity ${severity}`, () => {
+			for (const [code, tone, drawing] of COLOURED) {
+				const body = renderChat([post({ system_code: code, system_data: { asset_id: 4 }, severity, body: 'x.' })], {
+					assets,
+				});
+				const mark = markOf(body, code);
+				expect(mark).toContain(`data-tone="${tone}"`);
+				expect(mark).toContain(drawing);
+				expect(body).toMatch(severity === 75 ? /class="log[^"]*\bimportant\b/ : /class="log(?![^"]*important)[^"]*"/);
+			}
+		});
+	}
+
+	it('leaves a refresh uncoloured', () => {
 		const body = renderChat([
-			post({ system_code: 'asset.taken', system_data: { asset_id: 4 }, severity: 50, body: 'bob took The Mill.' }),
+			post({ system_code: 'asset.refreshed', system_data: { asset_ids: [4] }, severity: 50, body: 'x.' }),
 		]);
-		expect(markOf(body, 'asset.taken')).toContain('M4 4l11.5 11.5');
+		expect(markOf(body, 'asset.refreshed')).not.toContain('data-tone');
 	});
 
 	it('leaves the slot empty for an asset the list does not hold, and never draws the crest', () => {
@@ -576,6 +600,15 @@ describe('speaking in a scene', () => {
 	].join('\n');
 	const decl = (selector: string, prop: string) =>
 		declarations(css).find((d) => d.selector === selector && d.prop === prop)?.value;
+
+	// The tone alone paints nothing, and browser specs don't run on a PR: this reads the rules.
+	it.each([
+		['taken', 'var(--color-highlight)'],
+		['broken', 'var(--color-danger)'],
+		['leveraged', 'var(--color-leveraged)'],
+	])("paints a log mark toned '%s' %s", (tone, colour) => {
+		expect(decl(`.log .log-mark[data-tone='${tone}']`, 'color')).toBe(colour);
+	});
 
 	it("a peer's byline is its name in <AssetName> (italic), in the owner's full colour, with no muted cast", () => {
 		const body = renderScene(sceneFeed());
@@ -978,5 +1011,35 @@ describe('a Prologue claim', () => {
 		const body = renderChat(claim(), { feed: { mode: 'history', hasMoreAfter: true } });
 		expect(body).not.toContain('claim-row');
 		expect(text(body)).toContain('No tax on bread');
+	});
+
+	// A claim keeps its own colours (the take blue by the claim's rules, words and all): the log's
+	// mark tones (owner, 2026-12-31) are the ordinary log line's alone. Drawn open, which the
+	// panel does on a press.
+	it('gives a take inside a claim no tone of its own', () => {
+		const take = post({
+			system_code: 'asset.taken',
+			system_data: { asset_id: 9, new_owner_id: 2, old_owner_id: 1 },
+			severity: 50,
+			body: '@@2|Wren@@ took **The seal** from @@1|alice@@',
+			created_at: iso(5),
+		});
+		const posts = [...claim(), take];
+		const body = render(LogEntry, {
+			props: {
+				item: { kind: 'claim-group', key: 'claim', posts, afterClaim: false },
+				players,
+				assets: [],
+				plans: [],
+				currentPlayerID: 1,
+				renderBody: (p: ChatPost) => p.body,
+				revealedTimeID: null,
+				toggleTimeReveal: () => {},
+				openClaims: { has: () => true },
+				toggleClaim: () => {},
+			},
+		}).body;
+		expect(body).toMatch(/class="[^"]*claim-line[^"]*from-taken/);
+		expect(body).not.toContain('data-tone');
 	});
 });
