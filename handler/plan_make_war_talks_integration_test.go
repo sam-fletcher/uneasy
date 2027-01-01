@@ -387,6 +387,30 @@ func TestPeaceTalks_AVoteThatCantSeePricesAcceptsNone(t *testing.T) {
 		http.StatusConflict, "reload")
 	votePeace(t, k.h, k.planID, k.enemy, id, false)
 	require.Equal(t, 1, warLines(t, k.h, "refused"))
+	require.Equal(t, 0, warLines(t, k.h, "final peace terms"), "the first offer is what fell")
+}
+
+// Once the final offer is sent, a screen that names no offer can still refuse it, and no
+// other answer meant for the first counts. The line says it was the final one that fell.
+func TestPeaceTalks_TheFinalCanBeRefusedByAScreenThatNamesNoOffer(t *testing.T) {
+	k := newTalks(t)
+	id := k.propose("Old borders.", nil)
+	k.answer(k.enemy, id, 1, "changes", breaks(t, k.h, k.prep, k.prepM))
+	k.answer(k.ally, id, 1, "accept", nil)
+	k.final(id, "New borders.", nil)
+
+	for _, accepted := range []map[string]any{
+		{"proposal_id": id, "accepted": true},
+		{"proposal_id": id, "accepted": false, "offer": 1},
+	} {
+		k.refused(k.ally, "vote-peace", accepted, http.StatusConflict, "reload")
+	}
+	// The ally accepted the first offer, and can't take that back from a second screen.
+	k.refused(k.ally, "answer-peace", answerBody(id, 1, "refuse", nil), http.StatusConflict, "reload")
+
+	votePeace(t, k.h, k.planID, k.ally, id, false)
+	require.Nil(t, k.state().OpenProposal)
+	require.Equal(t, 1, warLines(t, k.h, "final peace terms"))
 }
 
 // A price the board no longer allows refuses the yes that would have made peace, and

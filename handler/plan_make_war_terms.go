@@ -285,12 +285,13 @@ func mwPay(ctx context.Context, deps *PlanDeps, game dbgen.Game, p mwPaid) error
 	return nil
 }
 
-// mwRefusalBody is the one line a refusal posts: who refused, the written terms, and what
+// mwRefusalBody is the one line a refusal posts: who refused, whether it was the final offer
+// that fell (nothing else in the log says one was made), the written terms, and what
 // each player would have paid, leaving out those who would have paid nothing, kept so a
 // later offer can be made with them in view (DECISIONS, "Peace talks", owner 2027-01-01).
 // Names and marginalia are public; an asset's secrets are not said.
 func mwRefusalBody(
-	ctx context.Context, q *dbgen.Queries, refuser *dbgen.Player, proposerID int64, offer mwOffer,
+	ctx context.Context, q *dbgen.Queries, refuser *dbgen.Player, prop dbgen.WarPeaceProposal, offer mwOffer,
 ) (string, error) {
 	var would []string
 	for _, p := range offer.Prices {
@@ -322,7 +323,11 @@ func mwRefusalBody(
 	if len(would) > 0 {
 		price = " (" + strings.Join(would, "; ") + ")"
 	}
-	return fmt.Sprintf("%s refused %s's peace terms: %s%s — the cost of battle still has to be paid.",
-		playerMark(refuser.ID, refuser.DisplayName), playerDisplayName(ctx, q, proposerID),
+	which := "peace terms"
+	if prop.Step == gamepkg.PeaceStepFinal {
+		which = "final peace terms"
+	}
+	return fmt.Sprintf("%s refused %s's %s: %s%s — the cost of battle still has to be paid.",
+		playerMark(refuser.ID, refuser.DisplayName), playerDisplayName(ctx, q, prop.ProposerID), which,
 		curlyQuote(offer.Terms), price), nil
 }

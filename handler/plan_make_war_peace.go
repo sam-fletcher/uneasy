@@ -297,7 +297,8 @@ func mwProposePeaceInTx(
 type mwAnswer struct {
 	proposalID int64
 	// offer is which offer is answered: 1 the first, 2 the final. An answer to the first
-	// that arrives after the final one was sent is refused, never counted for it.
+	// that arrives after the final one was sent is refused, never counted for it. 0 is none
+	// named, which only a blind refusal sends.
 	offer  int
 	kind   string // gamepkg.PeaceAnswer*
 	prices []gamepkg.PeacePrice
@@ -309,11 +310,13 @@ type mwAnswer struct {
 type mwVoteBody struct {
 	ProposalID int64 `json:"proposal_id"`
 	Accepted   bool  `json:"accepted"`
-	Offer      int   `json:"offer"` // left out: the first
+	Offer      int   `json:"offer"` // left out: an accept is of the first, a refusal of whichever stands
 }
 
 // mwVotePeaceHandler handles POST /api/plans/:planId/vote-peace: accept or refuse, from a
-// screen that shows the words of an offer and not its prices.
+// screen that shows the words of an offer and not its prices. A refusal that names no offer
+// counts against whichever stands, so that a page which can't tell them apart can still end
+// the talks; an accept of one it may not have shown is refused.
 //
 // Body: {"proposal_id": int64, "accepted": bool, "offer": 1|2}
 func mwVotePeaceHandler(deps *PlanDeps) http.HandlerFunc {
@@ -324,12 +327,12 @@ func mwVotePeaceHandler(deps *PlanDeps) http.HandlerFunc {
 		) {
 			a := mwAnswer{
 				proposalID: b.ProposalID,
-				offer:      max(b.Offer, 1),
+				offer:      b.Offer,
 				kind:       gamepkg.PeaceAnswerRefuse,
 				blind:      true,
 			}
 			if b.Accepted {
-				a.kind = gamepkg.PeaceAnswerAccept
+				a.kind, a.offer = gamepkg.PeaceAnswerAccept, max(b.Offer, 1)
 			}
 			return mwAnswerPeaceInTx(ctx, tx, plan, player, warID, a)
 		})
@@ -433,7 +436,7 @@ func mwAnswerPeaceInTx(
 		if err := mwCloseUnagreed(ctx, q, prop.ID, game.CurrentRow); err != nil {
 			return none, failedErr(ctx, "could not record your answer", err)
 		}
-		body, err := mwRefusalBody(ctx, q, player, prop.ProposerID, offer)
+		body, err := mwRefusalBody(ctx, q, player, prop, offer)
 		if err != nil {
 			return none, failedErr(ctx, "could not record your answer", err)
 		}
@@ -466,6 +469,7 @@ func mwCheckAnswer(
 ) ([]byte, error) {
 	switch {
 	case a.offer == mwOfferNumber(prop):
+	case a.blind && a.offer == 0: // a refusal naming none (mwVotePeaceHandler)
 	case prop.Step == gamepkg.PeaceStepFinal:
 		return nil, httpErr(http.StatusConflict, mwFinalSentMsg)
 	default:
