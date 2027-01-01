@@ -5,7 +5,8 @@ after: next/peace-talks-server.md
 ---
 
 Build [Peace talks](../../decisions/screen-anatomy/peace-talks.md) on the server piece, in the order set by
-`war-screens-one-order.md` (build that first; if it hasn't landed, wait for it).
+[The war's screens](../../decisions/screen-anatomy/the-wars-screens.md) (the war screens are already built in that order;
+`war/WarOpening.svelte` is the top of each).
 
 Boards to build from, on the canvas linked there. Where two differ on the top of the screen, `PT7` wins.
 
