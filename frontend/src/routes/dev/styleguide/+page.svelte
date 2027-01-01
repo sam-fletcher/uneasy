@@ -727,6 +727,14 @@
 					{/each}
 				</span>
 			</Cell>
+			<Cell label="Log marks in a meaning colour: asset taken, destroyed, leveraged; a note torn">
+				<span class="log-run">
+					<span class="log-mark-box taken"><AssetTypeIcon type="holding" size={16} /></span>
+					<span class="log-mark-box broken"><AssetTypeIcon type="holding" size={16} /></span>
+					<span class="log-mark-box leveraged"><AssetTypeIcon type="holding" size={16} /></span>
+					<span class="log-mark-box broken"><LogMark family="tear" /></span>
+				</span>
+			</Cell>
 			<Cell label="LogMark · the map pin, for a Hailing From claim">
 				<span class="log-mark-box"><LogMark family="place" /></span>
 			</Cell>
@@ -1882,6 +1890,18 @@
 		display: block;
 		width: 16px;
 		height: 16px;
+	}
+	.log-mark-box :global(.type-icon) {
+		color: inherit;
+	}
+	.log-mark-box.taken {
+		color: var(--color-highlight);
+	}
+	.log-mark-box.broken {
+		color: var(--color-danger);
+	}
+	.log-mark-box.leveraged {
+		color: var(--color-leveraged);
 	}
 	.list {
 		width: 100%;

@@ -540,7 +540,7 @@ func TestDemandKeeper_ExchangeCourtiersKeepsOwnPeer(t *testing.T) {
 			}
 			requireLogLine(t, h, want)
 			if keeps {
-				assert.Contains(t, h.logBodies("plan.exchange_courtiers"), want, "no crossed swords")
+				assert.Contains(t, h.logBodies("plan.exchange_courtiers"), want, "under the plan's code, not a take's")
 			}
 		})
 		t.Run("accepted fair trade, keeps="+strconv.FormatBool(keeps), func(t *testing.T) {
@@ -569,7 +569,7 @@ func TestDemandKeeper_ExchangeCourtiersKeepsOwnPeer(t *testing.T) {
 			}
 			requireLogLine(t, h, want)
 			if keeps {
-				assert.Contains(t, h.logBodies("plan.exchange_courtiers"), want, "no crossed swords")
+				assert.Contains(t, h.logBodies("plan.exchange_courtiers"), want, "under the plan's code, not a take's")
 			}
 			requireLogLine(t, h, h.mark(target)+" took "+"**offered peer**"+" from "+h.mark(prep))
 		})
@@ -587,7 +587,7 @@ func TestDemandKeeper_ExchangeCourtiersKeepsOwnPeer(t *testing.T) {
 			}
 			requireLogLine(t, h, want)
 			if keeps {
-				assert.Contains(t, h.logBodies("plan.exchange_courtiers"), want, "no crossed swords")
+				assert.Contains(t, h.logBodies("plan.exchange_courtiers"), want, "under the plan's code, not a take's")
 			}
 			requireLogLine(t, h, h.mark(target)+" received "+"**requested peer**"+" in exchange.")
 		})
@@ -643,7 +643,7 @@ func TestDemandKeeper_SpreadRumorsKeepsOwnAsset(t *testing.T) {
 			}
 			requireLogLine(t, h, want)
 			if c.victimKeep || c.ownRumor {
-				assert.Contains(t, h.logBodies("plan.spread_rumors"), want, "no crossed swords")
+				assert.Contains(t, h.logBodies("plan.spread_rumors"), want, "under the plan's code, not a take's")
 			}
 		})
 	}

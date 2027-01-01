@@ -28,7 +28,8 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   the same way** (`plan.make_demands`, which includes its leverage and re-aim lines inside the target plan's
   block, and a Make Demands header; a stand-in's step on another plan keeps that plan's mark: the coordinator's reading, see [A demand on someone else's
   plan](../../decisions/screen-anatomy/a-demand-on-someone-elses-plan.md)). **An asset line
-  wears its asset's type icon** (see [Log marks](log-marks.md)).
+  wears its asset's type icon**, and a take, break or leverage colours its mark, as a torn
+  note's sheet is red (see [Log marks](log-marks.md)).
 - **A roll's line keeps its result back until you've seen the dice** ([The roll's sheet](../../decisions/screen-anatomy/the-rolls-sheet.md);
   `lib/roll/rollLine.ts` has the words, `lib/roll/rollsSeen.svelte.ts` who has seen what). It says "alice rolled
   five dice against difficulty 4." until then, and the result after. Seen or not, a secondary "See the

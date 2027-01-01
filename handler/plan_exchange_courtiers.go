@@ -726,7 +726,7 @@ func acceptFairTrade(
 				"%s accepted the fair trade — the exchange goes ahead without a roll.",
 				playerDisplayName(ctx, tx.Q, player.ID)))
 			// A keeper who is the target stays put: that leg is the plan's own line, not an
-			// asset.taken post, which would wear the crossed swords for no taking.
+			// asset.taken post, which would wear a taking's blue icon for no taking.
 			if recipient == taken.OwnerID {
 				ecLog(ctx, tx, locked, model.SeverityDefault, ecKeepsLine(ctx, tx, recipient, ta))
 			} else {

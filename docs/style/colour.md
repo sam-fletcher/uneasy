@@ -217,19 +217,21 @@ player colour with a shape, so the screen still works for colour-blind
 players.
 
 - **red** (`--color-danger`, `--color-danger-muted`): things lost or at risk
-  (errors, at-risk assets, Mar, torn marks, the "never" tone), war, and a demand: its hand
+  (errors, at-risk assets, Mar, torn marks, the "never" tone, and the Events log's mark for a
+  destroyed asset or a torn note, whether or not the line is important), war, and a demand: its hand
   (`DemandHandMark`, drawn like war's barbute) and the who-line's "demanded from …", wherever
-  they appear, including on an important line in the Events log, where the line's other marks
+  they appear, including on an important line in the Events log, where most marks
   turn gold and the hand stays red.
 - **orange** (`--color-warning*`, `--color-leveraged`): caution. Two jobs, two
   names: `--color-warning-border` for a border, and `--color-warning` for text
   and for the brighter step a warning border takes when its element is
-  interactive.
+  interactive. A leveraged asset (`--color-leveraged`), its mark on the log's line included.
 - **green** (`--color-success`): it worked (Make, success), or someone's online.
 - **blue** (`--color-highlight`, `--color-info`): something to gain (a difficulty that others roll
   against included, `DifficultyPiece`'s `forGuests`), or
   information. In the Prologue, a take, always beside its word: "Takes" in the tile picker,
-  "Took" in a claim in the chat.
+  "Took" in a claim in the chat. In the Events log, the mark of an asset taken (the words say
+  who took what; the reader may be the one who lost it). The log's colours: [Log marks](components/log-marks.md).
 
 Options a player is choosing between stay uncoloured (Aid and Interfere are
 told apart by their words and position), because colouring one would steer
