@@ -221,19 +221,22 @@
 			</Chip>
 		{/if}
 	</div>
-	<!-- What the pick means, under it: the same two steps as joining a war. -->
-	<p class="pay-note">
-		{#if kind === 'break_asset'}
-			Tear one of your marginalia.
-		{:else if kind === 'leverage_two'}
-			Leverage two of your un-leveraged assets.
-		{:else}
-			<!-- A refusal or a withdrawal costs the row and the next offer (RULINGS, Make War, owner 2027-01-01). -->
-			Open a vote on terms. If anyone refuses them, or {asYou ? 'you withdraw' : `${payerName} withdraws`} them,
-			{asYou ? 'you still pay' : `${payerName} still pays`} this row by one of the options above, and can't propose peace
-			in this war again until the next row.
-		{/if}
-	</p>
+	<!-- What the pick means, under it: the same two steps as joining a war. A barred payer left on Propose
+	     peace reads only that they are barred, not what offering would do. -->
+	{#if kind !== 'propose_peace' || !peaceBarred}
+		<p class="pay-note">
+			{#if kind === 'break_asset'}
+				Tear one of your marginalia.
+			{:else if kind === 'leverage_two'}
+				Leverage two of your un-leveraged assets.
+			{:else}
+				<!-- A refusal or a withdrawal costs the row and the next offer (RULINGS, Make War, owner 2027-01-01). -->
+				Open a vote on terms. If anyone refuses them, or {asYou ? 'you withdraw' : `${payerName} withdraws`} them,
+				{asYou ? 'you still pay' : `${payerName} still pays`} this row by one of the options above, and can't propose peace
+				in this war again until the next row.
+			{/if}
+		</p>
+	{/if}
 	{#if allowPeace && peaceBarred}
 		<p class="pay-note">
 			{asYou ? 'You' : payerName} can't propose peace in this war again until the next row.
