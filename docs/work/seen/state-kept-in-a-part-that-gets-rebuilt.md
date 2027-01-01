@@ -1,5 +1,6 @@
 ---
 title: "A pick, a busy mark or an error line is kept in a part of the page that gets rebuilt under it"
+left: 2026-12-31
 ---
 
 A step is drawn inside a copy of another player's screen, or under a `{#key}`, and is rebuilt when that player or key
