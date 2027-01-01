@@ -13,7 +13,8 @@
 //  - A row state that opens a war's hold (`await_battle_cost`, a surrender claim) draws the war's panel
 //    from the wars the page reads apart from the row state, so the page reads them first (`readAhead`),
 //    and the whole frame but its chat lines waits until they are in. The row state it waits for is the
-//    LAST in the frame: the earlier ones are steps the move passed through. Nothing is let go while any
+//    LAST in the frame: the earlier ones are steps the move passed through. A delay vote opening is read
+//    for the same way (lib/sync/stepReadAhead says what each step needs). Nothing is let go while any
 //    frame's read is still out, and a war read that answers meanwhile waits behind them: one answer can
 //    already say what a later frame says.
 //  - An HTTP read can take the step away, and the socket and the requests are separate connections: a
@@ -245,7 +246,8 @@ export interface HandOffDeps {
 	newStep?: () => void;
 	/** Runs `fn` after `ms`; returns how to cancel it. */
 	after: (ms: number, fn: () => void) => () => void;
-	/** What the page must read before it can draw this row state: the wars of a war's step. Starts the
+	/** What the page must read before it can draw this row state: the wars of a war's step, a delay
+	 *  vote's panel and its war (lib/sync/stepReadAhead). Starts the
 	 *  read and answers with the write that puts it on the page, or null when it failed; returns null
 	 *  when the page can draw it as it is. The frame is held meanwhile, and let go at the cap. `frame` is
 	 *  the messages that bring the row state: without it (the page's resync) any move may have been

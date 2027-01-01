@@ -226,6 +226,31 @@ describe('a load of the table', () => {
 	});
 });
 
+// A resync that has something to read before it can draw its row state (a delay vote declared while the tab
+// was away) waits for it, and the step can pass in that time.
+describe('a load that reads ahead for its row state', () => {
+	it('leaves the step the socket says has replaced it while the read was out (the vote closed)', async () => {
+		const { table, load, link } = make();
+		let answer: (write: () => void) => void = () => {};
+		const wrote = vi.fn();
+		// The resync's read alone is held: the socket's row state needs none.
+		link.readAhead.current = vi
+			.fn()
+			.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+			.mockReturnValue(null);
+		vi.mocked(api.listPlans).mockResolvedValue({ plans: [] } as never);
+		vi.mocked(api.getGameState).mockResolvedValue(mainEvent('await_delay_reveal'));
+		const loading = load.load();
+		await vi.waitFor(() => expect(link.readAhead.current).toHaveBeenCalled());
+		link.handOff.receive([{ type: 'row_state.changed', payload: { row_state: { kind: 'scene_setting' } } } as never]);
+		answer(wrote);
+		await loading;
+		expect(table.rowState).toMatchObject({ kind: 'scene_setting' });
+		// Inside the cap, so the load itself writes what it read.
+		expect(wrote.mock.calls).toEqual([[]]);
+	});
+});
+
 describe('the table page’s start', () => {
 	it('keeps a player here when the first load fails', async () => {
 		const { load, noSeat } = make();

@@ -1343,3 +1343,77 @@ test('a Liaise declared: its delay vote opens with its panel in, at every seat',
 		await pages[n].unrouteAll({ behavior: 'ignoreErrors' });
 	}
 });
+
+// A tab that was away while a delay vote was declared comes back to it through the page's own resync, which has
+// no frame to take the new plan from.
+async function awayAtEverySeat(g: { gameID: number; ctx: Record<Seat, BrowserContext> }) {
+	const pages = {} as Record<Seat, Page>;
+	const live: Record<string, { close: () => Promise<void> }> = {};
+	let down = false;
+	for (const n of SEATS) {
+		const page = (pages[n] = await g.ctx[n].newPage());
+		await page.routeWebSocket(/\/ws(\?.*)?$/, (socket) => {
+			if (down) return void socket.close();
+			socket.connectToServer();
+			live[n] = socket;
+		});
+		// A busy phone: the wars and the panel's code come well after the resync's other reads.
+		await page.route(/\/api\/tables\/\d+\/wars$|\/_app\/immutable\//, async (route) => {
+			await new Promise((r) => setTimeout(r, 600));
+			await route.fallback().catch(() => {});
+		});
+		await visitTable(page, g.gameID);
+	}
+	return {
+		pages,
+		async drop() {
+			down = true;
+			for (const n of SEATS) await live[n].close();
+		},
+		async back() {
+			for (const n of SEATS) await recordFrames(pages[n]);
+			down = false;
+		},
+	};
+}
+
+test('a tab that was away comes back to a war’s delay vote: the step it left, then the whole vote', async ({
+	browser,
+}) => {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	await runWarScene(g);
+	const away = await awayAtEverySeat(g);
+	for (const n of SEATS) await expect(away.pages[n].locator('.prep-section')).toBeVisible();
+	await away.drop();
+	await declareWar(g);
+	await away.back();
+	for (const n of SEATS) await expect(away.pages[n].locator('.war-area .face-row')).toBeVisible({ timeout: 20_000 });
+	for (const n of SEATS) await expect(away.pages[n].locator('.war-area .war-sides')).toBeVisible();
+	for (const n of SEATS) await tableDrawn(away.pages[n]);
+	for (const n of SEATS) {
+		const frames = await framesOf(away.pages[n]);
+		const steps = changes(frames, (f) => `${f.step}${f.war ? ` ${f.war}` : ''}${f.loading ? ' loading' : ''}`);
+		expect.soft(steps, `${n}: the step on screen`).toEqual(['prep', 'card vote+sides']);
+		await away.pages[n].unrouteAll({ behavior: 'ignoreErrors' });
+	}
+});
+
+test('a tab that was away comes back to a Liaise’s delay vote: the step it left, then the whole vote', async ({
+	browser,
+}) => {
+	const g = await liaise.seedLiaise(browser, 'none');
+	track(g.gameID);
+	const away = await awayAtEverySeat(g);
+	await away.drop();
+	await liaise.prepareLiaison(g);
+	await away.back();
+	for (const n of SEATS) await expect(away.pages[n].locator('.face-row')).toBeVisible({ timeout: 20_000 });
+	for (const n of SEATS) await tableDrawn(away.pages[n]);
+	for (const n of SEATS) {
+		const frames = await framesOf(away.pages[n]);
+		const steps = changes(frames, (f) => `${f.step}${f.loading ? ' loading' : ''}${f.tiles ? ' vote' : ''}`);
+		expect.soft(steps, `${n}: the step on screen`).toEqual(['setup', 'none vote']);
+		await away.pages[n].unrouteAll({ behavior: 'ignoreErrors' });
+	}
+});

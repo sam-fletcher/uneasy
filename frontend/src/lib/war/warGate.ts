@@ -116,7 +116,7 @@ export function dedupeWars(wars: WarStateResponse[]): WarStateResponse[] {
 /**
  * Do these wars hold what this row state names, so that the war's panel can be drawn from them? The cost
  * of battle names the war that owes it now; a claim is named by its id. Any other row state asks nothing
- * of the wars. The hand-off gate asks this of a row state about to be applied (lib/sync/handOff.ts, `readAhead`),
+ * of the wars. The hand-off gate asks this of a row state about to be applied (lib/sync/stepReadAhead.ts),
  * and reads the wars first when the answer is no: the row state falls on a row after the war's own, where
  * the list on the page, read before, knows nothing of the cost or the claim. A yes does not show the list is
  * up to date (a payment passed on leaves the same war owing), so the gate reads it anyway when the move's

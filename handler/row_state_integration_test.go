@@ -437,6 +437,8 @@ func TestComputeRowState_AwaitDelayReveal_MakeWar(t *testing.T) {
 	assert.Equal(t, model.RowStateAwaitDelayReveal, state.Kind)
 	require.NotNil(t, state.PlanID)
 	assert.Equal(t, mw.ID, *state.PlanID)
+	require.NotNil(t, state.VotePlanType, "a tab that was away has only this to say what the vote draws")
+	assert.Equal(t, model.PlanMakeWar, *state.VotePlanType)
 
 	// A resolving plan should still win — plan resolution is in-progress
 	// play; the delay reveal is queued behind it.
@@ -449,6 +451,7 @@ func TestComputeRowState_AwaitDelayReveal_MakeWar(t *testing.T) {
 	state, err = ComputeRowState(ctx, q, tg.Game.ID)
 	require.NoError(t, err)
 	assert.Equal(t, model.RowStatePlanResolving, state.Kind)
+	assert.Nil(t, state.VotePlanType, "set for a delay vote only")
 }
 
 // TestComputeRowState_AwaitDelayReveal_Liaise: Clandestinely Liaise blocks
@@ -478,6 +481,8 @@ func TestComputeRowState_AwaitDelayReveal_Liaise(t *testing.T) {
 		"CL delay reveal must block the row, same as Make War")
 	require.NotNil(t, state.PlanID)
 	assert.Equal(t, cl.ID, *state.PlanID)
+	require.NotNil(t, state.VotePlanType)
+	assert.Equal(t, model.PlanClandestinelyLiaise, *state.VotePlanType)
 }
 
 // TestComputeRowState_LiaiseResolving: a resolving Clandestinely Liaise must
