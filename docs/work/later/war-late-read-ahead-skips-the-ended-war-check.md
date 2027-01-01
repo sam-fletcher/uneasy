@@ -11,7 +11,8 @@ it was promised. The write the page hands it (`useReadAhead` in `MainEventView.s
 `endsWar` and no `war` flag, so a list that finds a war over is applied ahead of the frame now held, and can
 take the war's panel away under a row state that still names it. If the newer read has answered first,
 `inSendOrder` drops the old one. Reads that answer before the cap are not affected: their writes wait for each
-other.
+other. Since sam-fletcher/uneasy#701, a waking tab's read for a newly declared war vote is one more read
+that can answer late this way; before it, that resync sent none.
 
 When this was written, one war's list took 24 to 29 database round trips and two wars' took 56 (measured
 2026-12-29), at about 25ms a trip on the live site, which brought the cap within reach. sam-fletcher/uneasy#668 cuts
